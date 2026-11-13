@@ -111,17 +111,27 @@ export default function Week() {
    * drafts were restored from a store that had nothing to do with the week on
    * screen. A week you have not planned should look like a week you have not planned.
    */
+  /**
+   * The storage key carries the account.
+   *
+   * It was keyed on the week alone, so switching from a personal account to a client
+   * account restored the other account's drafts — Meridian Travel's week was full of
+   * posts written in Maya Chen's voice, with her handles on them.
+   */
+  const weekScope = (brand?.orgName ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'unscoped'
+
   useEffect(() => {
+    if (!brand) return
     try {
-      const saved = localStorage.getItem(`gr-week-drafts-${offset}`)
+      const saved = localStorage.getItem(`gr-week-drafts-${weekScope}-${offset}`)
       const parsed = saved ? (JSON.parse(saved) as Draft[]) : []
       setDrafts(Array.isArray(parsed) ? parsed : [])
 
-      const savedSent = localStorage.getItem(`gr-week-sent-${offset}`)
+      const savedSent = localStorage.getItem(`gr-week-sent-${weekScope}-${offset}`)
       const ids = savedSent ? (JSON.parse(savedSent) as string[]) : []
       setSent(new Set(Array.isArray(ids) ? ids : []))
 
-      const savedItems = localStorage.getItem(`gr-week-items-${offset}`)
+      const savedItems = localStorage.getItem(`gr-week-items-${weekScope}-${offset}`)
       const map = savedItems ? (JSON.parse(savedItems) as Record<string, string>) : {}
       setItems(map && typeof map === 'object' ? map : {})
     } catch {
@@ -129,13 +139,14 @@ export default function Week() {
       setSent(new Set())
       setItems({})
     }
-  }, [offset])
+  }, [offset, brand, weekScope])
 
   // Persist after the state is declared, so cleared state and content item ids are
   // written with the drafts rather than being lost on the next visit.
   useEffect(() => {
+    if (!brand) return
     try {
-      const k = (name: string) => `${name}-${offset}`
+      const k = (name: string) => `${name}-${weekScope}-${offset}`
       if (drafts.length) {
         localStorage.setItem(k('gr-week-drafts'), JSON.stringify(drafts))
         localStorage.setItem(k('gr-week-sent'), JSON.stringify([...sent]))
@@ -148,7 +159,7 @@ export default function Week() {
     } catch {
       /* storage can be full or blocked; the week still works */
     }
-  }, [drafts, sent, items, offset])
+  }, [drafts, sent, items, offset, brand, weekScope])
 
   // A client's note has to reach the person who has to act on it. Once a calendar
   // has been shared, this watches it and surfaces what came back.
