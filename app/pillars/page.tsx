@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import { mixOf, readBrand, type MixSlice } from '@/lib/client-store'
+import { pillarsFor } from '@/lib/seed'
 
 const WORDS: Record<number, string> = { 1: 'One', 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six' }
 
@@ -23,8 +24,12 @@ export default function Pillars() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved) as MixSlice[]
-        if (Array.isArray(parsed) && parsed.length) {
-          setMix(parsed)
+        // A mix saved under one account type must not smuggle Personal into a
+        // client account, so it is filtered against what this account allows.
+        const allowed = pillarsFor(brand.accountType) as string[]
+        const kept = parsed.filter((p) => allowed.includes(p.pillar))
+        if (Array.isArray(kept) && kept.length) {
+          setMix(kept)
           return
         }
       } catch {

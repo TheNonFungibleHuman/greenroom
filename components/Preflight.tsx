@@ -162,6 +162,7 @@ export default function Preflight({
             background: 'var(--ground)',
             display: 'flex',
             flexDirection: 'column',
+            justifyContent: 'center',
             gap: 12,
             overflowY: 'auto',
           }}

@@ -3,7 +3,7 @@ import { BufferError } from '@/lib/buffer'
 import { loadBrand } from '@/lib/data'
 import { draftPost, type VoiceTraits } from '@/lib/ai'
 import { fallbackLimit } from '@/lib/platforms'
-import { slotsForWeek, type Pillar } from '@/lib/seed'
+import { pillarsFor, slotsForWeek, type Pillar } from '@/lib/seed'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -68,7 +68,12 @@ export async function POST(req: Request) {
       })
     }
 
-    const mix = (body.mix ?? []).filter((m) => m.pct > 0)
+    // A saved mix can outlive a change of account type, so it is filtered against
+    // the pillars this account is actually allowed before it steers anything.
+    const allowed = pillarsFor(brand.accountType)
+    const mix = (body.mix ?? []).filter(
+      (m) => m.pct > 0 && allowed.includes(m.pillar as Pillar),
+    )
     const pillarPlan = buildPillarPlan(slots.length, mix, brand.posts.map((p) => p.pillar))
     // A different week is a different set of posts. Rotating both the subject order
     // and the slice of history the model reads is what stops week two repeating
