@@ -180,10 +180,19 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number
 function buildPillarPlan(n: number, mix: Array<{ pillar: string; pct: number }>, own: Pillar[]): string[] {
   const out: string[] = []
   if (mix.length === 0) {
+    // No mix chosen, so follow the account's own proportions rather than its single
+    // most-used pillar. A week of four Opinions reads as one note held down.
     const counts = new Map<string, number>()
     own.forEach((p) => counts.set(p, (counts.get(p) ?? 0) + 1))
-    const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([p]) => p)
-    for (let i = 0; i < n; i++) out.push(ranked[i % Math.max(1, ranked.length)] ?? 'Educational')
+    const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1])
+    if (ranked.length === 0) return Array.from({ length: n }, () => 'Educational')
+
+    const cycle: string[] = []
+    for (const [pillar, count] of ranked) {
+      const slots = Math.max(1, Math.round(count / 4))
+      for (let i = 0; i < slots; i++) cycle.push(pillar)
+    }
+    for (let i = 0; i < n; i++) out.push(cycle[i % cycle.length])
     return out
   }
 
