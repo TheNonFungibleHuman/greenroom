@@ -654,7 +654,7 @@ export default function Week() {
                         onClick={() => {
                           const ch = brand?.channels.find((c) => c.id === s.channelId)
                           const [h, m] = s.time.split(':').map(Number)
-                          setComposing(zonedSlot(ch?.timezone ?? 'UTC', i - ((new Date().getDay() + 6) % 7), h, m))
+                          setPreflight(null); setComposing(zonedSlot(ch?.timezone ?? 'UTC', i - ((new Date().getDay() + 6) % 7), h, m))
                         }}
                         style={{
                           display: 'flex',
@@ -697,7 +697,7 @@ export default function Week() {
                         0,
                         Math.round((base.getTime() - Date.now()) / 86_400_000),
                       )
-                      setComposing(zonedSlot(ch?.timezone ?? 'UTC', days, 9))
+                      setPreflight(null); setComposing(zonedSlot(ch?.timezone ?? 'UTC', days, 9))
                     }}
                     aria-label={`Add a post on ${DAYS[i]}`}
                     style={{
@@ -723,6 +723,7 @@ export default function Week() {
                         data-draft-id={d.id}
                         className="post-row rise-in"
                         onClick={() => {
+                          setComposing(null)
                           setPreflight(d)
                           setFocusId(d.id)
                         }}

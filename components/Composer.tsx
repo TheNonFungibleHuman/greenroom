@@ -5,6 +5,8 @@ import PlatformIcon from './PlatformIcon'
 import PostPreview from './PostPreview'
 import { fallbackLimit, platform } from '@/lib/platforms'
 import type { Channel } from '@/lib/buffer'
+import { readBrand } from '@/lib/client-store'
+import { pillarsFor } from '@/lib/seed'
 import type { Draft } from './Preflight'
 
 /** Networks where a thread is a real thing rather than a made-up concept. */
@@ -40,6 +42,17 @@ export default function Composer({
   const [note, setNote] = useState<string | null>(null)
   const [when, setWhen] = useState(() => toLocalInput(defaultDate))
   const [adapted, setAdapted] = useState<Record<string, string>>({})
+  // A post written by hand still does a job; the writer picks which. Hardcoding
+  // Opinion labelled every manual post as an opinion, including the ones that taught.
+  const pillarChoices = useMemo(() => {
+    try {
+      const b = readBrand()
+      return pillarsFor(b?.accountType ?? 'personal')
+    } catch {
+      return pillarsFor('personal')
+    }
+  }, [])
+  const [pillar, setPillar] = useState<string>('Opinion')
   const [adapting, setAdapting] = useState(false)
   const [adaptNote, setAdaptNote] = useState<string | null>(null)
 
@@ -131,7 +144,7 @@ export default function Composer({
         channelName: c.name,
         dueAt,
         text,
-        pillar: 'Opinion',
+        pillar: pillar as Draft['pillar'],
         limit: fallbackLimit(c.service),
         chars: text.length,
         source: 'manual',
@@ -398,6 +411,29 @@ export default function Composer({
             </div>
           )}
 
+          {/* which job this post does */}
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: 'var(--ink-muted)' }}>
+            <span style={{ fontWeight: 600, color: 'var(--ink-subtle)' }}>Pillar</span>
+            <select
+              value={pillar}
+              onChange={(e) => setPillar(e.target.value)}
+              style={{
+                background: 'var(--surface-2)',
+                border: '1px solid var(--line)',
+                borderRadius: 8,
+                padding: '7px 10px',
+                fontSize: 12.5,
+                color: 'var(--ink)',
+                outline: 'none',
+              }}
+            >
+              {pillarChoices.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </label>
           {/* when */}
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: 'var(--ink-muted)' }}>
             <span style={{ fontWeight: 600, color: 'var(--ink-subtle)' }}>When</span>
