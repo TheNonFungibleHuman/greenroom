@@ -30,3 +30,7 @@ docs/buffer/_submit_raw.html
 
 .audit/buffer-extract/
 .audit/.spine/ui-skills-registry.json
+
+# Local production build used for verification
+.local-server.*
+
