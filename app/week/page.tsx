@@ -392,9 +392,24 @@ export default function Week() {
 
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
           {planning && drafts.length === 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} style={{ height: 62, borderRadius: 12, background: 'var(--surface)', opacity: 1 - i * 0.18 }} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-hidden>
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <div
+                  key={i}
+                  style={{
+                    height: 62,
+                    borderRadius: 12,
+                    background: 'var(--surface)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    padding: '0 15px',
+                  }}
+                >
+                  <span className="skeleton" style={{ width: 9, height: 9, borderRadius: '50%', flex: '0 0 auto' }} />
+                  <span className="skeleton" style={{ flex: 1, height: 12, maxWidth: `${72 - i * 7}%` }} />
+                  <span className="skeleton" style={{ width: 58, height: 18, borderRadius: 100, flex: '0 0 auto' }} />
+                </div>
               ))}
             </div>
           )}
