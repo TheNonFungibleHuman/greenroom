@@ -57,6 +57,7 @@ export default function Preflight({
   const [checking, setChecking] = useState(false)
   const [ideas, setIdeas] = useState<string[]>([])
   const [ideasLoading, setIdeasLoading] = useState(false)
+  const [skipImage, setSkipImage] = useState(false)
   const askedIdeas = useRef(false)
 
   const channel = channels.find((c) => c.id === draft.channelId)
@@ -73,7 +74,12 @@ export default function Preflight({
   const capped = atLimit[draft.channelId] === true
 
   const mediaBlocked = Boolean(imageUrl) && media !== null && media.ok === false
-  const blocked = over > 0 || duplicate || capped || mediaBlocked
+
+  // A post that still needs an image cannot be cleared by accident. It can still be
+  // sent without one, but that is a decision the writer makes on purpose — otherwise
+  // "cleared" ends up meaning "cleared except for the thing it still needs".
+  const needsImage = !imageUrl && !skipImage
+  const blocked = over > 0 || duplicate || capped || mediaBlocked || needsImage
 
   // Reachability, the moment an image is attached.
   useEffect(() => {
@@ -369,15 +375,17 @@ export default function Preflight({
               label={over <= 0 ? `Fits ${platform(draft.service).label}` : `Over by ${over} characters`}
             />
             <Check
-              ok={!imageUrl || media?.ok !== false}
+              ok={!needsImage && (!imageUrl || media?.ok !== false)}
               label={
-                !imageUrl
-                  ? 'No image attached'
-                  : checking
-                    ? 'Checking the image…'
-                    : media
-                      ? media.message
-                      : 'Image attached'
+                needsImage
+                  ? 'This post needs an image'
+                  : !imageUrl
+                    ? 'Sending without an image'
+                    : checking
+                      ? 'Checking the image…'
+                      : media
+                        ? media.message
+                        : 'Image attached'
               }
             />
             <Check ok={!duplicate} label={duplicate ? 'Already queued on this channel' : 'Not already queued'} />
@@ -393,6 +401,21 @@ export default function Preflight({
             >
               Send to review
             </button>
+            {needsImage && (
+              <button
+                onClick={() => setSkipImage(true)}
+                style={{
+                  background: 'none',
+                  border: 0,
+                  color: 'var(--ink-subtle)',
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  padding: 0,
+                }}
+              >
+                Send it without an image
+              </button>
+            )}
           </div>
         </div>
       </div>
