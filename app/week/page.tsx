@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import WorkspaceNav from '@/components/WorkspaceNav'
 import Curtain from '@/components/Curtain'
+import AgentThread, { type Msg, type Step } from '@/components/AgentThread'
 import PlatformIcon from '@/components/PlatformIcon'
 import Preflight, { type Draft } from '@/components/Preflight'
 import Composer from '@/components/Composer'
@@ -24,11 +25,7 @@ import { platform } from '@/lib/platforms'
 import { readBrand, mixOf } from '@/lib/client-store'
 import type { Brand } from '@/lib/data'
 
-type Msg =
-  | { kind: 'agent'; id: string; text: string }
-  | { kind: 'user'; id: string; text: string }
-  | { kind: 'decision'; id: string; text: string; options: Array<{ label: string; action: string }> }
-  | { kind: 'note'; id: string; text: string }
+
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -198,11 +195,30 @@ export default function Week() {
     [drafts, sent],
   )
 
+  /** Patch a message already in the thread, so a step can move from running to done. */
+  const updateMsg = useCallback((id: string, patch: Partial<{ steps: Step[]; text: string }>) => {
+    setThread((t) => t.map((m) => (m.id === id ? ({ ...m, ...patch } as Msg) : m)))
+  }, [])
   const plan = useCallback(
     async (mixOverride?: Array<{ pillar: string; pct: number }>) => {
       if (!brand) return
       setPlanning(true)
-      setThread((t) => [...t, { kind: 'agent', id: `plan-${Date.now()}`, text: 'Working out the slots and writing them now.' }])
+      const planId = `plan-${Date.now()}`
+      setThread((t) => [
+        ...t,
+        {
+          kind: 'agent' as const,
+          id: planId,
+          at: Date.now(),
+          text: '',
+          steps: [
+            { label: 'Reading your schedule and voice', state: 'done' as const },
+            { label: 'Choosing which slot takes which pillar', state: 'running' as const },
+            { label: 'Writing the posts', state: 'pending' as const },
+            { label: 'Checking each one against its channel limit', state: 'pending' as const },
+          ],
+        },
+      ])
       try {
         const res = await fetch('/api/plan', {
           method: 'POST',
@@ -222,6 +238,14 @@ export default function Week() {
         if (!res.ok) throw new Error(body?.message ?? 'Could not plan this week.')
         const got: Draft[] = body.drafts ?? []
         setDrafts(got)
+        updateMsg(planId, {
+          steps: [
+            { label: 'Read your schedule and voice', state: 'done' },
+            { label: 'Chose which slot takes which pillar', state: 'done' },
+            { label: `Wrote ${got.length} ${got.length === 1 ? 'post' : 'posts'}`, state: 'done' },
+            { label: 'Checked each one against its channel limit', state: 'done' },
+          ],
+        })
         setThread((t) => [
           ...t,
           {
@@ -802,58 +826,8 @@ export default function Week() {
           </div>
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {thread.map((m) => (
-            <div key={m.id} className="msg-in">
-              {m.kind === 'user' ? (
-                <div
-                  style={{
-                    marginLeft: 'auto',
-                    maxWidth: '88%',
-                    width: 'fit-content',
-                    background: 'var(--surface-2)',
-                    borderRadius: 12,
-                    padding: '11px 14px',
-                    fontSize: 13.5,
-                    lineHeight: 1.5,
-                    color: 'var(--ink)',
-                  }}
-                >
-                  {m.text}
-                </div>
-              ) : m.kind === 'note' ? (
-                <div style={{ fontSize: 12, color: 'var(--ink-subtle)', padding: '2px 4px' }}>{m.text}</div>
-              ) : (
-                <div
-                  className="card"
-                  style={{ padding: '13px 15px', fontSize: 13.5, lineHeight: 1.55, color: 'var(--ink-muted)' }}
-                >
-                  {m.text}
-                </div>
-              )}
-              {m.kind === 'decision' && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 8 }}>
-                  {m.options.map((o) => (
-                    <button
-                      key={o.action}
-                      onClick={() => decide(o.action, m.id)}
-                      style={{
-                        fontSize: 12,
-                        fontWeight: 500,
-                        padding: '7px 13px',
-                        borderRadius: 100,
-                        background: 'var(--surface)',
-                        color: 'var(--ink-muted)',
-                        border: '1px solid var(--line)',
-                      }}
-                    >
-                      {o.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
+        <div style={{ flex: 1, overflowY: 'auto' }}>
+          <AgentThread thread={thread} busy={thinking} onDecide={decide} />
         </div>
 
         {shareLink && (

@@ -395,3 +395,7 @@ button {
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* Used by the agent step spinner. */
+@keyframes spin { to { transform: rotate(360deg); } }
+
