@@ -3,7 +3,7 @@ import { BufferError } from '@/lib/buffer'
 import { loadBrand } from '@/lib/data'
 import { draftPost, type VoiceTraits } from '@/lib/ai'
 import { fallbackLimit } from '@/lib/platforms'
-import { pillarsFor, slotsForWeek, type Pillar } from '@/lib/seed'
+import { pillarsFor, slotsForWeek, type AccountBrief, type Pillar } from '@/lib/seed'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -37,10 +37,39 @@ export async function POST(req: Request) {
       mix?: Array<{ pillar: string; pct: number }>
       voice?: VoiceTraits
       recent?: string[]
+      /** Edits made on the profile screen, which win over what was read. */
+      brief?: Partial<AccountBrief>
+      /** Edits made on the settings screen: channelId → day rules. */
+      schedule?: Record<string, Array<{ day: string; paused: boolean; times: string[] }>>
     }
 
     const weekOffset = Math.max(0, Math.min(8, body.weekOffset ?? 0))
-    const brand = await loadBrand()
+    const read = await loadBrand()
+
+    // A person's own description of their account beats a model's reading of it.
+    const brief: AccountBrief = body.brief
+      ? {
+          ...read.brief,
+          ...body.brief,
+          subjects: body.brief.subjects?.length ? body.brief.subjects : read.brief.subjects,
+          avoids: body.brief.avoids ?? read.brief.avoids,
+          source: 'seeded',
+        }
+      : read.brief
+
+    // An edited schedule decides where the week's slots are, including for a brand
+    // new account that had none.
+    const brand = {
+      ...read,
+      brief,
+      channels: body.schedule
+        ? read.channels.map((c) =>
+            body.schedule![c.id]?.length
+              ? { ...c, postingSchedule: body.schedule![c.id] as typeof c.postingSchedule }
+              : c,
+          )
+        : read.channels,
+    }
 
     // Every open slot across every channel, flattened and ordered by time.
     const allSlots = brand.channels

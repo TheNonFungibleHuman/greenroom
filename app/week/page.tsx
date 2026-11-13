@@ -6,6 +6,17 @@ import Logo from '@/components/Logo'
 import PlatformIcon from '@/components/PlatformIcon'
 import Preflight, { type Draft } from '@/components/Preflight'
 import Composer from '@/components/Composer'
+import { readSchedule } from '@/lib/schedule'
+
+/** The profile edits, if any. Read at call time so a change lands on the next plan. */
+function readBrief() {
+  try {
+    const raw = localStorage.getItem('gr-brief')
+    return raw ? JSON.parse(raw) : undefined
+  } catch {
+    return undefined
+  }
+}
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 import { platform } from '@/lib/platforms'
 import { readBrand, mixOf } from '@/lib/client-store'
@@ -159,6 +170,10 @@ export default function Week() {
             weekOffset: offset,
             mix: mixOverride ?? mixOf(brand).map((m) => ({ pillar: m.pillar, pct: m.pct })),
             recent: brand.posts.slice(0, 10).map((p) => p.text),
+            // Edits made on the profile and settings screens travel with the
+            // request, so the plan is written against what the person set up.
+            brief: readBrief(),
+            schedule: readSchedule(),
           }),
         })
         if (res.status === 401) return router.replace('/api/auth/refresh?next=/week')
@@ -385,6 +400,8 @@ export default function Week() {
             { l: 'Week', href: '/week' },
             { l: 'Calendar', href: '/calendar' },
             { l: 'Pillars', href: '/pillars' },
+            { l: 'Profile', href: '/profile' },
+            { l: 'Settings', href: '/settings' },
           ].map((n, i) => (
             <a
               key={n.l}
