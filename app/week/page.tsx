@@ -753,6 +753,24 @@ export default function Week() {
                     {d.text}
                   </span>
                   <span className="pill">{d.pillar}</span>
+                  {(clientNotes[d.id]?.length ?? 0) > 0 && (
+                    <span
+                      title={`${clientNotes[d.id]!.length} note${clientNotes[d.id]!.length === 1 ? '' : 's'} from your client`}
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        color: 'var(--accent-ink)',
+                        background: 'var(--accent)',
+                        borderRadius: 100,
+                        padding: '3px 8px',
+                        whiteSpace: 'nowrap',
+                        flex: '0 0 auto',
+                      }}
+                    >
+                      {clientNotes[d.id]!.length} {clientNotes[d.id]!.length === 1 ? 'note' : 'notes'}
+                    </span>
+                  )}
+
                   <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)', fontVariantNumeric: 'tabular-nums' }}>
                     {fmtTime(d.dueAt, brand?.channels.find((c) => c.id === d.channelId)?.timezone)}
                   </span>
