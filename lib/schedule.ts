@@ -1,6 +1,7 @@
-'use client'
+﻿'use client'
 
 import type { Channel } from './buffer'
+import { addDays, todayIn, zonedInstant } from './tz'
 
 export type DayRule = { day: string; paused: boolean; times: string[] }
 
@@ -58,30 +59,7 @@ export function slotsPerWeek(rules: DayRule[]): number {
   return rules.reduce((n, d) => (d.paused ? n : n + d.times.length), 0)
 }
 
-/** The offset, in ms, that `tz` is ahead of UTC at a given instant. */
-function zoneOffsetMs(tz: string, at: Date): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(at)
 
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0)
-  const asUtc = Date.UTC(
-    get('year'),
-    get('month') - 1,
-    get('day'),
-    get('hour') % 24,
-    get('minute'),
-    get('second'),
-  )
-  return asUtc - at.getTime()
-}
 
 /**
  * The instant at which the clock in `tz` reads `hour:minute`, `daysAhead` days from now.
@@ -91,18 +69,10 @@ function zoneOffsetMs(tz: string, at: Date): number {
  * to belong to the channel, not to whoever is holding the laptop.
  */
 export function zonedSlot(tz: string, daysAhead: number, hour: number, minute = 0): Date {
-  const today = new Date()
-  const guess = Date.UTC(
-    today.getFullYear(),
-    today.getMonth(),
-    today.getDate() + daysAhead,
-    hour,
-    minute,
-  )
-  // Correct the UTC guess by the zone's offset at that approximate instant. One pass
-  // is enough outside a DST boundary; the second pass settles the boundary itself.
-  const first = new Date(guess - zoneOffsetMs(tz, new Date(guess)))
-  return new Date(guess - zoneOffsetMs(tz, first))
+  // "Today" has to be today *in the channel's zone*, not wherever this code runs.
+  const t = todayIn(tz)
+  const date = addDays({ year: t.year, monthIndex: t.monthIndex, day: t.day }, daysAhead)
+  return zonedInstant(tz, date.year, date.monthIndex, date.day, hour, minute)
 }
 
 /** The next scheduled slot for a channel, or 09:00 tomorrow in its zone. */

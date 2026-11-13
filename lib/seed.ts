@@ -1,4 +1,5 @@
 import type { Channel, Post } from './buffer'
+import { addDays, mondayIn, zonedInstant } from './tz'
 
 export type Pillar = 'Educational' | 'Product' | 'Personal' | 'Opinion'
 
@@ -350,20 +351,30 @@ export const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as con
  * own schedule. A paused day contributes nothing — that is the whole point of
  * reading the schedule rather than assuming one.
  */
+/**
+ * Every open slot for a channel in a given week, in the channel's own timezone.
+ *
+ * This used to build each slot with `setHours`, which sets the hour wherever the code
+ * is running — on the server that is UTC, so a channel posting at 09:00 in New York
+ * was handed 09:00 UTC. The display was later corrected to the channel's zone, which
+ * hid the bug: the slot looked right and was stored four hours wrong. A paused day
+ * contributes nothing.
+ */
 export function slotsForWeek(channel: Channel, offsetWeeks = 0): Date[] {
-  const start = weekStart(offsetWeeks)
+  const tz = channel.timezone || 'UTC'
+  const monday = mondayIn(tz, offsetWeeks)
   const out: Date[] = []
+
   channel.postingSchedule.forEach((d) => {
     if (d.paused) return
     const idx = DAY_KEYS.indexOf(d.day as (typeof DAY_KEYS)[number])
     if (idx < 0) return
+    const date = addDays(monday, idx)
     d.times.forEach((t) => {
       const [h, m] = t.split(':').map(Number)
-      const at = new Date(start)
-      at.setDate(at.getDate() + idx)
-      at.setHours(h ?? 9, m ?? 0, 0, 0)
-      out.push(at)
+      out.push(zonedInstant(tz, date.year, date.monthIndex, date.day, h ?? 9, m ?? 0))
     })
   })
+
   return out.sort((a, b) => a.getTime() - b.getTime())
 }
