@@ -1,12 +1,13 @@
-'use client'
+﻿'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
+import WorkspaceNav from '@/components/WorkspaceNav'
 import PlatformIcon from '@/components/PlatformIcon'
 import Preflight, { type Draft } from '@/components/Preflight'
 import Composer from '@/components/Composer'
-import { readSchedule } from '@/lib/schedule'
+import { nextSlot, readSchedule, zonedSlot, type DayRule } from '@/lib/schedule'
 
 /** The profile edits, if any. Read at call time so a change lands on the next plan. */
 function readBrief() {
@@ -56,12 +57,15 @@ export default function Week() {
   const [preflight, setPreflight] = useState<Draft | null>(null)
   const [composing, setComposing] = useState<Date | null>(null)
 
-  /** Tomorrow at nine — a sensible place to start when nothing is selected. */
+  /**
+   * The next slot, computed in the channel's timezone rather than the browser's.
+   *
+   * This used to be "tomorrow at nine" on the local clock, so opening the composer
+   * at 09:00 in UTC+4 produced a post at 05:00 in London.
+   */
   function defaultSlot(): Date {
-    const d = new Date()
-    d.setDate(d.getDate() + 1)
-    d.setHours(9, 0, 0, 0)
-    return d
+    const first = brand?.channels[0]
+    return nextSlot(first?.postingSchedule as DayRule[] | undefined, first?.timezone ?? 'UTC')
   }
   const [sent, setSent] = useState<Set<string>>(new Set())
   const [items, setItems] = useState<Record<string, string>>({})
@@ -216,6 +220,17 @@ export default function Week() {
     },
     [brand, offset, router],
   )
+
+  // "Plan my first week" used to be a plain link to /week, so the button promised to
+  // plan and only navigated — you arrived at an empty week and had to ask again.
+  // Arriving with ?plan=1 now does the thing it says.
+  const autoPlanned = useRef(false)
+  useEffect(() => {
+    if (!brand || autoPlanned.current) return
+    if (new URLSearchParams(window.location.search).get('plan') !== '1') return
+    autoPlanned.current = true
+    plan()
+  }, [brand, plan])
 
   function decide(action: string, msgId: string) {
     setThread((t) => t.filter((m) => m.id !== msgId))
@@ -395,30 +410,7 @@ export default function Week() {
       {/* rail */}
       <aside style={{ padding: '26px 18px', borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 26 }}>
         <Logo withWordmark size={22} wordmarkSize={17} />
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {[
-            { l: 'Week', href: '/week' },
-            { l: 'Calendar', href: '/calendar' },
-            { l: 'Pillars', href: '/pillars' },
-            { l: 'Profile', href: '/profile' },
-            { l: 'Settings', href: '/settings' },
-          ].map((n, i) => (
-            <a
-              key={n.l}
-              href={n.href}
-              style={{
-                fontSize: 14,
-                fontWeight: 500,
-                padding: '9px 12px',
-                borderRadius: 6,
-                color: n.href === '/week' ? 'var(--ink)' : 'var(--ink-muted)',
-                background: n.href === '/week' ? 'var(--surface)' : 'transparent',
-              }}
-            >
-              {n.l}
-            </a>
-          ))}
-        </nav>
+        <WorkspaceNav vertical />
         <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <ThemeSwitcher compact />
           <div style={{ fontSize: 12, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
@@ -454,7 +446,7 @@ export default function Week() {
               {planning ? 'Planning…' : 'Plan this week'}
             </button>
             {brand?.accountType === 'client' && (
-              <button className="btn-ghost" onClick={share} disabled={Object.keys(items).length === 0} style={{ opacity: Object.keys(items).length === 0 ? 0.5 : 1 }}>
+              <button className="btn-ghost" onClick={share} title={Object.keys(items).length === 0 ? 'Send a post to review first — the link carries what is already a draft in Buffer.' : 'Copy a review link for your client'}>
                 Share with client
               </button>
             )}
@@ -521,9 +513,14 @@ export default function Week() {
                   <span style={{ display: 'block', marginBottom: 6 }}>{new Date(dayDrafts[0].dueAt).getDate()}</span>
                   <button
                     onClick={() => {
-                      const d = new Date(dayDrafts[0].dueAt)
-                      d.setHours(9, 0, 0, 0)
-                      setComposing(d)
+                      const ch = brand?.channels.find((c) => c.id === dayDrafts[0].channelId)
+                      // 09:00 on that day, in the channel's own timezone.
+                      const base = new Date(dayDrafts[0].dueAt)
+                      const days = Math.max(
+                        0,
+                        Math.round((base.getTime() - Date.now()) / 86_400_000),
+                      )
+                      setComposing(zonedSlot(ch?.timezone ?? 'UTC', days, 9))
                     }}
                     aria-label={`Add a post on ${DAYS[i]}`}
                     style={{
@@ -585,7 +582,7 @@ export default function Week() {
                         >
                           {d.text}
                         </span>
-                        {!d.imageUrl && (
+                        {d.source === 'ai' && !d.imageUrl && (
                           <span
                             style={{
                               fontSize: 10.5,

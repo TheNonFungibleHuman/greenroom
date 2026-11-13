@@ -117,8 +117,11 @@ export default function Schedule() {
               </p>
 
               <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
-                <a className="btn" href="/week">
+                <a className="btn" href="/week?plan=1">
                   Plan my first week
+                </a>
+                <a className="btn-ghost" href="/settings">
+                  Change the schedule
                 </a>
                 <a className="btn-ghost" href="/pillars">
                   Back

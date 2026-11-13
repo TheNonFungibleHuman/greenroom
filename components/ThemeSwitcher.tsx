@@ -57,11 +57,6 @@ export default function ThemeSwitcher({ compact = false }: { compact?: boolean }
           />
         </button>
       ))}
-      {!compact && (
-        <span style={{ fontSize: 12, color: 'var(--ink-subtle)', marginLeft: 4 }}>
-          {THEMES.find((t) => t.id === theme)?.label}
-        </span>
-      )}
     </div>
   )
 }

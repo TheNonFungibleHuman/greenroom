@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
+import WorkspaceNav from '@/components/WorkspaceNav'
 import PlatformIcon from '@/components/PlatformIcon'
 import PostPreview from '@/components/PostPreview'
 import { platform } from '@/lib/platforms'
@@ -130,28 +131,7 @@ export default function Calendar() {
         }}
       >
         <Logo withWordmark size={24} wordmarkSize={19} />
-        <nav style={{ display: 'flex', gap: 4, marginLeft: 20 }}>
-          {[
-            { l: 'Week', href: '/week' },
-            { l: 'Calendar', href: '/calendar' },
-            { l: 'Pillars', href: '/pillars' },
-          ].map((n) => (
-            <a
-              key={n.href}
-              href={n.href}
-              style={{
-                fontSize: 12.5,
-                fontWeight: 600,
-                padding: '6px 12px',
-                borderRadius: 100,
-                color: n.href === '/calendar' ? 'var(--accent-ink)' : 'var(--ink-muted)',
-                background: n.href === '/calendar' ? 'var(--accent)' : 'transparent',
-              }}
-            >
-              {n.l}
-            </a>
-          ))}
-        </nav>
+        <WorkspaceNav />
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
             className="btn-ghost"

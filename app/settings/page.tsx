@@ -1,8 +1,9 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
+import WorkspaceNav from '@/components/WorkspaceNav'
 import PlatformIcon from '@/components/PlatformIcon'
 import { platform } from '@/lib/platforms'
 import { readBrand } from '@/lib/client-store'
@@ -67,29 +68,7 @@ export default function Settings() {
         }}
       >
         <Logo withWordmark size={24} wordmarkSize={19} />
-        <nav style={{ display: 'flex', gap: 4, marginLeft: 20 }}>
-          {[
-            { l: 'Week', href: '/week' },
-            { l: 'Calendar', href: '/calendar' },
-            { l: 'Profile', href: '/profile' },
-            { l: 'Settings', href: '/settings' },
-          ].map((n) => (
-            <a
-              key={n.href}
-              href={n.href}
-              style={{
-                fontSize: 12.5,
-                fontWeight: 600,
-                padding: '6px 12px',
-                borderRadius: 100,
-                color: n.href === '/settings' ? 'var(--accent-ink)' : 'var(--ink-muted)',
-                background: n.href === '/settings' ? 'var(--accent)' : 'transparent',
-              }}
-            >
-              {n.l}
-            </a>
-          ))}
-        </nav>
+        <WorkspaceNav />
         <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-subtle)' }}>
           {saved ? 'Saved' : 'Changes save as you edit'}
         </span>

@@ -57,3 +57,61 @@ export function blankWeek(): DayRule[] {
 export function slotsPerWeek(rules: DayRule[]): number {
   return rules.reduce((n, d) => (d.paused ? n : n + d.times.length), 0)
 }
+
+/** The offset, in ms, that `tz` is ahead of UTC at a given instant. */
+function zoneOffsetMs(tz: string, at: Date): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    hour12: false,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(at)
+
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0)
+  const asUtc = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour') % 24,
+    get('minute'),
+    get('second'),
+  )
+  return asUtc - at.getTime()
+}
+
+/**
+ * The instant at which the clock in `tz` reads `hour:minute`, `daysAhead` days from now.
+ *
+ * The composer used to default to 09:00 in the browser's timezone, so a writer in
+ * UTC+4 opened it at nine and the post landed at 05:00 in London. A default time has
+ * to belong to the channel, not to whoever is holding the laptop.
+ */
+export function zonedSlot(tz: string, daysAhead: number, hour: number, minute = 0): Date {
+  const today = new Date()
+  const guess = Date.UTC(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate() + daysAhead,
+    hour,
+    minute,
+  )
+  // Correct the UTC guess by the zone's offset at that approximate instant. One pass
+  // is enough outside a DST boundary; the second pass settles the boundary itself.
+  const first = new Date(guess - zoneOffsetMs(tz, new Date(guess)))
+  return new Date(guess - zoneOffsetMs(tz, first))
+}
+
+/** The next scheduled slot for a channel, or 09:00 tomorrow in its zone. */
+export function nextSlot(rules: DayRule[] | undefined, tz: string): Date {
+  const active = (rules ?? []).filter((d) => !d.paused && d.times.length > 0)
+  const firstTime = active
+    .flatMap((d) => d.times)
+    .sort()[0]
+
+  const [h, m] = (firstTime ?? '09:00').split(':').map(Number)
+  return zonedSlot(tz, 1, h, m)
+}

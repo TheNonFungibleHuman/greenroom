@@ -78,7 +78,7 @@ export default function Preflight({
   // A post that still needs an image cannot be cleared by accident. It can still be
   // sent without one, but that is a decision the writer makes on purpose — otherwise
   // "cleared" ends up meaning "cleared except for the thing it still needs".
-  const needsImage = !imageUrl && !skipImage
+  const needsImage = draft.source === 'ai' && !imageUrl && !skipImage
   const blocked = over > 0 || duplicate || capped || mediaBlocked || needsImage
 
   // Reachability, the moment an image is attached.
@@ -380,7 +380,9 @@ export default function Preflight({
                 needsImage
                   ? 'This post needs an image'
                   : !imageUrl
-                    ? 'Sending without an image'
+                    ? draft.source === 'ai'
+                      ? 'Sending without an image'
+                      : 'No image'
                     : checking
                       ? 'Checking the image…'
                       : media
