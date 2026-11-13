@@ -1,8 +1,8 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Logo from '@/components/Logo'
+import StepShell from '@/components/StepShell'
 import { mixOf, readBrand, suggestedPillars, type MixSlice } from '@/lib/client-store'
 import { pillarsFor } from '@/lib/seed'
 
@@ -14,6 +14,9 @@ export default function Pillars() {
   const [editing, setEditing] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
   const [suggestions, setSuggestions] = useState<string[]>([])
+  const [inWorkspace, setInWorkspace] = useState(false)
+  // Keyed on the account type, not on how many pillars happen to have posts.
+  const [isClient, setIsClient] = useState(false)
 
   useEffect(() => {
     const brand = readBrand()
@@ -21,6 +24,13 @@ export default function Pillars() {
       router.replace('/reading')
       return
     }
+    try {
+      setInWorkspace(localStorage.getItem('gr-onboarded') === '1')
+    } catch {
+      /* stays in setup mode */
+    }
+    setIsClient(brand.accountType === 'client')
+
     const saved = localStorage.getItem('gr-pillars')
     if (saved) {
       try {
@@ -72,20 +82,13 @@ export default function Pillars() {
   }
 
   return (
-    <main style={shell}>
-      <header style={head}>
-        <Logo withWordmark size={24} wordmarkSize={19} />
-        <span style={step}>Step 2 of 3</span>
-      </header>
-
-      <div style={center}>
-        <div style={{ width: 720, display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <StepShell step="Step 2 of 3" width={720}>
           <h1 style={h1}>
             {mix ? `${WORDS[mix.length] ?? mix.length} pillars` : 'Your pillars'}, from what you already write.
           </h1>
           <p style={sub}>
             Click a name to rename it, or drop one. These decide the shape of every week you plan.
-            {mix && mix.length === 3 ? ' A client account has no Personal pillar — a brand is not a person.' : ''}
+            {isClient ? ' A client account has no Personal pillar — a brand is not a person.' : ''}
           </p>
 
           {!mix && (
@@ -252,18 +255,24 @@ export default function Pillars() {
               </div>
 
               <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
-                <a className="btn" href="/schedule">
-                  Continue
-                </a>
-                <a className="btn-ghost" href="/voice">
-                  Back
-                </a>
+                {inWorkspace ? (
+                  <a className="btn" href="/week">
+                    Done
+                  </a>
+                ) : (
+                  <>
+                    <a className="btn" href="/schedule">
+                      Continue
+                    </a>
+                    <a className="btn-ghost" href="/voice">
+                      Back
+                    </a>
+                  </>
+                )}
               </div>
             </>
           )}
-        </div>
-      </div>
-    </main>
+    </StepShell>
   )
 }
 

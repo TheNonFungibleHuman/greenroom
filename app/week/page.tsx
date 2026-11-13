@@ -94,6 +94,14 @@ export default function Week() {
       return
     }
     setBrand(b)
+
+    // Reaching the week is what ends setup. The voice and pillars screens read this
+    // to decide whether to wear step chrome or the workspace rail.
+    try {
+      localStorage.setItem('gr-onboarded', '1')
+    } catch {
+      /* storage may be blocked; they simply keep the setup chrome */
+    }
   }, [router])
 
   /**

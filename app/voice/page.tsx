@@ -1,8 +1,8 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Logo from '@/components/Logo'
+import StepShell from '@/components/StepShell'
 
 type Declaration = {
   summary: string
@@ -43,7 +43,14 @@ export default function Voice() {
   const [draft, setDraft] = useState<Declaration | null>(null)
   const [editing, setEditing] = useState(false)
 
+  const [inWorkspace, setInWorkspace] = useState(false)
+
   useEffect(() => {
+    try {
+      setInWorkspace(localStorage.getItem('gr-onboarded') === '1')
+    } catch {
+      /* stays in setup mode */
+    }
     let cancelled = false
     fetch('/api/voice', { cache: 'no-store' })
       .then(async (res) => {
@@ -81,14 +88,7 @@ export default function Voice() {
   const d = draft
 
   return (
-    <main style={shell}>
-      <header style={head}>
-        <Logo withWordmark size={24} wordmarkSize={19} />
-        <span style={step}>Step 1 of 3</span>
-      </header>
-
-      <div style={center}>
-        <div style={{ width: 760, display: 'flex', flexDirection: 'column', gap: 20 }}>
+    <StepShell step="Step 1 of 3" width={760}>
           <div>
             <h1 style={h1}>This is how you sound.</h1>
             {t && (
@@ -235,18 +235,24 @@ export default function Voice() {
               </div>
 
               <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
-                <a className="btn" href="/pillars">
-                  Looks right
-                </a>
-                <a className="btn-ghost" href="/reading">
-                  Back
-                </a>
+                {inWorkspace ? (
+                  <a className="btn" href="/week">
+                    Done
+                  </a>
+                ) : (
+                  <>
+                    <a className="btn" href="/pillars">
+                      Looks right
+                    </a>
+                    <a className="btn-ghost" href="/reading">
+                      Back
+                    </a>
+                  </>
+                )}
               </div>
             </>
           )}
-        </div>
-      </div>
-    </main>
+    </StepShell>
   )
 }
 
