@@ -105,9 +105,63 @@ export async function readShare(id: string): Promise<SharePayload | null> {
 /** Notes are keyed by post so the owner can see them next to the post they are about. */
 export type NotesByPost = Record<string, StoredNote[]>
 
+/**
+ * Read every note on a shared calendar.
+ *
+ * Notes are stored one object per note, not one array for all of them. An array
+ * means read-modify-write, and two notes written in the same second both read the
+ * same "before" — so the second write erases the first, silently, and the count on
+ * the owner's card never reaches two. One object per note has no such failure mode.
+ */
 export async function readNotes(id: string): Promise<NotesByPost> {
   if (!isShareId(id)) return {}
-  return (await getJson<NotesByPost>(`shares/${id}.notes.json`)) ?? {}
+  const token = TOKEN()
+  if (!token) return {}
+
+  const byPost: NotesByPost = {}
+
+  const collect = (list: StoredNote[]) => {
+    for (const n of list) {
+      if (!n?.postId) continue
+      ;(byPost[n.postId] ??= []).push(n)
+    }
+  }
+
+  try {
+    // The current shape: one object per note.
+    const listed = await fetch(`${BASE}?prefix=shares/${id}/notes/&limit=1000&ts=${Date.now()}`, {
+      headers: { authorization: `Bearer ${token}`, 'x-api-version': '7' },
+      cache: 'no-store',
+    })
+    if (listed.ok) {
+      const body = (await listed.json()) as { blobs?: Array<{ url?: string }> }
+      const urls = (body.blobs ?? []).map((b) => b.url).filter(Boolean) as string[]
+      const fetched = await Promise.all(
+        urls.map(async (u) => {
+          try {
+            const r = await fetch(`${u}${u.includes('?') ? '&' : '?'}ts=${Date.now()}`, {
+              cache: 'no-store',
+            })
+            return r.ok ? ((await r.json()) as StoredNote) : null
+          } catch {
+            return null
+          }
+        }),
+      )
+      collect(fetched.filter(Boolean) as StoredNote[])
+    }
+
+    // The older single-file shape, still read so existing links keep their notes.
+    const legacy = await getJson<NotesByPost>(`shares/${id}.notes.json`)
+    if (legacy) for (const list of Object.values(legacy)) collect(list)
+  } catch {
+    /* an unreadable store should not break the page */
+  }
+
+  for (const key of Object.keys(byPost)) {
+    byPost[key].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  }
+  return byPost
 }
 
 /**
@@ -125,31 +179,14 @@ export async function appendNote(
   if (!isShareId(id)) return null
 
   const stored: StoredNote = {
-    id: randomBytes(6).toString('base64url'),
+    id: randomBytes(9).toString('base64url'),
     postId: note.postId,
     authorName: note.authorName,
     text: note.text,
     createdAt: new Date().toISOString(),
   }
 
-  // Read-modify-write against a shared object, so it can lose: two notes written in
-  // the same second each read the same "before", and the second write erases the
-  // first. Writing, then reading back to check the note survived, and retrying, is
-  // cheap and turns a silent loss into a correct append.
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const existing = await readNotes(id)
-    const before = existing[note.postId]?.length ?? 0
-    const next: NotesByPost = {
-      ...existing,
-      [note.postId]: [...(existing[note.postId] ?? []), stored],
-    }
-
-    // Notes must be readable the moment they are written, so this file is not cached.
-    if (!(await putJson(`shares/${id}.notes.json`, next, 0))) continue
-
-    const check = await readNotes(id)
-    if ((check[note.postId]?.length ?? 0) > before) return stored
-  }
-
-  return null
+  // One object per note: a write can never overwrite another note.
+  const ok = await putJson(`shares/${id}/notes/${stored.id}.json`, stored, 0)
+  return ok ? stored : null
 }
