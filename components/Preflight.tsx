@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import PostPreview from './PostPreview'
@@ -38,6 +38,7 @@ export default function Preflight({
   channels,
   queued,
   atLimit,
+  notes,
   onClose,
   onSend,
 }: {
@@ -45,6 +46,8 @@ export default function Preflight({
   channels: Channel[]
   queued: Array<{ channelId: string; text: string }>
   atLimit: Record<string, boolean>
+  /** Notes the client left on this post through the shared link. */
+  notes?: Array<{ id: string; authorName: string; text: string; createdAt: string }>
   onClose: () => void
   onSend: (draft: Draft) => void
 }) {
@@ -501,6 +504,33 @@ export default function Preflight({
           </div>
 
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {notes && notes.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+                <div
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    letterSpacing: '.08em',
+                    textTransform: 'uppercase',
+                    color: 'var(--ink-subtle)',
+                  }}
+                >
+                  {notes.length === 1 ? 'A note from your client' : `${notes.length} notes from your client`}
+                </div>
+                {notes.map((n) => (
+                  <div
+                    key={n.id}
+                    style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '9px 12px' }}
+                  >
+                    <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 3 }}>
+                      {n.authorName}
+                    </div>
+                    <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{n.text}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <button
               className="btn"
               disabled={blocked}

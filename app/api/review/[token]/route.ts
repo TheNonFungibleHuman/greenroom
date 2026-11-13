@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { readShareToken, type SharedPost } from '@/lib/review'
-import { isShareId, readShare } from '@/lib/share-store'
+import { isShareId, appendNote, readNotes, readShare } from '@/lib/share-store'
 import { addNote, listMembers, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
 
 export const runtime = 'nodejs'
@@ -55,6 +55,24 @@ export async function GET(_req: Request, { params }: Ctx) {
     }
   }
 
+  // Notes left through this link are stored as well as pushed to Buffer, so they
+  // survive in the demo and give the owner's week a way to know a note exists
+  // without polling Buffer once per post.
+  if (isShareId(token)) {
+    const stored = await readNotes(token)
+    for (const [postId, list] of Object.entries(stored)) {
+      threads[postId] = [
+        ...(threads[postId] ?? []),
+        ...list.map((n) => ({
+          id: n.id,
+          text: n.text,
+          authorName: n.authorName,
+          createdAt: n.createdAt,
+        })),
+      ]
+    }
+  }
+
   return NextResponse.json({
     orgName: share.orgName,
     weekOffset: share.weekOffset,
@@ -86,6 +104,14 @@ export async function POST(req: Request, { params }: Ctx) {
     const text = (body.text ?? '').trim()
     if (!text) return NextResponse.json({ error: 'Write something first.' }, { status: 400 })
 
+    const label = body.clientName?.trim() || 'Client'
+
+    // Store it first: the owner's week reads this to show that a note is waiting,
+    // and in the demo it is the only copy.
+    if (isShareId(token)) {
+      await appendNote(token, { postId: post.id, authorName: label, text })
+    }
+
     if (share.demo || !post.contentItemId) {
       return NextResponse.json({ ok: true, simulated: true, mentioned: share.orgName })
     }
@@ -101,7 +127,6 @@ export async function POST(req: Request, { params }: Ctx) {
       /* the comment still matters more than the mention */
     }
 
-    const label = body.clientName?.trim()
     const res = await addNote({
       contentItemId: post.contentItemId,
       text: label ? `${label}: ${text}` : text,

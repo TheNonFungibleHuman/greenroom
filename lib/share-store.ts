@@ -4,6 +4,14 @@ import type { SharePayload } from './review'
 const TOKEN = () => process.env.BLOB_READ_WRITE_TOKEN
 const BASE = 'https://blob.vercel-storage.com'
 
+export type StoredNote = {
+  id: string
+  postId: string
+  authorName: string
+  text: string
+  createdAt: string
+}
+
 /** A share id: short enough to paste, long enough that guessing one is hopeless. */
 export function newShareId(): string {
   return randomBytes(11).toString('base64url')
@@ -27,6 +35,47 @@ export function isShareId(value: string): boolean {
   return /^[A-Za-z0-9_-]{14,24}$/.test(value)
 }
 
+async function putJson(pathname: string, data: unknown): Promise<boolean> {
+  const token = TOKEN()
+  if (!token) return false
+  const res = await fetch(`${BASE}/${pathname}`, {
+    method: 'PUT',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'x-content-type': 'application/json',
+      'x-api-version': '7',
+      'x-add-random-suffix': '0',
+      // Short cache so a client reloading sees the newest calendar.
+      'x-cache-control-max-age': '30',
+    },
+    body: JSON.stringify(data),
+  })
+  return res.ok
+}
+
+async function getJson<T>(pathname: string): Promise<T | null> {
+  const token = TOKEN()
+  if (!token) return null
+  try {
+    // The store is public, so the object can be read by URL — but the host is only
+    // known at write time, so ask the store where this pathname landed.
+    const listed = await fetch(`${BASE}?prefix=${pathname}&limit=1`, {
+      headers: { authorization: `Bearer ${token}`, 'x-api-version': '7' },
+      cache: 'no-store',
+    })
+    if (!listed.ok) return null
+    const body = (await listed.json()) as { blobs?: Array<{ url?: string }> }
+    const url = body.blobs?.[0]?.url
+    if (!url) return null
+
+    const res = await fetch(url, { cache: 'no-store' })
+    if (!res.ok) return null
+    return (await res.json()) as T
+  } catch {
+    return null
+  }
+}
+
 /**
  * A shared calendar lives on Blob, not in the link.
  *
@@ -39,49 +88,49 @@ export function isShareId(value: string): boolean {
  * token so sharing never simply stops working.
  */
 export async function saveShare(payload: SharePayload): Promise<string | null> {
-  const token = TOKEN()
-  if (!token) return null
-
   const id = shareIdFor(payload.orgName, payload.weekOffset)
-  const res = await fetch(`${BASE}/shares/${id}.json`, {
-    method: 'PUT',
-    headers: {
-      authorization: `Bearer ${token}`,
-      'x-content-type': 'application/json',
-      'x-api-version': '7',
-      // Deterministic path: the id is the address, so no random suffix.
-      'x-add-random-suffix': '0',
-      // Short cache so a client reloading the page sees the newest calendar.
-      'x-cache-control-max-age': '30',
-    },
-    body: JSON.stringify(payload),
-  })
-
-  if (!res.ok) return null
-  return id
+  const ok = await putJson(`shares/${id}.json`, payload)
+  return ok ? id : null
 }
 
 export async function readShare(id: string): Promise<SharePayload | null> {
-  const token = TOKEN()
-  if (!token || !isShareId(id)) return null
+  if (!isShareId(id)) return null
+  return getJson<SharePayload>(`shares/${id}.json`)
+}
 
-  try {
-    // The store is public, so the object can be read by URL — but the host is only
-    // known at write time, so ask the store where this id landed.
-    const listed = await fetch(`${BASE}?prefix=shares/${id}.json&limit=1`, {
-      headers: { authorization: `Bearer ${token}`, 'x-api-version': '7' },
-      cache: 'no-store',
-    })
-    if (!listed.ok) return null
+/** Notes are keyed by post so the owner can see them next to the post they are about. */
+export type NotesByPost = Record<string, StoredNote[]>
 
-    const body = (await listed.json()) as { blobs?: Array<{ url?: string }> }
-    const url = body.blobs?.[0]?.url
-    if (!url) return null
+export async function readNotes(id: string): Promise<NotesByPost> {
+  if (!isShareId(id)) return {}
+  return (await getJson<NotesByPost>(`shares/${id}.notes.json`)) ?? {}
+}
 
-    const res = await fetch(url, { cache: 'no-store' })
-    if (!res.ok) return null
-    return (await res.json()) as SharePayload
-  } catch {
-    return null
+/**
+ * A note the client left.
+ *
+ * In live mode this is also written to Buffer as a note on the content item, which
+ * is where the owner would actually read it. The copy here is what makes the
+ * conversation visible in the demo, and what lets the owner's week show that a note
+ * exists at all without polling Buffer for every post.
+ */
+export async function appendNote(
+  id: string,
+  note: { postId: string; authorName: string; text: string },
+): Promise<StoredNote | null> {
+  if (!isShareId(id)) return null
+  const existing = await readNotes(id)
+  const stored: StoredNote = {
+    id: randomBytes(6).toString('base64url'),
+    postId: note.postId,
+    authorName: note.authorName,
+    text: note.text,
+    createdAt: new Date().toISOString(),
   }
+  const next: NotesByPost = {
+    ...existing,
+    [note.postId]: [...(existing[note.postId] ?? []), stored],
+  }
+  const ok = await putJson(`shares/${id}.notes.json`, next)
+  return ok ? stored : null
 }

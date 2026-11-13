@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -70,6 +70,9 @@ export default function Week() {
   const [sent, setSent] = useState<Set<string>>(new Set())
   const [items, setItems] = useState<Record<string, string>>({})
   const [shareLink, setShareLink] = useState<string | null>(null)
+  const [shareId, setShareId] = useState<string | null>(null)
+  /** Notes the client left on this calendar, keyed by post id. */
+  const [clientNotes, setClientNotes] = useState<Record<string, Array<{ id: string; authorName: string; text: string; createdAt: string }>>>({})
   const [chat, setChat] = useState('')
   const [thinking, setThinking] = useState(false)
   const [focusId, setFocusId] = useState<string | null>(null)
@@ -129,6 +132,39 @@ export default function Week() {
       /* storage can be full or blocked; the week still works */
     }
   }, [drafts, sent, items])
+
+  // A client's note has to reach the person who has to act on it. Once a calendar
+  // has been shared, this watches it and surfaces what came back.
+  useEffect(() => {
+    let id = shareId
+    if (!id) {
+      try {
+        id = localStorage.getItem('gr-share-id')
+      } catch {
+        id = null
+      }
+    }
+    if (!id) return
+    if (!shareId) setShareId(id)
+
+    let cancelled = false
+    const pull = async () => {
+      try {
+        const res = await fetch(`/api/review/${id}`, { cache: 'no-store' })
+        if (!res.ok) return
+        const body = await res.json()
+        if (!cancelled && body?.threads) setClientNotes(body.threads)
+      } catch {
+        /* a missed poll is not worth a message */
+      }
+    }
+    pull()
+    const timer = window.setInterval(pull, 30_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [shareId])
 
   const weekLabel = useMemo(() => {
     const d = new Date()
@@ -345,6 +381,15 @@ export default function Week() {
       if (!res.ok) throw new Error(body?.error ?? 'Could not create the link.')
       const url = `${location.origin}${body.path}`
       setShareLink(url)
+      // Remember which calendar this is, so the week can watch it for client notes.
+      if (body.token) {
+        try {
+          localStorage.setItem('gr-share-id', body.token)
+        } catch {
+          /* storage can be blocked; the week still works */
+        }
+        setShareId(body.token)
+      }
       try {
         await navigator.clipboard.writeText(url)
         say(`Link copied. ${posts.length} ${posts.length === 1 ? 'post' : 'posts'} on it. Your client approves in the browser — no Buffer account, and they never see how the drafts were made.`)
@@ -601,6 +646,23 @@ export default function Week() {
                           </span>
                         )}
                         <span className="pill">{d.pillar}</span>
+                        {(clientNotes[d.id]?.length ?? 0) > 0 && (
+                          <span
+                            title={`${clientNotes[d.id]!.length} note${clientNotes[d.id]!.length === 1 ? '' : 's'} from your client`}
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              color: 'var(--accent-ink)',
+                              background: 'var(--accent)',
+                              borderRadius: 100,
+                              padding: '3px 8px',
+                              whiteSpace: 'nowrap',
+                              flex: '0 0 auto',
+                            }}
+                          >
+                            {clientNotes[d.id]!.length} {clientNotes[d.id]!.length === 1 ? 'note' : 'notes'}
+                          </span>
+                        )}
                         <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)', fontVariantNumeric: 'tabular-nums' }}>
                           {fmtTime(d.dueAt, brand?.channels.find((c) => c.id === d.channelId)?.timezone)}
                         </span>
@@ -875,6 +937,7 @@ export default function Week() {
           channels={brand.channels}
           queued={queued}
           atLimit={atLimit}
+          notes={clientNotes[preflight.id] ?? []}
           onClose={() => setPreflight(null)}
           onSend={sendToReview}
         />
