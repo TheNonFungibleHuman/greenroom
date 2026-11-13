@@ -181,6 +181,15 @@ export default function Calendar() {
             </span>
           </div>
 
+          {/* The weekday header is its own row, not the first row of the date grid. */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 6 }}>
+            {WEEKDAYS.map((d) => (
+              <div key={d} style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.07em', color: 'var(--ink-subtle)', textTransform: 'uppercase', padding: '0 4px 2px' }}>
+                {d}
+              </div>
+            ))}
+          </div>
+
           <div
             style={{
               display: 'grid',
@@ -190,12 +199,6 @@ export default function Calendar() {
               gap: 6,
             }}
           >
-            {WEEKDAYS.map((d) => (
-              <div key={d} style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.07em', color: 'var(--ink-subtle)', textTransform: 'uppercase', padding: '0 4px 6px' }}>
-                {d}
-              </div>
-            ))}
-
             {grid.map((cell, i) => {
               const items = byDay.get(cell.key) ?? []
               const isToday =
