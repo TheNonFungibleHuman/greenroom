@@ -1,10 +1,14 @@
-/**
+﻿/**
  * Wall-clock arithmetic in a named zone.
  *
  * Everything here exists because a `Date` has no timezone: `setHours(9)` sets nine
  * o'clock wherever the code happens to be running. On a server that is UTC, so a
  * channel posting at 09:00 in New York was being given 09:00 UTC — four or five hours
  * off, and wrong in a way nobody notices until a post lands at the wrong time.
+ *
+ * This module is the single place that knows a zone exists. Both the planner (server)
+ * and the composer (browser) import it, so a slot computed in one is the same instant
+ * as a slot computed in the other.
  *
  * No 'use client' here: the planner runs on the server and the composer runs in the
  * browser, and both need the same answer.
