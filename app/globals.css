@@ -1,4 +1,4 @@
-﻿/* Greenroom Ã¢â‚¬â€ tokens, themes, base.
+/* Greenroom Ã¢â‚¬â€ tokens, themes, base.
    The four skins are the same structure with different values. Nothing below
    branches on theme; only the variables change. */
 
@@ -311,6 +311,24 @@ button {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 6px;
+}
+
+/* Ghost placeholders. A skeleton is honest about shape: it holds the space the
+   real content will take, so nothing jumps when it arrives. */
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 37%, var(--surface-2) 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 10px;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
 }
 
 .prose {

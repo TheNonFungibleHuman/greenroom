@@ -70,7 +70,12 @@ export async function POST(req: Request) {
 
     const mix = (body.mix ?? []).filter((m) => m.pct > 0)
     const pillarPlan = buildPillarPlan(slots.length, mix, brand.posts.map((p) => p.pillar))
-    const recent = body.recent?.length ? body.recent : brand.posts.slice(0, 12).map((p) => p.text)
+    // A different week is a different set of posts. Rotating both the subject order
+    // and the slice of history the model reads is what stops week two repeating
+    // week one word for word.
+    const recent = body.recent?.length
+      ? body.recent
+      : brand.posts.slice((weekOffset * 5) % Math.max(1, brand.posts.length), (weekOffset * 5) % Math.max(1, brand.posts.length) + 12).map((p) => p.text)
     const voice: VoiceTraits =
       body.voice ?? {
         avgWords: 13,
@@ -90,10 +95,11 @@ export async function POST(req: Request) {
     const drafts = await mapLimit(slots, 3, async (slot, i) => {
       const pillar = (pillarPlan[i] ?? 'Educational') as Pillar
       const limit = fallbackLimit(slot.channel.service)
-      // Each slot gets its own subject, rotated through the brief. Without this the
-      // model picks its favourite subject and a six-post week says one thing.
-      const subject = brand.brief.subjects.length
-        ? brand.brief.subjects[i % brand.brief.subjects.length]
+      // Each slot gets its own subject, rotated through the brief and shifted by the
+      // week, so a six-post week cannot say one thing and two weeks cannot say the same six.
+      const subjects = brand.brief.subjects
+      const subject = subjects.length
+        ? subjects[(i + weekOffset * 2) % subjects.length]
         : undefined
       const when = slot.at.toLocaleDateString('en-GB', {
         weekday: 'long',

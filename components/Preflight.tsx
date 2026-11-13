@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import PostPreview from './PostPreview'
 import PlatformIcon from './PlatformIcon'
 import { fallbackLimit, platform } from '@/lib/platforms'
 import type { Channel } from '@/lib/buffer'
@@ -22,12 +23,12 @@ export type Draft = {
 type MediaCheck = { ok: boolean; message: string } | null
 
 /**
- * Preflight is per post, per channel. The tabs let a writer check the same words
- * against a different network before committing — which is the question people
- * actually have ("will this also work on X?") rather than a summary of everything.
+ * Preflight is one post on one channel.
  *
- * The text is editable here on purpose: noticing a problem at the moment of
- * checking is useless if fixing it means going back and regenerating the week.
+ * There is no cross-channel preview here on purpose: a draft already belongs to a
+ * channel, so showing it as four networks at once asks a question nobody has. What
+ * the writer needs is the real thing, updating as they type, plus the checks that
+ * decide whether it can go.
  */
 export default function Preflight({
   draft,
@@ -44,36 +45,34 @@ export default function Preflight({
   onClose: () => void
   onSend: (draft: Draft) => void
 }) {
-  const [service, setService] = useState(draft.service)
   const [text, setText] = useState(draft.text)
-  const [editing, setEditing] = useState(false)
   const [imageUrl, setImageUrl] = useState(draft.imageUrl ?? '')
   const [urlDraft, setUrlDraft] = useState('')
   const [uploading, setUploading] = useState(false)
   const [uploadNote, setUploadNote] = useState<string | null>(null)
   const [media, setMedia] = useState<MediaCheck>(null)
   const [checking, setChecking] = useState(false)
+  const [ideas, setIdeas] = useState<string[]>([])
+  const [ideasLoading, setIdeasLoading] = useState(false)
+  const askedIdeas = useRef(false)
 
-  const channel = channels.find((c) => c.service === service) ?? channels.find((c) => c.id === draft.channelId)
-  const limit = fallbackLimit(service)
+  const channel = channels.find((c) => c.id === draft.channelId)
+  const limit = draft.limit || fallbackLimit(draft.service)
   const chars = text.length
   const over = chars - limit
   const pct = Math.min(100, (chars / limit) * 100)
 
   const duplicate = useMemo(
-    () => queued.some((q) => q.channelId === channel?.id && q.text.trim() === text.trim()),
-    [queued, channel?.id, text],
+    () => queued.some((q) => q.channelId === draft.channelId && q.text.trim() === text.trim()),
+    [queued, draft.channelId, text],
   )
-  // At limit: the channel has reached its daily posting cap, so this cannot be
-  // sent no matter how well the text fits.
-  const capped = channel ? atLimit[channel.id] === true : false
+  // At limit: the channel has reached its daily posting cap.
+  const capped = atLimit[draft.channelId] === true
 
-  // An attached image that has not been proven reachable blocks sending, because a
-  // dead URL fails silently at publish time rather than now.
   const mediaBlocked = Boolean(imageUrl) && media !== null && media.ok === false
-  const mediaUnchecked = Boolean(imageUrl) && media === null
   const blocked = over > 0 || duplicate || capped || mediaBlocked
 
+  // Reachability, the moment an image is attached.
   useEffect(() => {
     if (!imageUrl) {
       setMedia(null)
@@ -90,6 +89,22 @@ export default function Preflight({
       cancelled = true
     }
   }, [imageUrl])
+
+  // Concrete shot ideas, once, when there is no image yet.
+  useEffect(() => {
+    if (imageUrl || askedIdeas.current) return
+    askedIdeas.current = true
+    setIdeasLoading(true)
+    fetch('/api/visuals', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: draft.text, service: draft.service }),
+    })
+      .then((r) => r.json())
+      .then((b) => setIdeas(Array.isArray(b.ideas) ? b.ideas : []))
+      .catch(() => setIdeas([]))
+      .finally(() => setIdeasLoading(false))
+  }, [imageUrl, draft.text, draft.service])
 
   async function upload(file: File) {
     setUploading(true)
@@ -115,12 +130,12 @@ export default function Preflight({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Preflight for ${platform(service).label}`}
+      aria-label={`Preflight for ${platform(draft.service).label}`}
       onClick={onClose}
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(0,0,0,.55)',
+        background: 'rgba(0,0,0,.6)',
         display: 'grid',
         placeItems: 'center',
         padding: 24,
@@ -130,164 +145,158 @@ export default function Preflight({
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: 'min(1060px, 100%)',
+          width: 'min(1080px, 100%)',
           maxHeight: '92svh',
           background: 'var(--surface)',
           borderRadius: 18,
           display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr) 400px',
+          gridTemplateColumns: 'minmax(0, 1fr) 420px',
           overflow: 'hidden',
           animation: 'pop 180ms ease both',
         }}
       >
-        {/* left: the post as that network would show it */}
+        {/* left: the real thing, live */}
         <div
           style={{
-            padding: '24px 26px',
+            padding: '22px 26px 26px',
             background: 'var(--ground)',
             display: 'flex',
             flexDirection: 'column',
-            gap: 14,
+            gap: 12,
             overflowY: 'auto',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div style={{ display: 'flex', gap: 6 }} role="tablist" aria-label="Channel">
-              {channels.map((c) => {
-                const on = c.service === service
-                return (
-                  <button
-                    key={c.id}
-                    role="tab"
-                    aria-selected={on}
-                    aria-label={platform(c.service).label}
-                    onClick={() => setService(c.service)}
-                    style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: '50%',
-                      background: on ? 'var(--surface)' : 'var(--surface-2)',
-                      border: on ? '1px solid var(--accent)' : '1px solid transparent',
-                      display: 'grid',
-                      placeItems: 'center',
-                      color: on ? 'var(--accent)' : 'var(--ink-muted)',
-                    }}
-                  >
-                    <PlatformIcon service={c.service} size={14} style={{ color: 'inherit' }} />
-                  </button>
-                )
-              })}
-            </div>
-            <span style={{ marginLeft: 'auto', fontSize: 11.5, fontWeight: 600, color: 'var(--ink-subtle)' }}>
-              As it will appear on {platform(service).label}
+            <PlatformIcon service={draft.service} size={15} />
+            <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-subtle)', letterSpacing: '.02em' }}>
+              Live preview · {platform(draft.service).label}
+            </span>
+            <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--ink-subtle)' }}>
+              {new Date(draft.dueAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}{' '}
+              {fmtTime(draft.dueAt, channel?.timezone)}
             </span>
           </div>
 
-          <div className="card" style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div
-                style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: '50%',
-                  background: 'var(--surface-2)',
-                  display: 'grid',
-                  placeItems: 'center',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: 'var(--ink-muted)',
-                }}
-              >
-                SN
-              </div>
-              <div>
-                <div style={{ fontSize: 13.5, fontWeight: 600 }}>{draft.channelName}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>
-                  {new Date(draft.dueAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
-                </div>
-              </div>
-              <button
-                onClick={() => setEditing((e) => !e)}
-                style={{
-                  marginLeft: 'auto',
-                  background: 'none',
-                  border: 0,
-                  color: 'var(--accent)',
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                {editing ? 'Done' : 'Edit'}
-              </button>
-            </div>
-
-            {editing ? (
-              <textarea
-                autoFocus
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                rows={6}
-                style={{
-                  fontFamily: 'var(--font-prose)',
-                  fontSize: 16,
-                  lineHeight: 1.5,
-                  background: 'var(--surface-2)',
-                  color: 'var(--ink)',
-                  border: 0,
-                  borderRadius: 10,
-                  padding: '12px 14px',
-                  resize: 'vertical',
-                  width: '100%',
-                  outline: 'none',
-                }}
-              />
-            ) : (
-              <div className="prose" style={{ fontSize: 17, lineHeight: 1.5, overflowWrap: 'anywhere' }}>
-                {text}
-              </div>
-            )}
-
-            {imageUrl && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={imageUrl}
-                  alt=""
-                  style={{ width: '100%', maxHeight: 220, objectFit: 'cover', borderRadius: 10, display: 'block' }}
-                />
-                <button
-                  onClick={() => {
-                    setImageUrl('')
-                    setMedia(null)
-                  }}
-                  style={{
-                    alignSelf: 'flex-start',
-                    background: 'none',
-                    border: 0,
-                    color: 'var(--ink-subtle)',
-                    fontSize: 11.5,
-                    fontWeight: 600,
-                    padding: 0,
-                  }}
-                >
-                  Remove image
-                </button>
-              </div>
-            )}
+          <div style={{ maxWidth: 560, width: '100%', margin: '0 auto' }}>
+            <PostPreview
+              service={draft.service}
+              channelName={draft.channelName}
+              text={text || ' '}
+              imageUrl={imageUrl || undefined}
+              dueAt={draft.dueAt}
+            />
           </div>
 
-          {/* image attach */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <p style={{ fontSize: 11.5, color: 'var(--ink-subtle)', textAlign: 'center', marginTop: 4 }}>
+            Rendered the way {platform(draft.service).label} renders it, not the way Greenroom does.
+          </p>
+        </div>
+
+        {/* right: the controls */}
+        <div
+          style={{
+            padding: '22px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+            borderLeft: '1px solid var(--line)',
+            overflowY: 'auto',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span className="pill">{draft.pillar}</span>
+            <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>{draft.channelName}</span>
+            <button
+              onClick={onClose}
+              style={{
+                marginLeft: 'auto',
+                background: 'none',
+                border: 0,
+                color: 'var(--ink-subtle)',
+                fontSize: 18,
+                lineHeight: 1,
+                padding: 4,
+              }}
+              aria-label="Close"
+            >
+              ×
+            </button>
+          </div>
+
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={7}
+            aria-label="Post text"
+            style={{
+              fontFamily: 'var(--font-prose)',
+              fontSize: 15,
+              lineHeight: 1.55,
+              background: 'var(--surface-2)',
+              color: 'var(--ink)',
+              border: '1px solid var(--line)',
+              borderRadius: 10,
+              padding: '12px 14px',
+              resize: 'vertical',
+              width: '100%',
+              outline: 'none',
+            }}
+          />
+
+          <Ruler chars={chars} limit={limit} pct={pct} over={over} label={platform(draft.service).label} />
+
+          {/* image */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
             <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-subtle)' }}>
-              {imageUrl ? 'Replace the image' : 'Add an image'}
+              {imageUrl ? 'Replace the image' : 'This post needs an image'}
             </div>
+
+            {!imageUrl && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {ideasLoading && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="skeleton" style={{ height: 34, borderRadius: 9 }} />
+                    ))}
+                  </div>
+                )}
+                {!ideasLoading && ideas.length > 0 && (
+                  <>
+                    <p style={{ fontSize: 12, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
+                      Try an image of:
+                    </p>
+                    {ideas.map((idea) => (
+                      <div
+                        key={idea}
+                        style={{
+                          fontSize: 12.5,
+                          color: 'var(--ink-muted)',
+                          background: 'var(--surface-2)',
+                          borderRadius: 9,
+                          padding: '9px 11px',
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        {idea}
+                      </div>
+                    ))}
+                  </>
+                )}
+                {!ideasLoading && ideas.length === 0 && (
+                  <p style={{ fontSize: 12, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
+                    Add a photo, a screenshot or a still from the work.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <label
                 style={{
                   fontSize: 12.5,
                   fontWeight: 600,
                   color: 'var(--ink)',
-                  background: 'var(--surface)',
+                  background: 'var(--surface-2)',
                   border: '1px solid var(--line)',
                   borderRadius: 100,
                   padding: '8px 14px',
@@ -305,18 +314,17 @@ export default function Preflight({
                   }}
                 />
               </label>
-              <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>or</span>
               <input
                 value={urlDraft}
                 onChange={(e) => setUrlDraft(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && urlDraft.trim()) setImageUrl(urlDraft.trim())
                 }}
-                placeholder="Paste an image URL"
+                placeholder="or paste an image URL"
                 style={{
                   flex: 1,
-                  minWidth: 200,
-                  background: 'var(--surface)',
+                  minWidth: 150,
+                  background: 'var(--surface-2)',
                   border: '1px solid var(--line)',
                   borderRadius: 100,
                   padding: '8px 14px',
@@ -325,95 +333,50 @@ export default function Preflight({
                   outline: 'none',
                 }}
               />
+            </div>
+
+            {imageUrl && (
               <button
-                onClick={() => urlDraft.trim() && setImageUrl(urlDraft.trim())}
+                onClick={() => {
+                  setImageUrl('')
+                  setMedia(null)
+                }}
                 style={{
-                  background: 'var(--surface-2)',
+                  alignSelf: 'flex-start',
+                  background: 'none',
                   border: 0,
-                  borderRadius: 100,
-                  padding: '8px 14px',
-                  fontSize: 12.5,
+                  color: 'var(--ink-subtle)',
+                  fontSize: 11.5,
                   fontWeight: 600,
-                  color: 'var(--ink)',
+                  padding: 0,
                 }}
               >
-                Use it
+                Remove image
               </button>
-            </div>
+            )}
+
             {uploadNote && <div style={{ fontSize: 11.5, color: 'var(--stop)', lineHeight: 1.5 }}>{uploadNote}</div>}
           </div>
 
-          <p style={{ marginTop: 'auto', fontSize: 12, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
-            Buffer fetches this image when the post publishes, not now — so it has to still be there then.
-          </p>
-        </div>
-
-        {/* right: the checks */}
-        <div
-          style={{
-            padding: '22px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 14,
-            borderLeft: '1px solid var(--line)',
-            overflowY: 'auto',
-          }}
-        >
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-muted)' }}>Preflight</div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--ink-muted)', fontWeight: 500 }}>
-            <span className="lamp lamp-wait" />
-            {platform(service).label} ·{' '}
-            {new Date(draft.dueAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })} ·{' '}
-            {fmtTime(draft.dueAt, channel?.timezone)}
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-            <div
-              style={{ height: 9, borderRadius: 5, background: 'var(--surface-2)', position: 'relative', overflow: 'hidden' }}
-              role="img"
-              aria-label={`${chars} of ${limit} characters`}
-            >
-              <div
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: `${pct}%`,
-                  background: over > 0 ? 'var(--stop)' : 'var(--ok)',
-                  transition: 'width 220ms ease',
-                }}
-              />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--ink-subtle)', fontWeight: 500 }}>
-              <span>0</span>
-              <span>
-                {chars} of {limit.toLocaleString()} characters
-              </span>
-            </div>
-          </div>
-
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <Check ok={over <= 0} label={over <= 0 ? `Fits ${platform(service).label}` : `Over by ${over} on ${platform(service).label}`} />
-            {imageUrl ? (
-              <Check
-                ok={media?.ok !== false}
-                label={
-                  checking
+            <Check
+              ok={over <= 0}
+              label={over <= 0 ? `Fits ${platform(draft.service).label}` : `Over by ${over} characters`}
+            />
+            <Check
+              ok={!imageUrl || media?.ok !== false}
+              label={
+                !imageUrl
+                  ? 'No image attached'
+                  : checking
                     ? 'Checking the image…'
                     : media
                       ? media.message
-                      : mediaUnchecked
-                        ? 'Image attached, not checked yet'
-                        : 'Image attached'
-                }
-              />
-            ) : (
-              <Check ok label="No image attached" />
-            )}
-            <Check ok={!duplicate} label={duplicate ? 'This text is already queued on this channel' : 'Not already queued on this channel'} />
-            <Check ok={!capped} label={capped ? 'This channel is at its daily posting limit' : 'Channel is under its daily limit'} />
+                      : 'Image attached'
+              }
+            />
+            <Check ok={!duplicate} label={duplicate ? 'Already queued on this channel' : 'Not already queued'} />
+            <Check ok={!capped} label={capped ? 'This channel is at its daily limit' : 'Under the daily limit'} />
           </div>
 
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -425,12 +388,6 @@ export default function Preflight({
             >
               Send to review
             </button>
-            <button className="btn-ghost" onClick={onClose} style={{ width: '100%' }}>
-              Close
-            </button>
-            <p style={{ fontSize: 11, color: 'var(--ink-subtle)', textAlign: 'center', lineHeight: 1.45 }}>
-              Checked against the documented limits for each channel.
-            </p>
           </div>
         </div>
       </div>
@@ -443,10 +400,58 @@ export default function Preflight({
   )
 }
 
+/**
+ * The ruler. Ticks every 10% give the eye a scale to move against, and the fill
+ * eases so crossing a limit reads as an event rather than a jump.
+ */
+function Ruler({ chars, limit, pct, over, label }: { chars: number; limit: number; pct: number; over: number; label: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div
+        style={{ position: 'relative', height: 18, display: 'flex', alignItems: 'flex-end' }}
+        role="img"
+        aria-label={`${chars} of ${limit} characters for ${label}`}
+      >
+        {Array.from({ length: 11 }, (_, i) => (
+          <span
+            key={i}
+            style={{
+              position: 'absolute',
+              left: `${i * 10}%`,
+              bottom: 0,
+              width: 1,
+              height: i % 5 === 0 ? 8 : 4,
+              background: 'var(--line)',
+            }}
+          />
+        ))}
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            bottom: -1,
+            height: 3,
+            width: `${pct}%`,
+            background: over > 0 ? 'var(--stop)' : 'var(--accent)',
+            borderRadius: 2,
+            transition: 'width 220ms cubic-bezier(.2,.7,.3,1), background-color 200ms ease',
+          }}
+        />
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--ink-subtle)' }}>
+        <span>0</span>
+        <span style={{ fontVariantNumeric: 'tabular-nums', color: over > 0 ? 'var(--stop)' : 'var(--ink-subtle)' }}>
+          {chars.toLocaleString()} / {limit.toLocaleString()}
+        </span>
+      </div>
+    </div>
+  )
+}
+
 function Check({ ok, label }: { ok: boolean; label: string }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 9, fontSize: 13, color: 'var(--ink-muted)', lineHeight: 1.45 }}>
-      <span className="lamp" style={{ background: ok ? 'var(--ok)' : 'var(--stop)', marginTop: 6 }} />
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 9, fontSize: 12.5, color: 'var(--ink-muted)', lineHeight: 1.45 }}>
+      <span className="lamp" style={{ background: ok ? 'var(--ok)' : 'var(--stop)', marginTop: 5 }} />
       <span>{label}</span>
     </div>
   )

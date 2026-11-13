@@ -1,8 +1,15 @@
-import type { Channel, Post } from './buffer'
+﻿import type { Channel, Post } from './buffer'
 
 export type Pillar = 'Educational' | 'Product' | 'Personal' | 'Opinion'
 
 export const PILLARS: Pillar[] = ['Educational', 'Product', 'Personal', 'Opinion']
+
+/** A brand is not a person: client accounts have no Personal pillar. */
+export const CLIENT_PILLARS: Pillar[] = ['Educational', 'Product', 'Opinion']
+
+export function pillarsFor(accountType: 'personal' | 'client'): Pillar[] {
+  return accountType === 'client' ? CLIENT_PILLARS : PILLARS
+}
 
 export type SeedPost = Post & { pillar: Pillar }
 
@@ -229,30 +236,30 @@ const CLIENT_CHANNELS: Channel[] = [
 ]
 
 const CLIENT_POSTS: Array<[string, Pillar]> = [
-  ['Everyone goes to Lisbon in July. Go in October and the same city has room for you.', 'Opinion'],
-  ['A trip with four stops is a schedule. A trip with two is a holiday.', 'Opinion'],
-  ['We booked a family of five into a house with one bathroom. We have learned things.', 'Personal'],
   ['Three things we check before recommending a hotel: the walk to breakfast, the noise at night, and whether the photos are recent.', 'Educational'],
   ['The cheapest flight is rarely the cheapest trip. The 6am departure costs you a taxi and a whole day.', 'Educational'],
-  ['Off-season is not a compromise. It is the same place without the queue.', 'Opinion'],
-  ['Our favourite trip last year had no plan after Tuesday. That was the plan.', 'Personal'],
   ['If a destination needs three flights, it needs a longer stay to be worth it.', 'Educational'],
-  ['Travel insurance is the only part of a holiday you hope to waste.', 'Opinion'],
-  ['We walked the same street in Porto four times before we found the bakery. Worth it.', 'Personal'],
-  ['A good itinerary has white space in it. Otherwise it is a work schedule with better photos.', 'Opinion'],
-  ['Book the room with the window. You will not remember the £30.', 'Personal'],
   ['Three places in one week is a coach tour. Two is a trip.', 'Educational'],
-  ['The best day to book is not a Tuesday. It is when your dates are fixed and the price is fair.', 'Opinion'],
-  ['We stopped recommending the famous restaurant. The one behind it has no queue and better bread.', 'Personal'],
   ['Hand luggage only is a skill. It takes one trip to learn and then you never go back.', 'Educational'],
+  ['Three days in one city beats one day in three.', 'Educational'],
+  ['We booked a family of five into a house with one bathroom. We have learned things.', 'Educational'],
+  ['The suitcase you take is the holiday you have. Pack for the weather you will actually get.', 'Educational'],
+  ['New this season: three nights in Porto and two in the Douro, one train between them, no internal flights.', 'Product'],
+  ['We added a slow week for October. Six nights, two towns, nothing booked after Wednesday.', 'Product'],
+  ['Every itinerary now comes with the walk from the station to the hotel written out. It is the part people ask about.', 'Product'],
+  ['We cut the airport transfer from the Seville week. The tram takes eleven minutes and costs two euros.', 'Product'],
+  ['Everyone goes to Lisbon in July. Go in October and the same city has room for you.', 'Opinion'],
+  ['A trip with four stops is a schedule. A trip with two is a holiday.', 'Opinion'],
+  ['Off-season is not a compromise. It is the same place without the queue.', 'Opinion'],
+  ['Travel insurance is the only part of a holiday you hope to waste.', 'Opinion'],
+  ['A good itinerary has white space in it. Otherwise it is a work schedule with better photos.', 'Opinion'],
+  ['The best day to book is not a Tuesday. It is when your dates are fixed and the price is fair.', 'Opinion'],
   ['A travel agent is not a booking engine. We are the person who tells you not to go in August.', 'Opinion'],
   ['Ferries are slower and better. You see the coast instead of the cloud.', 'Opinion'],
   ['Our clients ask for recommendations. What they want is permission to slow down.', 'Opinion'],
-  ['Three days in one city beats one day in three.', 'Educational'],
-  ['The suitcase you take is the holiday you have. Pack for the weather you will actually get.', 'Personal'],
-  ['We rebooked a trip because of a storm. The family still talks about the second version.', 'Personal'],
   ['Shoulder season is the best-kept thing in travel, and it is not a secret. People are just impatient.', 'Opinion'],
   ['A holiday you need a holiday after is not a holiday.', 'Opinion'],
+  ['We would rather spend a day reaching somewhere than arrive at a place that looks like everywhere else.', 'Opinion'],
 ]
 
 /* --------------------------------------------------------------------- api */

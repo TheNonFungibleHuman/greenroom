@@ -225,6 +225,21 @@ export type DraftRequest = {
 }
 
 /**
+ * What each pillar is actually for. The pillar is not a label applied after the
+ * fact — it decides the shape of the sentence, so it belongs in the prompt.
+ */
+const PILLAR_BRIEF: Record<Pillar, string> = {
+  Educational:
+    'Teach exactly one thing someone could act on today. Lead with the fact, not the setup. Use a real number or a named detail. The reader should finish able to repeat the rule to someone else.',
+  Product:
+    'Show the change, not the feature. Name what was removed, added, cut or moved, and what it replaced. The benefit is implied by the change — do not state it. Small concrete changes read as true; big claims read as marketing.',
+  Opinion:
+    'Take a position a reasonable person could argue with. State it in the first clause. Give the one reason that makes it defensible. Do not hedge — "I think" and "maybe" kill an opinion. The test: someone should be able to reply disagreeing.',
+  Personal:
+    'One specific moment, not a summary of a feeling. A time, a place, a small detail that only happened once. No moral at the end — the detail carries it. Short.',
+}
+
+/**
  * Drafts one post for one slot. The channel and the limit are passed in, so the
  * model writes inside the real constraint instead of being trimmed afterwards —
  * a post that has to be cut was written for the wrong network.
@@ -236,14 +251,27 @@ export async function draftPost(req: DraftRequest): Promise<{ text: string; sour
       [
         {
           role: 'system',
-          content: `You write social posts for one specific account. Rules: write for ${req.service}, never exceed ${req.limit} characters, no hashtags, no emoji, no marketing throat-clearing. Reply with the post text only.
+          content: `You write one social post.
+
+The test it has to pass: a reader who follows this account could not tell it was written by a stranger, and could repeat the specific thing it said to someone an hour later.
 
 THE ACCOUNT: ${brief.summary}
 It is ${brief.kind}. It is for ${brief.audience}.
 It is about: ${brief.subjects.join('; ')}.
 It never does: ${brief.avoids.join('; ') || 'nothing in particular'}.
 
-Every post must be recognisably about that account's subjects and written for that audience. A post that could have been written by any account is a failure.`,
+PILLAR — ${req.pillar}: ${PILLAR_BRIEF[req.pillar]}
+
+RULES FOR EVERY POST
+- The first line carries the whole idea. Most readers stop there.
+- Be specific. A number, a place, a name, a thing that was actually done. "We cut the airport transfer" beats "we improved the journey".
+- One idea. If the post needs "and also", it is two posts.
+- Concrete nouns, active verbs. No abstraction standing in for a fact.
+- Never open with a line that could belong to any account in this category.
+- No hashtags. No emoji. No rhetorical question as the opener. No "here is what I learned", no "let that sink in", no "in today's world".
+- Do not summarise at the end. Stop on the strongest line.
+- Vary sentence length. Short sentences land.
+- Never exceed ${req.limit} characters. Reply with the post text only.`,
         },
         {
           role: 'user',

@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import { mixOf, readBrand, type MixSlice } from '@/lib/client-store'
 
+const WORDS: Record<number, string> = { 1: 'One', 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six' }
+
 export default function Pillars() {
   const router = useRouter()
   const [mix, setMix] = useState<MixSlice[] | null>(null)
@@ -69,14 +71,17 @@ export default function Pillars() {
 
       <div style={center}>
         <div style={{ width: 720, display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <h1 style={h1}>Four pillars, from what you already write.</h1>
+          <h1 style={h1}>
+            {mix ? `${WORDS[mix.length] ?? mix.length} pillars` : 'Your pillars'}, from what you already write.
+          </h1>
           <p style={sub}>
             Click a name to rename it, or drop one. These decide the shape of every week you plan.
+            {mix && mix.length === 3 ? ' A client account has no Personal pillar — a brand is not a person.' : ''}
           </p>
 
           {!mix && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-              {[0, 1, 2, 3].map((i) => (
+              {[0, 1, 2].map((i) => (
                 <div key={i} style={{ height: 54, borderRadius: 12, background: 'var(--surface)', opacity: 1 - i * 0.15 }} />
               ))}
             </div>

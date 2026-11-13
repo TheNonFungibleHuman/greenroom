@@ -45,6 +45,34 @@ function titleCase(s: string) {
 }
 
 /**
+ * Real brand colours. These are deliberately outside the palette: a LinkedIn mark
+ * in forest green reads as a mistake, not as a theme. `current` means the mark is
+ * monochrome in the brand's own identity (X, Threads, TikTok) and should follow the
+ * ink so it stays legible on a dark ground.
+ */
+const BRAND: Record<string, string> = {
+  linkedin: '#0A66C2',
+  twitter: 'current',
+  x: 'current',
+  instagram: 'linear-gradient(45deg, #F58529 0%, #DD2A7B 40%, #8134AF 70%, #515BD4 100%)',
+  threads: 'current',
+  bluesky: '#1185FE',
+  facebook: '#1877F2',
+  tiktok: 'current',
+  mastodon: '#6364FF',
+  youtube: '#FF0000',
+  pinterest: '#E60023',
+  googlebusiness: '#4285F4',
+  google_business: '#4285F4',
+  substack: '#FF6719',
+}
+
+export function brandColor(service: string | undefined | null): string {
+  const key = (service ?? '').toLowerCase().replace(/[\s-]/g, '')
+  return BRAND[key] ?? 'current'
+}
+
+/**
  * The documented character limits, used only when `Query.configuration` cannot be
  * read. The live rules always win; this is the honest fallback, not the source.
  */

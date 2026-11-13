@@ -129,26 +129,6 @@ export default function Week() {
               ]
             : []),
         ])
-        const missing = got.filter((d) => !d.imageUrl)
-        if (missing.length > 0) {
-          const first = missing[0]
-          const tz = brand.channels.find((c) => c.id === first.channelId)?.timezone
-          const when = new Date(first.dueAt).toLocaleString('en-GB', {
-            weekday: 'long',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-            timeZone: tz,
-          })
-          setThread((t) => [
-            ...t,
-            {
-              kind: 'agent' as const,
-              id: `vis-${Date.now()}`,
-              text: `${missing.length} of these have no image. I would fix the one on ${when} first — ${platform(first.service).label} is where a visual does the most work.`,
-            },
-          ])
-        }
       } catch (e) {
         setThread((t) => [
           ...t,
@@ -340,6 +320,7 @@ export default function Week() {
         <nav style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {[
             { l: 'Week', href: '/week' },
+            { l: 'Calendar', href: '/calendar' },
             { l: 'Pillars', href: '/pillars' },
           ].map((n, i) => (
             <a
@@ -350,8 +331,8 @@ export default function Week() {
                 fontWeight: 500,
                 padding: '9px 12px',
                 borderRadius: 6,
-                color: i === 0 ? 'var(--ink)' : 'var(--ink-muted)',
-                background: i === 0 ? 'var(--surface)' : 'transparent',
+                color: n.href === '/week' ? 'var(--ink)' : 'var(--ink-muted)',
+                background: n.href === '/week' ? 'var(--surface)' : 'transparent',
               }}
             >
               {n.l}
@@ -485,6 +466,23 @@ export default function Week() {
                         >
                           {d.text}
                         </span>
+                        {!d.imageUrl && (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 600,
+                              color: 'var(--accent)',
+                              background: 'color-mix(in srgb, var(--accent) 13%, transparent)',
+                              border: '1px solid color-mix(in srgb, var(--accent) 28%, transparent)',
+                              borderRadius: 100,
+                              padding: '3px 8px',
+                              whiteSpace: 'nowrap',
+                              flex: '0 0 auto',
+                            }}
+                          >
+                            Needs an image
+                          </span>
+                        )}
                         <span className="pill">{d.pillar}</span>
                         <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)', fontVariantNumeric: 'tabular-nums' }}>
                           {fmtTime(d.dueAt, brand?.channels.find((c) => c.id === d.channelId)?.timezone)}
