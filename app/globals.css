@@ -436,3 +436,10 @@ button {
 .row-delete:hover {
   color: var(--stop);
 }
+
+/* A row must be allowed to shrink inside the week column, or a long post pushes the
+   whole column wider than the viewport and the page grows a horizontal scrollbar. */
+.post-row-wrap,
+.post-row {
+  min-width: 0;
+}

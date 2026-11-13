@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import WorkspaceNav from '@/components/WorkspaceNav'
 import Curtain from '@/components/Curtain'
+import Rail from '@/components/Rail'
 import AgentThread, { type Msg, type Step } from '@/components/AgentThread'
 import PlatformIcon from '@/components/PlatformIcon'
 import Preflight, { type Draft } from '@/components/Preflight'
@@ -71,6 +72,8 @@ export default function Week() {
   const [shareId, setShareId] = useState<string | null>(null)
   /** The agent panel is a drawer: closed until there is something to say. */
   const [agentOpen, setAgentOpen] = useState(false)
+  /** The rail collapses so the calendar and the week can use the width. */
+  const [railOpen, setRailOpen] = useState(true)
   /** Notes the client left on this calendar, keyed by post id. */
   const [clientNotes, setClientNotes] = useState<Record<string, Array<{ id: string; authorName: string; text: string; createdAt: string }>>>({})
   const [chat, setChat] = useState('')
@@ -537,19 +540,7 @@ export default function Week() {
     >
       <Curtain />
       {/* rail */}
-      <aside style={{ padding: '26px 18px', borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 26 }}>
-        <Logo withWordmark size={22} wordmarkSize={17} />
-        <WorkspaceNav vertical />
-        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <ThemeSwitcher compact />
-          <div style={{ fontSize: 12, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
-            {brand?.orgName ?? '—'}
-            <br />
-            {brand?.accountType === 'client' ? 'Client work' : 'Personal'}
-            {brand?.mode === 'demo' ? ' · sample' : ''}
-          </div>
-        </div>
-      </aside>
+      <Rail brand={brand} collapsed={!railOpen} onToggle={() => setRailOpen((o) => !o)} />
 
       {/* week */}
       <section style={{ padding: '26px 30px', display: 'flex', flexDirection: 'column', gap: 16, overflow: 'hidden' }}>
@@ -592,7 +583,7 @@ export default function Week() {
           </div>
         </header>
 
-        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
           {planning && drafts.length === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-hidden>
               {[0, 1, 2, 3, 4, 5].map((i) => (

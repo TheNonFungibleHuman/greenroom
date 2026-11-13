@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
-import WorkspaceNav from '@/components/WorkspaceNav'
+import Rail from '@/components/Rail'
 import PlatformIcon from '@/components/PlatformIcon'
 import PostPreview from '@/components/PostPreview'
 import { platform } from '@/lib/platforms'
@@ -29,6 +29,7 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
  * whether anything lands on a day it should not.
  */
 export default function Calendar() {
+  const [railOpen, setRailOpen] = useState(true)
   const router = useRouter()
   const [brand, setBrand] = useState<Brand | null>(null)
   const [cursor, setCursor] = useState(() => {
@@ -120,46 +121,61 @@ export default function Calendar() {
   const selectedSlot = selected ? slots.find((s) => s.id === selected) ?? null : null
 
   return (
-    <main style={{ minHeight: '100svh', display: 'flex', flexDirection: 'column' }}>
-      <header
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          padding: '18px 28px',
-          borderBottom: '1px solid var(--line)',
-        }}
-      >
-        <Logo withWordmark size={24} wordmarkSize={19} />
-        <WorkspaceNav />
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button
-            className="btn-ghost"
-            onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
-            aria-label="Previous month"
-            style={navBtn}
-          >
-            ‹
-          </button>
-          <button
-            className="btn-ghost"
-            onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
-            aria-label="Next month"
-            style={navBtn}
-          >
-            ›
-          </button>
-        </div>
-      </header>
+    <main
+      style={{
+        height: '100svh',
+        display: 'grid',
+        gridTemplateColumns: `${railOpen ? 236 : 64}px minmax(0, 1fr)`,
+        overflow: 'hidden',
+      }}
+    >
+      <Rail brand={brand} collapsed={!railOpen} onToggle={() => setRailOpen((o) => !o)} />
 
-      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: selectedSlot ? 'minmax(0,1fr) 400px' : '1fr', minHeight: 0 }}>
-        <section style={{ padding: '22px 28px 28px', display: 'flex', flexDirection: 'column', gap: 16, minHeight: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
-            <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: '-0.035em' }}>{monthLabel}</h1>
-            <span style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>
-              {monthCount} {monthCount === 1 ? 'post' : 'posts'}
-            </span>
+      <section style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
+        <header
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            padding: '20px 28px',
+            borderBottom: '1px solid var(--line)',
+          }}
+        >
+          <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.03em' }}>{monthLabel}</h1>
+          <span style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>
+            {monthCount} {monthCount === 1 ? 'post' : 'posts'}
+          </span>
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              className="btn-ghost"
+              onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
+              aria-label="Previous month"
+              style={navBtn}
+            >
+              ‹
+            </button>
+            <button
+              className="btn-ghost"
+              onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
+              aria-label="Next month"
+              style={navBtn}
+            >
+              ›
+            </button>
           </div>
+        </header>
+
+        <div
+          style={{
+            flex: 1,
+            display: 'grid',
+            gridTemplateColumns: selectedSlot ? 'minmax(0,1fr) 400px' : '1fr',
+            transition: 'grid-template-columns 320ms cubic-bezier(.4,0,.2,1)',
+            minHeight: 0,
+            overflow: 'hidden',
+          }}
+        >
+          <section style={{ padding: '22px 28px 28px', display: 'flex', flexDirection: 'column', gap: 16, minHeight: 0, overflowY: 'auto' }}>
 
           {/* The weekday header is its own row, not the first row of the date grid. */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 6 }}>
@@ -297,7 +313,8 @@ export default function Calendar() {
             </div>
           </aside>
         )}
-      </div>
+        </div>
+      </section>
 
       <style>{`
         @keyframes rise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
