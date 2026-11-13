@@ -89,47 +89,53 @@ export default function Week() {
       return
     }
     setBrand(b)
-
-    // The week survives leaving the page. Going to the calendar and back used to
-    // throw away the plan, the cleared state, and every uploaded image.
-    try {
-      const saved = localStorage.getItem('gr-week-drafts')
-      if (saved) {
-        const parsed = JSON.parse(saved) as Draft[]
-        if (Array.isArray(parsed) && parsed.length) setDrafts(parsed)
-      }
-      const savedSent = localStorage.getItem('gr-week-sent')
-      if (savedSent) {
-        const ids = JSON.parse(savedSent) as string[]
-        if (Array.isArray(ids)) setSent(new Set(ids))
-      }
-      const savedItems = localStorage.getItem('gr-week-items')
-      if (savedItems) {
-        const map = JSON.parse(savedItems) as Record<string, string>
-        if (map && typeof map === 'object') setItems(map)
-      }
-    } catch {
-      /* a broken entry should not stop the week opening */
-    }
   }, [router])
+
+  /**
+   * Each week is stored under its own key.
+   *
+   * One shared key meant moving to next week showed last week's plan, because the
+   * drafts were restored from a store that had nothing to do with the week on
+   * screen. A week you have not planned should look like a week you have not planned.
+   */
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(`gr-week-drafts-${offset}`)
+      const parsed = saved ? (JSON.parse(saved) as Draft[]) : []
+      setDrafts(Array.isArray(parsed) ? parsed : [])
+
+      const savedSent = localStorage.getItem(`gr-week-sent-${offset}`)
+      const ids = savedSent ? (JSON.parse(savedSent) as string[]) : []
+      setSent(new Set(Array.isArray(ids) ? ids : []))
+
+      const savedItems = localStorage.getItem(`gr-week-items-${offset}`)
+      const map = savedItems ? (JSON.parse(savedItems) as Record<string, string>) : {}
+      setItems(map && typeof map === 'object' ? map : {})
+    } catch {
+      setDrafts([])
+      setSent(new Set())
+      setItems({})
+    }
+  }, [offset])
 
   // Persist after the state is declared, so cleared state and content item ids are
   // written with the drafts rather than being lost on the next visit.
   useEffect(() => {
     try {
+      const k = (name: string) => `${name}-${offset}`
       if (drafts.length) {
-        localStorage.setItem('gr-week-drafts', JSON.stringify(drafts))
-        localStorage.setItem('gr-week-sent', JSON.stringify([...sent]))
-        localStorage.setItem('gr-week-items', JSON.stringify(items))
+        localStorage.setItem(k('gr-week-drafts'), JSON.stringify(drafts))
+        localStorage.setItem(k('gr-week-sent'), JSON.stringify([...sent]))
+        localStorage.setItem(k('gr-week-items'), JSON.stringify(items))
       } else {
-        localStorage.removeItem('gr-week-drafts')
-        localStorage.removeItem('gr-week-sent')
-        localStorage.removeItem('gr-week-items')
+        localStorage.removeItem(k('gr-week-drafts'))
+        localStorage.removeItem(k('gr-week-sent'))
+        localStorage.removeItem(k('gr-week-items'))
       }
     } catch {
       /* storage can be full or blocked; the week still works */
     }
-  }, [drafts, sent, items])
+  }, [drafts, sent, items, offset])
 
   // A client's note has to reach the person who has to act on it. Once a calendar
   // has been shared, this watches it and surfaces what came back.
@@ -616,8 +622,9 @@ export default function Week() {
                     const over = d.chars > d.limit
                     const cleared = sent.has(d.id)
                     return (
+                      <div key={d.id} className="post-row-wrap">
                       <button
-                        key={d.id} data-draft-id={d.id}
+                        data-draft-id={d.id}
                         className="post-row rise-in"
                         onClick={() => {
                           setPreflight(d)
@@ -696,6 +703,15 @@ export default function Week() {
                           {fmtTime(d.dueAt, brand?.channels.find((c) => c.id === d.channelId)?.timezone)}
                         </span>
                       </button>
+                      <button
+                        className="row-delete"
+                        aria-label="Delete this post"
+                        title="Delete this post"
+                        onClick={() => setDrafts((list) => list.filter((x) => x.id !== d.id))}
+                      >
+                        ×
+                      </button>
+                      </div>
                     )
                   })}
                 </div>

@@ -399,3 +399,40 @@ button {
 /* Used by the agent step spinner. */
 @keyframes spin { to { transform: rotate(360deg); } }
 
+
+/* A delete that appears when you reach for the row, and never sits in the layout
+   as a permanent target. */
+.post-row-wrap {
+  position: relative;
+  display: flex;
+}
+
+.row-delete {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 0;
+  background: var(--surface-2);
+  color: var(--ink-subtle);
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.post-row-wrap:hover .row-delete,
+.row-delete:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.row-delete:hover {
+  color: var(--stop);
+}
