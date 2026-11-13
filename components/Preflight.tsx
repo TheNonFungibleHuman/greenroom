@@ -202,12 +202,12 @@ export default function Preflight({
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: 'min(1080px, 100%)',
+          width: 'min(1320px, 97vw)',
           maxHeight: '92svh',
           background: 'var(--surface)',
           borderRadius: 18,
           display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr) 420px',
+          gridTemplateColumns: 'minmax(0, 1fr) 520px',
           // Without an explicit row track the row is sized to its content, so it grows
           // past the dialog's max-height and the columns are clipped instead of
           // scrolling. minmax(0, 1fr) pins the row to the grid's own height.
@@ -358,7 +358,7 @@ export default function Preflight({
           </div>
 
             {notes && notes.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4, flex: '0 0 auto' }}>
                 <div
                   style={{
                     fontSize: 10.5,
@@ -370,17 +370,22 @@ export default function Preflight({
                 >
                   {notes.length === 1 ? 'A note from your client' : `${notes.length} notes from your client`}
                 </div>
-                {notes.map((n) => (
-                  <div
-                    key={n.id}
-                    style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '9px 12px' }}
-                  >
-                    <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 3 }}>
-                      {n.authorName}
+                {/* The notes are context, not the work. Cap their height and let them
+                    scroll inside it, or a client who leaves eight notes pushes the
+                    editor off the screen — which is what happened. */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 168, overflowY: 'auto' }}>
+                  {notes.map((n) => (
+                    <div
+                      key={n.id}
+                      style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '9px 12px' }}
+                    >
+                      <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 3 }}>
+                        {n.authorName}
+                      </div>
+                      <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{n.text}</div>
                     </div>
-                    <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{n.text}</div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
 
@@ -402,6 +407,10 @@ export default function Preflight({
               resize: 'vertical',
               width: '100%',
               outline: 'none',
+              // The editor is the reason this dialog exists, so it takes the height
+              // that is left rather than a fixed seven rows.
+              flex: '1 1 auto',
+              minHeight: 220,
             }}
           />
 
@@ -427,21 +436,26 @@ export default function Preflight({
                     <p style={{ fontSize: 12, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
                       Try an image of:
                     </p>
-                    {ideas.map((idea) => (
-                      <div
-                        key={idea}
-                        style={{
-                          fontSize: 12.5,
-                          color: 'var(--ink-muted)',
-                          background: 'var(--surface-2)',
-                          borderRadius: 9,
-                          padding: '9px 11px',
-                          lineHeight: 1.45,
-                        }}
-                      >
-                        {idea}
-                      </div>
-                    ))}
+                    {/* Ideas as chips, not three full-width rows: they are prompts to
+                        read, and stacked they were eating the height the editor needs. */}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {ideas.map((idea) => (
+                        <div
+                          key={idea}
+                          style={{
+                            fontSize: 12,
+                            color: 'var(--ink-muted)',
+                            background: 'var(--surface-2)',
+                            borderRadius: 100,
+                            padding: '5px 11px',
+                            lineHeight: 1.4,
+                            maxWidth: '100%',
+                          }}
+                        >
+                          {idea}
+                        </div>
+                      ))}
+                    </div>
                   </>
                 )}
                 {!ideasLoading && ideas.length === 0 && (
