@@ -591,7 +591,7 @@ export default function Week() {
                     const cleared = sent.has(d.id)
                     return (
                       <button
-                        key={d.id}
+                        key={d.id} data-draft-id={d.id}
                         className="post-row rise-in"
                         onClick={() => {
                           setPreflight(d)
@@ -717,7 +717,7 @@ export default function Week() {
               </div>
               {cleared.map((d) => (
                 <button
-                  key={d.id}
+                  key={d.id} data-draft-id={d.id}
                   className="post-row"
                   onClick={() => {
                     setPreflight(d)
