@@ -40,6 +40,15 @@ export default function Week() {
   const [brand, setBrand] = useState<Brand | null>(null)
   const [offset, setOffset] = useState(0)
   const [drafts, setDrafts] = useState<Draft[]>([])
+  // Persisted so the calendar can show the week you just planned, not only history.
+  useEffect(() => {
+    try {
+      if (drafts.length) localStorage.setItem('gr-week-drafts', JSON.stringify(drafts))
+      else localStorage.removeItem('gr-week-drafts')
+    } catch {
+      /* storage can be full or blocked; the week still works */
+    }
+  }, [drafts])
   const [planning, setPlanning] = useState(false)
   const [preflight, setPreflight] = useState<Draft | null>(null)
   const [sent, setSent] = useState<Set<string>>(new Set())

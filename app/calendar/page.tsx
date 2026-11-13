@@ -51,23 +51,50 @@ export default function Calendar() {
     return m
   }, [brand])
 
-  const slots: Slot[] = useMemo(
-    () =>
-      (brand?.posts ?? [])
-        .filter((p) => p.dueAt)
-        .map((p) => {
-          const ch = channelById.get(p.channelId)
-          return {
-            id: p.id,
-            text: p.text,
-            dueAt: p.dueAt as string,
-            service: ch?.service ?? '',
-            channelName: ch?.name ?? brand?.orgName ?? '',
-            status: p.status,
-          }
-        }),
-    [brand, channelById],
-  )
+  const slots: Slot[] = useMemo(() => {
+    const history = (brand?.posts ?? [])
+      .filter((p) => p.dueAt)
+      .map((p) => {
+        const ch = channelById.get(p.channelId)
+        return {
+          id: p.id,
+          text: p.text,
+          dueAt: p.dueAt as string,
+          service: ch?.service ?? '',
+          channelName: ch?.name ?? brand?.orgName ?? '',
+          status: p.status,
+        }
+      })
+
+    // The week just planned, so the calendar shows what is coming and not only what
+    // has happened. It lives in local storage because a demo plan never reaches Buffer.
+    let planned: Slot[] = []
+    try {
+      const raw = localStorage.getItem('gr-week-drafts')
+      if (raw) {
+        const parsed = JSON.parse(raw) as Array<{
+          id: string
+          text: string
+          dueAt: string
+          service: string
+          channelName: string
+        }>
+        planned = parsed.map((d) => ({
+          id: `planned-${d.id}`,
+          text: d.text,
+          dueAt: d.dueAt,
+          service: d.service,
+          channelName: d.channelName,
+          status: 'planned',
+        }))
+      }
+    } catch {
+      /* a broken entry should not take the calendar down */
+    }
+
+    const seen = new Set(history.map((h) => h.id))
+    return [...history, ...planned.filter((p) => !seen.has(p.id))]
+  }, [brand, channelById])
 
   const byDay = useMemo(() => {
     const m = new Map<string, Slot[]>()
@@ -154,7 +181,15 @@ export default function Calendar() {
             </span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 6 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(7, minmax(0,1fr))',
+              gridAutoRows: 'minmax(104px, 124px)',
+              alignContent: 'start',
+              gap: 6,
+            }}
+          >
             {WEEKDAYS.map((d) => (
               <div key={d} style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.07em', color: 'var(--ink-subtle)', textTransform: 'uppercase', padding: '0 4px 6px' }}>
                 {d}
@@ -172,7 +207,7 @@ export default function Calendar() {
                   key={cell.key}
                   className="cal-cell"
                   style={{
-                    minHeight: 108,
+                    minHeight: 0,
                     borderRadius: 12,
                     padding: '8px 8px 7px',
                     background: cell.inMonth ? 'var(--surface)' : 'transparent',
