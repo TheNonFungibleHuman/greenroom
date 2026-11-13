@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import PostPreview from './PostPreview'
@@ -208,6 +208,10 @@ export default function Preflight({
           borderRadius: 18,
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 1fr) 420px',
+          // Without an explicit row track the row is sized to its content, so it grows
+          // past the dialog's max-height and the columns are clipped instead of
+          // scrolling. minmax(0, 1fr) pins the row to the grid's own height.
+          gridTemplateRows: 'minmax(0, 1fr)',
           overflow: 'hidden',
           animation: 'pop 180ms ease both',
         }}
@@ -222,6 +226,12 @@ export default function Preflight({
             justifyContent: 'center',
             gap: 12,
             overflowY: 'auto',
+            // A grid item's min-height is auto, which means it grows to its content
+            // and overflows the grid instead of scrolling. Without this the column
+            // clips, and everything past the fold — the notes, the send button —
+            // is unreachable with no scrollbar to hint that it exists.
+            minHeight: 0,
+            minWidth: 0,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -321,6 +331,10 @@ export default function Preflight({
             gap: 14,
             borderLeft: '1px solid var(--line)',
             overflowY: 'auto',
+            // Same reason as the left column: this has to be allowed to be shorter
+            // than its content before overflow can scroll.
+            minHeight: 0,
+            minWidth: 0,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
