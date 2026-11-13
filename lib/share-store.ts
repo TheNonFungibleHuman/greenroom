@@ -35,7 +35,7 @@ export function isShareId(value: string): boolean {
   return /^[A-Za-z0-9_-]{14,24}$/.test(value)
 }
 
-async function putJson(pathname: string, data: unknown): Promise<boolean> {
+async function putJson(pathname: string, data: unknown, maxAge = 30): Promise<boolean> {
   const token = TOKEN()
   if (!token) return false
   const res = await fetch(`${BASE}/${pathname}`, {
@@ -45,8 +45,7 @@ async function putJson(pathname: string, data: unknown): Promise<boolean> {
       'x-content-type': 'application/json',
       'x-api-version': '7',
       'x-add-random-suffix': '0',
-      // Short cache so a client reloading sees the newest calendar.
-      'x-cache-control-max-age': '30',
+      'x-cache-control-max-age': String(maxAge),
     },
     body: JSON.stringify(data),
   })
@@ -59,7 +58,7 @@ async function getJson<T>(pathname: string): Promise<T | null> {
   try {
     // The store is public, so the object can be read by URL — but the host is only
     // known at write time, so ask the store where this pathname landed.
-    const listed = await fetch(`${BASE}?prefix=${pathname}&limit=1`, {
+    const listed = await fetch(`${BASE}?prefix=${pathname}&limit=1&ts=${Date.now()}`, {
       headers: { authorization: `Bearer ${token}`, 'x-api-version': '7' },
       cache: 'no-store',
     })
@@ -68,7 +67,12 @@ async function getJson<T>(pathname: string): Promise<T | null> {
     const url = body.blobs?.[0]?.url
     if (!url) return null
 
-    const res = await fetch(url, { cache: 'no-store' })
+    // A cache-buster is not optional here. The public object is served through a CDN,
+    // so a note written a second ago would otherwise come back as the version before
+    // it — which is exactly what made the note count sit still.
+    const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}ts=${Date.now()}`, {
+      cache: 'no-store',
+    })
     if (!res.ok) return null
     return (await res.json()) as T
   } catch {
@@ -119,7 +123,7 @@ export async function appendNote(
   note: { postId: string; authorName: string; text: string },
 ): Promise<StoredNote | null> {
   if (!isShareId(id)) return null
-  const existing = await readNotes(id)
+
   const stored: StoredNote = {
     id: randomBytes(6).toString('base64url'),
     postId: note.postId,
@@ -127,10 +131,25 @@ export async function appendNote(
     text: note.text,
     createdAt: new Date().toISOString(),
   }
-  const next: NotesByPost = {
-    ...existing,
-    [note.postId]: [...(existing[note.postId] ?? []), stored],
+
+  // Read-modify-write against a shared object, so it can lose: two notes written in
+  // the same second each read the same "before", and the second write erases the
+  // first. Writing, then reading back to check the note survived, and retrying, is
+  // cheap and turns a silent loss into a correct append.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const existing = await readNotes(id)
+    const before = existing[note.postId]?.length ?? 0
+    const next: NotesByPost = {
+      ...existing,
+      [note.postId]: [...(existing[note.postId] ?? []), stored],
+    }
+
+    // Notes must be readable the moment they are written, so this file is not cached.
+    if (!(await putJson(`shares/${id}.notes.json`, next, 0))) continue
+
+    const check = await readNotes(id)
+    if ((check[note.postId]?.length ?? 0) > before) return stored
   }
-  const ok = await putJson(`shares/${id}.notes.json`, next)
-  return ok ? stored : null
+
+  return null
 }
