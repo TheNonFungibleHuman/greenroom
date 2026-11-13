@@ -283,13 +283,17 @@ export function seedPosts(accountType: 'personal' | 'client' = 'personal'): Seed
   const day = 86_400_000
   return posts.map(([text, pillar], i) => {
     const channelId = CHANNEL_IDS[i % CHANNEL_IDS.length]
+    // Spread across the whole window and finish at today, so the calendar has
+    // something in the current month rather than a cluster three months back.
+    const daysAgo = Math.round(90 - (i * 90) / Math.max(1, posts.length - 1))
+    const at = new Date(now - daysAgo * day)
     return {
       id: `seed-post-${i}`,
       text,
       status: 'sent',
-      dueAt: new Date(now - (90 - i * 2) * day).toISOString(),
+      dueAt: at.toISOString(),
       channelId,
-      createdAt: new Date(now - (90 - i * 2) * day).toISOString(),
+      createdAt: at.toISOString(),
       pillar,
     }
   })
