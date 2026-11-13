@@ -1,5 +1,5 @@
 {
-  "phase": "build",
+  "phase": "close",
   "history": [
     {
       "from": "intake",
@@ -30,6 +30,21 @@
       "from": "tickets",
       "to": "build",
       "at": 1794568941945
+    },
+    {
+      "from": "build",
+      "to": "verify",
+      "at": 1794580229643
+    },
+    {
+      "from": "verify",
+      "to": "review",
+      "at": 1794580723406
+    },
+    {
+      "from": "review",
+      "to": "close",
+      "at": 1794580733698
     }
   ]
 }

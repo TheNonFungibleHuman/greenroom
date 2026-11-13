@@ -10,5 +10,11 @@
     "digest": "68ba8e7bd89fabc92619b802b90be7d1f40b0c0aba7167f7663af140e84aca00",
     "bytes": 12042,
     "at": 1794567283033
+  },
+  {
+    "tool": "doop:get_frame",
+    "digest": "b46342ba956069e8517613ef61d7e4d6a4900e22c4688ceac39e8ae7fbd574fc",
+    "bytes": 12042,
+    "at": 1794580710138
   }
 ]

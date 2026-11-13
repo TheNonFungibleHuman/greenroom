@@ -446,24 +446,30 @@ export default function Week() {
                     return (
                       <button
                         key={d.id}
+                        className="post-row rise-in"
                         onClick={() => {
                           setPreflight(d)
                           setFocusId(d.id)
                         }}
-                        style={{
-                          textAlign: 'left',
-                          background: 'var(--surface)',
-                          border: 0,
-                          borderRadius: 12,
-                          padding: '12px 15px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 11,
-                          color: 'var(--ink)',
-                          animation: 'rise 240ms ease both',
-                        }}
+                        style={
+                          {
+                            textAlign: 'left',
+                            background: 'var(--surface)',
+                            border: 0,
+                            borderRadius: 12,
+                            padding: '12px 15px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 11,
+                            color: 'var(--ink)',
+                            // Stagger: each draft lands 45ms after the one above it.
+                            '--i': drafts.findIndex((x) => x.id === d.id),
+                          } as React.CSSProperties
+                        }
                       >
-                        <span className={`lamp ${over ? 'lamp-stop' : cleared ? 'lamp-ok' : 'lamp-wait'}`} />
+                        <span
+                          className={`lamp ${over ? 'lamp-stop' : cleared ? 'lamp-ok lamp-flash' : 'lamp-wait'}`}
+                        />
                         <PlatformIcon service={d.service} size={13} />
                         <span
                           className="prose"
@@ -514,7 +520,7 @@ export default function Week() {
 
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
           {thread.map((m) => (
-            <div key={m.id}>
+            <div key={m.id} className="msg-in">
               {m.kind === 'user' ? (
                 <div
                   style={{

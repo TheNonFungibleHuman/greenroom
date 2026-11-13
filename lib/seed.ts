@@ -6,10 +6,51 @@ export const PILLARS: Pillar[] = ['Educational', 'Product', 'Personal', 'Opinion
 
 export type SeedPost = Post & { pillar: Pillar }
 
-const CHANNELS: Channel[] = [
+/**
+ * What the account is, not just how it sounds.
+ *
+ * Voice alone produces posts that are well-written and about nothing. The brief is
+ * the thing that makes a finance account write about pensions and a travel agency
+ * write about ferries — it goes into the prompt ahead of the voice, because subject
+ * decides which sentence is worth writing.
+ */
+export type AccountBrief = {
+  /** The account in a noun phrase: "a personal finance creator". */
+  kind: string
+  /** Who it is talking to, specifically enough to argue with. */
+  audience: string
+  /** What it is actually about, in the order it comes up. */
+  subjects: string[]
+  /** What it never does — the negative space that makes the rest recognisable. */
+  avoids: string[]
+  /** One sentence the owner would recognise as true. */
+  summary: string
+  source: 'ai' | 'seeded'
+}
+
+export type BrandSeed = {
+  orgName: string
+  brief: AccountBrief
+  channels: Channel[]
+  posts: Array<[string, Pillar]>
+}
+
+/* ------------------------------------------------------------------ personal */
+
+const PERSONAL_BRIEF: AccountBrief = {
+  kind: 'a personal finance creator',
+  audience:
+    'people in their twenties and thirties on a normal salary, trying to get ahead without turning money into a hobby',
+  subjects: ['saving on an ordinary income', 'pensions and index funds', 'freelance and irregular income', 'the psychology of money'],
+  avoids: ['get-rich-quick', 'individual stock picks', 'crypto', 'lifestyle envy'],
+  summary: 'Money advice for people who have a salary, not a portfolio.',
+  source: 'seeded',
+}
+
+const PERSONAL_CHANNELS: Channel[] = [
   {
     id: 'seed-ch-linkedin',
-    name: 'Studio North',
+    name: 'Maya Chen',
     service: 'linkedin',
     descriptor: 'LinkedIn Page',
     isQueuePaused: false,
@@ -26,7 +67,7 @@ const CHANNELS: Channel[] = [
   },
   {
     id: 'seed-ch-x',
-    name: 'studionorth',
+    name: 'mayachenmoney',
     service: 'twitter',
     descriptor: 'X Profile',
     isQueuePaused: false,
@@ -43,7 +84,7 @@ const CHANNELS: Channel[] = [
   },
   {
     id: 'seed-ch-instagram',
-    name: 'studionorth',
+    name: 'mayachen',
     service: 'instagram',
     descriptor: 'Instagram Business',
     isQueuePaused: false,
@@ -60,7 +101,7 @@ const CHANNELS: Channel[] = [
   },
   {
     id: 'seed-ch-threads',
-    name: 'studionorth',
+    name: 'mayachen',
     service: 'threads',
     descriptor: 'Threads Profile',
     isQueuePaused: false,
@@ -77,58 +118,163 @@ const CHANNELS: Channel[] = [
   },
 ]
 
-const RAW: Array<[string, Pillar]> = [
-  ['We shipped the thing this week. It does one job, and it does it without asking you to learn anything first.', 'Product'],
-  ['Three things we learned shipping to twelve networks at once: none of them were technical.', 'Educational'],
-  ['The best social teams do not have more ideas. They have a shorter distance between an idea and the queue.', 'Opinion'],
-  ['A client asked us why the work took a week and the review took three. We did not have a good answer.', 'Personal'],
-  ['Every studio says they are process-driven. Most of them mean they have a template.', 'Opinion'],
-  ['We killed a feature this week that nobody asked for and two people loved. That was the whole conversation.', 'Product'],
-  ['If your brand voice only survives when one person writes, it is not a brand voice. It is a habit.', 'Educational'],
-  ['The first version of our onboarding was eleven screens. The second was three. The second one worked.', 'Educational'],
-  ['Design debt and tech debt are the same debt. One just has better slides.', 'Opinion'],
-  ['We wrote the case study before we wrote the feature. It made the feature smaller and better.', 'Educational'],
-  ['Short version: it saves you a step.', 'Product'],
-  ['We removed a button today. Signups went up.', 'Product'],
-  ['Nobody reads the third paragraph. Write two.', 'Educational'],
-  ['Your brand is what survives the rewrite.', 'Opinion'],
-  ['Shipped: a smaller thing than last time, which is why it landed.', 'Product'],
-  ['The queue is not the work. The queue is the receipt.', 'Opinion'],
-  ['One good sentence beats four tidy ones.', 'Educational'],
-  ['We stopped A/B testing copy. We started reading it out loud instead.', 'Educational'],
-  ['Everything is a draft until someone says yes.', 'Opinion'],
-  ['The shortest post we wrote this month got the most replies. That is not a coincidence, it is a ceiling.', 'Educational'],
-  ['Behind the scenes of the week we shipped: four empty slots, two nervous edits, one very patient client.', 'Personal'],
-  ['The desk at 7am, before anyone asks for anything.', 'Personal'],
-  ['Six versions of the same headline. We used the fourth.', 'Personal'],
-  ['A studio is a room with good light and bad chairs.', 'Personal'],
-  ['The best feedback we got this year was one sentence long.', 'Personal'],
-  ['Print run arrived. Still the best feeling in the job.', 'Personal'],
-  ['We redesigned the same page three times. The first one was right.', 'Personal'],
-  ['Coffee, then the hard part.', 'Personal'],
-  ['New work for a client who reads every word.', 'Personal'],
-  ['A rebrand is not a new logo. It is a decision everyone can make without asking.', 'Opinion'],
-  ['Unpopular: your posting schedule is a promise, not a strategy.', 'Opinion'],
-  ['Approval is not bureaucracy. It is the moment someone owns it.', 'Opinion'],
-  ['Most content calendars are fiction written on a Sunday.', 'Opinion'],
-  ['If it takes four people to post a sentence, the sentence is not the problem.', 'Opinion'],
-  ['Consistency beats brilliance, and both beat whatever last week was.', 'Educational'],
-  ['The tool is never the reason it did not ship.', 'Product'],
-  ['You can tell a studio values from what it refuses to post.', 'Opinion'],
-  ['Nobody remembers the post. They remember whether you were there.', 'Educational'],
+const PERSONAL_POSTS: Array<[string, Pillar]> = [
+  ['The 50/30/20 rule is fine until your rent is half your income. Then it is a guilt schedule.', 'Opinion'],
+  ['I moved £400 into my pension this morning. It took ninety seconds and I will not think about it again until March.', 'Personal'],
+  ['Three things nobody tells you about freelancing: the tax bill is quarterly, the gaps are unpaid, and the good months are for saving.', 'Educational'],
+  ['Compound interest is boring for four years and then it is the only thing you talk about.', 'Educational'],
+  ['Your emergency fund is not an investment. It is a permission slip to stop panicking.', 'Opinion'],
+  ['I built the spreadsheet. It has eleven tabs. I use two of them.', 'Personal'],
+  ['A 1% fee on a pension sounds small. Over thirty years it is a car.', 'Educational'],
+  ['Most budgeting advice assumes a stable income. Most people do not have one.', 'Opinion'],
+  ['The first £1,000 is the hard one. After that the habit does the work.', 'Educational'],
+  ['I stopped tracking every coffee. I started tracking the three big bills. My savings went up.', 'Personal'],
+  ['Index funds are not exciting. That is the feature.', 'Educational'],
+  ['Nobody feels rich at their first £10k. You feel like you are finally allowed to breathe.', 'Personal'],
+  ['If your bank app needs a tutorial, your money is not the problem, the app is.', 'Opinion'],
+  ['The best financial decision I made was automating it so I never had to decide again.', 'Personal'],
+  ['Rent, pension, food, everything else. In that order. That is the whole system.', 'Educational'],
+  ['Tax returns are not hard. They are just boring in a way that costs money if you skip them.', 'Opinion'],
+  ['I keep a list of things I wanted to buy and did not. It is longer than I expected.', 'Personal'],
+  ['A raise you do not redirect is a raise you will never see.', 'Educational'],
+  ['Debt is not a moral failing. It is a number with an interest rate attached.', 'Opinion'],
+  ['The spreadsheet that finally worked had four rows and no formatting.', 'Personal'],
+  ['Saving 10% on £25k is a different life from saving 10% on £80k. Same advice, different weight.', 'Opinion'],
+  ['I read my pension statement for the first time in two years. It was fine. The dread was the expensive part.', 'Personal'],
+  ['Emergency fund first, then the boring index fund, then the fun stuff. In that order, every time.', 'Educational'],
+  ['You do not need a better app. You need one transfer you do not cancel.', 'Opinion'],
 ]
 
-const CHANNEL_IDS = CHANNELS.map((c) => c.id)
+/* -------------------------------------------------------------------- client */
+
+const CLIENT_BRIEF: AccountBrief = {
+  kind: 'a small travel agency',
+  audience:
+    'families and couples who want a trip that feels considered rather than booked, and who have been burned by a schedule that was too full',
+  subjects: ['destinations worth the journey', 'trip planning and pacing', 'shoulder and off-season travel', 'slowing down on purpose'],
+  avoids: ['discount hype', 'bucket-list pressure', 'generic inspiration quotes', 'luxury posturing'],
+  summary: 'Trips with room to breathe, planned by people who have been there.',
+  source: 'seeded',
+}
+
+const CLIENT_CHANNELS: Channel[] = [
+  {
+    id: 'seed-ch-linkedin',
+    name: 'Meridian Travel',
+    service: 'linkedin',
+    descriptor: 'LinkedIn Page',
+    isQueuePaused: false,
+    timezone: 'Europe/London',
+    postingSchedule: [
+      { day: 'mon', paused: true, times: [] },
+      { day: 'tue', paused: false, times: ['09:00'] },
+      { day: 'wed', paused: true, times: [] },
+      { day: 'thu', paused: false, times: ['09:00'] },
+      { day: 'fri', paused: true, times: [] },
+      { day: 'sat', paused: true, times: [] },
+      { day: 'sun', paused: true, times: [] },
+    ],
+  },
+  {
+    id: 'seed-ch-x',
+    name: 'meridiantravel',
+    service: 'twitter',
+    descriptor: 'X Profile',
+    isQueuePaused: false,
+    timezone: 'Europe/London',
+    postingSchedule: [
+      { day: 'mon', paused: false, times: ['14:30'] },
+      { day: 'tue', paused: false, times: ['14:30'] },
+      { day: 'wed', paused: false, times: ['14:30'] },
+      { day: 'thu', paused: false, times: ['14:30'] },
+      { day: 'fri', paused: false, times: ['14:30'] },
+      { day: 'sat', paused: true, times: [] },
+      { day: 'sun', paused: true, times: [] },
+    ],
+  },
+  {
+    id: 'seed-ch-instagram',
+    name: 'meridiantravel',
+    service: 'instagram',
+    descriptor: 'Instagram Business',
+    isQueuePaused: false,
+    timezone: 'Europe/London',
+    postingSchedule: [
+      { day: 'mon', paused: true, times: [] },
+      { day: 'tue', paused: true, times: [] },
+      { day: 'wed', paused: true, times: [] },
+      { day: 'thu', paused: false, times: ['10:00'] },
+      { day: 'fri', paused: true, times: [] },
+      { day: 'sat', paused: true, times: [] },
+      { day: 'sun', paused: true, times: [] },
+    ],
+  },
+  {
+    id: 'seed-ch-threads',
+    name: 'meridiantravel',
+    service: 'threads',
+    descriptor: 'Threads Profile',
+    isQueuePaused: false,
+    timezone: 'Europe/London',
+    postingSchedule: [
+      { day: 'mon', paused: false, times: ['09:00'] },
+      { day: 'tue', paused: true, times: [] },
+      { day: 'wed', paused: false, times: ['09:00'] },
+      { day: 'thu', paused: true, times: [] },
+      { day: 'fri', paused: false, times: ['09:00'] },
+      { day: 'sat', paused: true, times: [] },
+      { day: 'sun', paused: true, times: [] },
+    ],
+  },
+]
+
+const CLIENT_POSTS: Array<[string, Pillar]> = [
+  ['Everyone goes to Lisbon in July. Go in October and the same city has room for you.', 'Opinion'],
+  ['A trip with four stops is a schedule. A trip with two is a holiday.', 'Opinion'],
+  ['We booked a family of five into a house with one bathroom. We have learned things.', 'Personal'],
+  ['Three things we check before recommending a hotel: the walk to breakfast, the noise at night, and whether the photos are recent.', 'Educational'],
+  ['The cheapest flight is rarely the cheapest trip. The 6am departure costs you a taxi and a whole day.', 'Educational'],
+  ['Off-season is not a compromise. It is the same place without the queue.', 'Opinion'],
+  ['Our favourite trip last year had no plan after Tuesday. That was the plan.', 'Personal'],
+  ['If a destination needs three flights, it needs a longer stay to be worth it.', 'Educational'],
+  ['Travel insurance is the only part of a holiday you hope to waste.', 'Opinion'],
+  ['We walked the same street in Porto four times before we found the bakery. Worth it.', 'Personal'],
+  ['A good itinerary has white space in it. Otherwise it is a work schedule with better photos.', 'Opinion'],
+  ['Book the room with the window. You will not remember the £30.', 'Personal'],
+  ['Three places in one week is a coach tour. Two is a trip.', 'Educational'],
+  ['The best day to book is not a Tuesday. It is when your dates are fixed and the price is fair.', 'Opinion'],
+  ['We stopped recommending the famous restaurant. The one behind it has no queue and better bread.', 'Personal'],
+  ['Hand luggage only is a skill. It takes one trip to learn and then you never go back.', 'Educational'],
+  ['A travel agent is not a booking engine. We are the person who tells you not to go in August.', 'Opinion'],
+  ['Ferries are slower and better. You see the coast instead of the cloud.', 'Opinion'],
+  ['Our clients ask for recommendations. What they want is permission to slow down.', 'Opinion'],
+  ['Three days in one city beats one day in three.', 'Educational'],
+  ['The suitcase you take is the holiday you have. Pack for the weather you will actually get.', 'Personal'],
+  ['We rebooked a trip because of a storm. The family still talks about the second version.', 'Personal'],
+  ['Shoulder season is the best-kept thing in travel, and it is not a secret. People are just impatient.', 'Opinion'],
+  ['A holiday you need a holiday after is not a holiday.', 'Opinion'],
+]
+
+/* --------------------------------------------------------------------- api */
+
+export function seedFor(accountType: 'personal' | 'client'): BrandSeed {
+  return accountType === 'client'
+    ? { orgName: 'Meridian Travel', brief: CLIENT_BRIEF, channels: CLIENT_CHANNELS, posts: CLIENT_POSTS }
+    : { orgName: 'Maya Chen', brief: PERSONAL_BRIEF, channels: PERSONAL_CHANNELS, posts: PERSONAL_POSTS }
+}
+
+const CHANNEL_IDS = PERSONAL_CHANNELS.map((c) => c.id)
 
 /**
  * The seeded brand spreads its history over the last ninety days so the voice and
  * pillar screens have something honest to read. Dates are relative to now, so the
  * demo never goes stale.
  */
-export function seedPosts(): SeedPost[] {
+export function seedPosts(accountType: 'personal' | 'client' = 'personal'): SeedPost[] {
+  const { posts } = seedFor(accountType)
   const now = Date.now()
   const day = 86_400_000
-  return RAW.map(([text, pillar], i) => {
+  return posts.map(([text, pillar], i) => {
     const channelId = CHANNEL_IDS[i % CHANNEL_IDS.length]
     return {
       id: `seed-post-${i}`,
@@ -142,12 +288,12 @@ export function seedPosts(): SeedPost[] {
   })
 }
 
-export function seedChannels(): Channel[] {
-  return CHANNELS
+export function seedChannels(accountType: 'personal' | 'client' = 'personal'): Channel[] {
+  return seedFor(accountType).channels
 }
 
 export function channelById(id: string): Channel | undefined {
-  return CHANNELS.find((c) => c.id === id)
+  return PERSONAL_CHANNELS.find((c) => c.id === id) ?? CLIENT_CHANNELS.find((c) => c.id === id)
 }
 
 /** The pillar split across the whole seeded history, as percentages. */

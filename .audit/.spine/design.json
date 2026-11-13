@@ -21,7 +21,7 @@
   ],
   "canvasMountedAt": 1794565720896,
   "firstCanvasWriteAt": 1794565736494,
-  "canvasWrites": 99,
+  "canvasWrites": 100,
   "order": [
     {
       "tool": "skill",
@@ -446,6 +446,14 @@
     {
       "tool": "mcp__doop__edit_frame_html",
       "at": 1794568706113
+    },
+    {
+      "tool": "mcp_use",
+      "at": 1794580624751
+    },
+    {
+      "tool": "mcp__doop__set_tokens",
+      "at": 1794580661022
     }
   ]
 }

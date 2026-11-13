@@ -1,4 +1,4 @@
-import type { Pillar } from './seed'
+import type { AccountBrief, Pillar } from './seed'
 
 const ENDPOINT = 'https://api.deepseek.com/chat/completions'
 const MODEL = process.env.DEEPSEEK_MODEL ?? 'deepseek-flash'
@@ -160,6 +160,53 @@ export async function describeVoice(texts: string[]): Promise<VoiceTraits> {
   return { ...base, sample: longest, source: 'derived' }
 }
 
+/* ---------- account brief ---------- */
+
+/**
+ * Reads what an account is about, from its own posts.
+ *
+ * Voice answers "how does this sound". The brief answers "what is this and who is
+ * it for", which is the question that decides whether a post about pensions is
+ * right and a post about productivity is wrong. Both go into drafting; the brief
+ * goes first.
+ */
+export async function describeAccount(texts: string[]): Promise<AccountBrief | null> {
+  if (texts.length < 5) return null
+
+  const raw = await chat(
+    [
+      {
+        role: 'system',
+        content: `You read a social account and describe what it is, from its posts alone.
+
+Reply with JSON only, shaped exactly:
+{"kind":"a <noun phrase>","audience":"<who it talks to, specific enough to argue with>","subjects":["<what it is actually about>"],"avoids":["<what it never does>"],"summary":"<one sentence the owner would recognise>"}
+
+Rules: "kind" is a noun phrase with an article, like "a personal finance creator" or "a small travel agency". Subjects are topics, not adjectives. Avoids is the negative space that makes the account recognisable. No marketing adjectives anywhere. Never invent a name, a brand or a location that the posts do not contain.`,
+      },
+      { role: 'user', content: texts.slice(0, 30).join('\n\n') },
+    ],
+    true,
+    30_000,
+  )
+
+  if (!raw) return null
+  try {
+    const p = JSON.parse(raw) as Partial<AccountBrief>
+    if (!p.kind || !p.audience || !Array.isArray(p.subjects) || p.subjects.length === 0) return null
+    return {
+      kind: String(p.kind).trim(),
+      audience: String(p.audience).trim(),
+      subjects: p.subjects.map(String).filter(Boolean).slice(0, 5),
+      avoids: Array.isArray(p.avoids) ? p.avoids.map(String).filter(Boolean).slice(0, 5) : [],
+      summary: String(p.summary ?? '').trim() || `${p.kind} for ${p.audience}.`,
+      source: 'ai',
+    }
+  } catch {
+    return null
+  }
+}
+
 /* ---------- drafting ---------- */
 
 export type DraftRequest = {
@@ -167,6 +214,10 @@ export type DraftRequest = {
   service: string
   limit: number
   voice: VoiceTraits
+  /** What the account is about. Goes into the prompt before the voice. */
+  brief: AccountBrief
+  /** The one subject this slot must cover, rotated so a week never says one thing six times. */
+  subject?: string
   recent: string[]
   when: string
   /** Rotates the fallback so two slots on the same pillar never read identically. */
@@ -179,18 +230,31 @@ export type DraftRequest = {
  * a post that has to be cut was written for the wrong network.
  */
 export async function draftPost(req: DraftRequest): Promise<{ text: string; source: 'ai' | 'template' }> {
+  const { brief } = req
   const ask = () =>
     chat(
       [
         {
           role: 'system',
-          content: `You write social posts in a specific voice. Rules: write for ${req.service}, never exceed ${req.limit} characters, no hashtags, no emoji, no marketing throat-clearing. Reply with the post text only.`,
+          content: `You write social posts for one specific account. Rules: write for ${req.service}, never exceed ${req.limit} characters, no hashtags, no emoji, no marketing throat-clearing. Reply with the post text only.
+
+THE ACCOUNT: ${brief.summary}
+It is ${brief.kind}. It is for ${brief.audience}.
+It is about: ${brief.subjects.join('; ')}.
+It never does: ${brief.avoids.join('; ') || 'nothing in particular'}.
+
+Every post must be recognisably about that account's subjects and written for that audience. A post that could have been written by any account is a failure.`,
         },
         {
           role: 'user',
-          content: `Voice: average ${req.voice.avgWords} words per post, "we" far more than "I", almost no hashtags.\n\nRecent posts:\n${req.recent
-            .slice(0, 8)
-            .join('\n')}\n\nWrite one ${req.pillar} post for ${req.service}, for ${req.when}.`,
+          content: `Voice: average ${req.voice.avgWords} words per post, "we" far more than "I", almost no hashtags.
+
+Recent posts, for voice only — do not repeat them, and do not write another post about what they are about:
+${req.recent.slice(0, 8).join('\n')}
+
+${req.subject ? `This post is about: ${req.subject}. Stay on that subject; do not drift to another one.` : ''}
+
+Write one ${req.pillar} post for ${req.service}, for ${req.when}.`,
         },
       ],
       false,
@@ -210,24 +274,32 @@ export async function draftPost(req: DraftRequest): Promise<{ text: string; sour
   return { text: template(req), source: 'template' }
 }
 
+/**
+ * The fallback when the model is unavailable. It still writes about the account's
+ * actual subjects, because a template that could belong to any account is the
+ * thing the brief exists to prevent.
+ */
 function template(req: DraftRequest): string {
+  const s = req.brief.subjects
+  const a = s[0] ?? 'the work'
+  const b = s[1] ?? a
   const options: Record<Pillar, string[]> = {
     Educational: [
-      'Three things we learned this week, and the one that actually changed how we work.',
-      'The short version of what we figured out: do the smaller thing first.',
-      'What we stopped doing this quarter mattered more than what we started.',
+      `One thing about ${a} that took years to learn: the boring version works.`,
+      `The short version of ${b}: do the smaller thing first, then do it again.`,
+      `What we stopped doing with ${a} mattered more than what we started.`,
     ],
     Product: [
-      'Shipped: a smaller thing than last time, which is why it landed.',
-      'The new version removes a setting nobody used. Fewer places to get lost.',
+      `New this week: a shorter way to handle ${a}. Fewer steps, same result.`,
+      `We removed a step from ${b}. It turned out to be the step people skipped anyway.`,
     ],
     Personal: [
-      'The desk at 7am, before anyone asks for anything.',
-      'We blocked out an afternoon for nothing in particular. It turned out to be the useful one.',
+      `Spent the morning on ${a}. Nobody will see this part and it is the part that matters.`,
+      `A quiet afternoon on ${b}, and one thing finally made sense.`,
     ],
     Opinion: [
-      'Most content calendars are fiction written on a Sunday.',
-      'Approval is not bureaucracy. It is the moment someone owns it.',
+      `Most advice about ${a} is written by people who never had to do it on a normal income.`,
+      `${b[0]?.toUpperCase()}${b.slice(1)} is not a personality. It is a decision you make twice a year.`,
     ],
   }
   const pick = options[req.pillar]

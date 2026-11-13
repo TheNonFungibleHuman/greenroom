@@ -74,8 +74,6 @@ export default function Reading() {
     }
   }, [router])
 
-  const total = state.kind === 'ready' ? state.brand.posts.length : 0
-
   return (
     <main
       style={{
@@ -157,14 +155,44 @@ export default function Reading() {
 
           {state.kind === 'ready' && (
             <>
-              <h1 style={h1}>
-                {total} posts, {state.brand.channels.length} channels.
-              </h1>
-              <p style={sub}>
-                {state.brand.classified
-                  ? 'Greenroom read all of it and sorted it into pillars. Next it checks the sort with you.'
-                  : 'Greenroom sorted these with a quick rule set rather than the model, so expect the pillars to need a nudge.'}
-              </p>
+              <h1 style={h1}>This is {state.brand.brief.kind}.</h1>
+              <p style={sub}>{state.brand.brief.summary}</p>
+
+              <div
+                className="card"
+                style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}
+              >
+                <div>
+                  <div style={label}>Who it is for</div>
+                  <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.55, marginTop: 4 }}>
+                    {state.brand.brief.audience}
+                  </p>
+                </div>
+
+                <div>
+                  <div style={label}>What it is about</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
+                    {state.brand.brief.subjects.map((s) => (
+                      <span key={s} style={chip}>
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {state.brand.brief.avoids.length > 0 && (
+                  <div>
+                    <div style={label}>What it never does</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
+                      {state.brand.brief.avoids.map((s) => (
+                        <span key={s} style={{ ...chip, color: 'var(--ink-subtle)' }}>
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {state.brand.channels.map((c, i) => {
@@ -203,8 +231,8 @@ export default function Reading() {
 
               <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>
                 {state.brand.mode === 'demo'
-                  ? 'Sample brand — nothing here touched a Buffer account.'
-                  : `Read from ${state.brand.orgName} just now.`}
+                  ? 'Sample account — nothing here touched a Buffer account.'
+                  : `Read from ${state.brand.orgName} just now. This brief goes into every post Greenroom writes for you.`}
               </p>
             </>
           )}
@@ -231,4 +259,21 @@ const sub: React.CSSProperties = {
   lineHeight: 1.55,
   color: 'var(--ink-muted)',
   maxWidth: '56ch',
+}
+
+const label: React.CSSProperties = {
+  fontSize: 10.5,
+  fontWeight: 700,
+  letterSpacing: '.08em',
+  textTransform: 'uppercase',
+  color: 'var(--ink-subtle)',
+}
+
+const chip: React.CSSProperties = {
+  fontSize: 12,
+  fontWeight: 500,
+  color: 'var(--ink-muted)',
+  background: 'var(--surface-2)',
+  borderRadius: 100,
+  padding: '4px 11px',
 }

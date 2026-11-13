@@ -64,6 +64,8 @@ export default function Preflight({
     () => queued.some((q) => q.channelId === channel?.id && q.text.trim() === text.trim()),
     [queued, channel?.id, text],
   )
+  // At limit: the channel has reached its daily posting cap, so this cannot be
+  // sent no matter how well the text fits.
   const capped = channel ? atLimit[channel.id] === true : false
 
   // An attached image that has not been proven reachable blocks sending, because a

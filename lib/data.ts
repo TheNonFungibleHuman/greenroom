@@ -1,7 +1,7 @@
 import { BufferError, getAllPosts, getAccount, getChannels, type Channel, type Post } from './buffer'
 import { getSession } from './session'
-import { seedChannels, seedPosts, type Pillar } from './seed'
-import { classifyPillars, heuristicPillar } from './ai'
+import { seedFor, seedPosts, seedChannels, type AccountBrief, type Pillar } from './seed'
+import { classifyPillars, describeAccount, heuristicPillar } from './ai'
 
 export type BrandPost = Post & { pillar: Pillar }
 
@@ -10,12 +10,28 @@ export type Brand = {
   accountType: 'personal' | 'client'
   orgId: string
   orgName: string
+  /** What the account is about and who it is for. Feeds every draft. */
+  brief: AccountBrief
   channels: Channel[]
   posts: BrandPost[]
   /** True when pillars came from the model, false when the heuristic stood in. */
   classified: boolean
   /** ISO time this data was read, so the UI can be honest about freshness. */
   readAt: string
+}
+
+/**
+ * When the model cannot read the account, say so rather than inventing a brief.
+ * A wrong brief is worse than none: it would steer every post in the wrong
+ * direction and look confident while doing it.
+ */
+const UNREAD_BRIEF: AccountBrief = {
+  kind: 'this account',
+  audience: 'the audience it already has',
+  subjects: ['the subjects of its recent posts'],
+  avoids: [],
+  summary: 'We could not read what this account is about, so the posts follow voice alone.',
+  source: 'seeded',
 }
 
 /**
@@ -42,14 +58,16 @@ export async function loadBrand(): Promise<Brand> {
   const session = await getSession()
 
   if (session.mode === 'demo') {
-    const posts = seedPosts()
+    const accountType = session.accountType ?? 'personal'
+    const seed = seedFor(accountType)
     return {
       mode: 'demo',
-      accountType: session.accountType ?? 'personal',
+      accountType,
       orgId: 'seed-org',
-      orgName: 'Studio North',
-      channels: seedChannels(),
-      posts,
+      orgName: seed.orgName,
+      brief: seed.brief,
+      channels: seedChannels(accountType),
+      posts: seedPosts(accountType),
       classified: true,
       readAt: new Date().toISOString(),
     }
@@ -73,7 +91,12 @@ export async function loadBrand(): Promise<Brand> {
   const channels = await getChannels(org.id)
   const raw = await getAllPosts(org.id, 3)
 
-  const pillars = await classifyPillars(raw.map((p) => p.text))
+  // Two reads of the same history: what it is about, and how it sounds.
+  const [pillars, brief] = await Promise.all([
+    classifyPillars(raw.map((p) => p.text)),
+    describeAccount(raw.map((p) => p.text)),
+  ])
+
   const posts: BrandPost[] = raw.map((p, i) => ({
     ...p,
     pillar: pillars?.[i] ?? heuristicPillar(p.text),
@@ -84,6 +107,7 @@ export async function loadBrand(): Promise<Brand> {
     accountType: session.accountType ?? 'personal',
     orgId: org.id,
     orgName: org.name,
+    brief: brief ?? UNREAD_BRIEF,
     channels,
     posts,
     classified: pillars !== null,

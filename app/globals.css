@@ -1,4 +1,4 @@
-/* Greenroom — tokens, themes, base.
+﻿/* Greenroom Ã¢â‚¬â€ tokens, themes, base.
    The four skins are the same structure with different values. Nothing below
    branches on theme; only the variables change. */
 
@@ -9,11 +9,14 @@
   --surface-2: #1b2520;
   --line: #26332c;
   --ink: #e8ede9;
-  --ink-muted: #93a29a;
-  --ink-subtle: #6e7d74;
+  --ink-muted: #9ba9a1;
+  --ink-subtle: #828f87;
   --accent: #e9b44c;
   --ok: #52b788;
   --stop: #e2564a;
+  --lamp-wait: #e9b44c;
+  --lamp-ok: #52b788;
+  --lamp-stop: #e2564a;
   --accent-ink: #0d1310;
 }
 
@@ -23,11 +26,14 @@
   --surface-2: #efebe2;
   --line: #e0d8c9;
   --ink: #17140f;
-  --ink-muted: #6a6258;
-  --ink-subtle: #8c8377;
+  --ink-muted: #56503f;
+  --ink-subtle: #6a6258;
   --accent: #1d4b3c;
   --ok: #2e7d4f;
   --stop: #b3402f;
+  --lamp-wait: #b8791a;
+  --lamp-ok: #2e7d4f;
+  --lamp-stop: #b3402f;
   --accent-ink: #f6f3ec;
 }
 
@@ -37,11 +43,14 @@
   --surface-2: #1e467a;
   --line: #2a5288;
   --ink: #f1f3f6;
-  --ink-muted: #a7b8d0;
-  --ink-subtle: #8298b6;
+  --ink-muted: #c6d4e6;
+  --ink-subtle: #a7b8d0;
   --accent: #ff5a36;
   --ok: #3fcb8e;
   --stop: #ff8a7b;
+  --lamp-wait: #ffc15e;
+  --lamp-ok: #3fcb8e;
+  --lamp-stop: #ff8a7b;
   --accent-ink: #ffffff;
 }
 
@@ -51,11 +60,14 @@
   --surface-2: #b99f78;
   --line: #a88e68;
   --ink: #221a11;
-  --ink-muted: #57462f;
-  --ink-subtle: #6f5a3c;
+  --ink-muted: #332715;
+  --ink-subtle: #45351f;
   --accent: #1f3a5f;
   --ok: #3f6b3a;
   --stop: #a8321f;
+  --lamp-wait: #8a5a12;
+  --lamp-ok: #3f6b3a;
+  --lamp-stop: #a8321f;
   --accent-ink: #f6f3ec;
 }
 
@@ -196,16 +208,109 @@ button {
   transition: background-color 180ms ease;
 }
 .lamp-ok {
-  background: var(--ok);
+  background: var(--lamp-ok);
 }
 .lamp-wait {
-  background: var(--accent);
+  background: var(--lamp-wait);
 }
 .lamp-stop {
-  background: var(--stop);
+  background: var(--lamp-stop);
 }
 .lamp-idle {
   background: var(--ink-subtle);
+}
+
+/* ---------- motion ---------- */
+
+/* The lamp is the product's state device, so it has to read as a lamp and not as
+   a coloured dot: it breathes while a post waits, glows once cleared, and fires a
+   ring the single time a post is sent to review. */
+.lamp-wait {
+  animation: lamp-breathe 2.8s ease-in-out infinite;
+}
+.lamp-ok {
+  box-shadow: 0 0 7px -1px color-mix(in srgb, var(--lamp-ok) 75%, transparent);
+}
+.lamp-flash {
+  animation: lamp-flash 560ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes lamp-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--lamp-wait) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--lamp-wait) 0%, transparent);
+  }
+}
+
+@keyframes lamp-flash {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--lamp-ok) 70%, transparent);
+    transform: scale(1);
+  }
+  45% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--lamp-ok) 0%, transparent);
+    transform: scale(1.3);
+  }
+  100% {
+    box-shadow: 0 0 7px -1px color-mix(in srgb, var(--lamp-ok) 75%, transparent);
+    transform: scale(1);
+  }
+}
+
+/* A post lifts under the cursor and settles when pressed. Small enough to feel
+   like weight rather than decoration. */
+.post-row {
+  transition:
+    transform 140ms cubic-bezier(0.2, 0.7, 0.3, 1),
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+.post-row:hover {
+  transform: translateY(-1px);
+}
+.post-row:active {
+  transform: translateY(0) scale(0.997);
+}
+
+/* Drafts land in their slots in order, 45ms apart â€” the one moment per week. */
+.rise-in {
+  animation: rise 320ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.msg-in {
+  animation: msg 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes msg {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Keyboard users get the same affordance as the pointer. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
 .prose {

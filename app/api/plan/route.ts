@@ -83,9 +83,18 @@ export async function POST(req: Request) {
         source: 'derived',
       }
 
+    // Drafts written so far in this plan. The second batch sees the first, so a
+    // week cannot repeat itself just because the calls ran in parallel.
+    const written: string[] = []
+
     const drafts = await mapLimit(slots, 3, async (slot, i) => {
       const pillar = (pillarPlan[i] ?? 'Educational') as Pillar
       const limit = fallbackLimit(slot.channel.service)
+      // Each slot gets its own subject, rotated through the brief. Without this the
+      // model picks its favourite subject and a six-post week says one thing.
+      const subject = brand.brief.subjects.length
+        ? brand.brief.subjects[i % brand.brief.subjects.length]
+        : undefined
       const when = slot.at.toLocaleDateString('en-GB', {
         weekday: 'long',
         day: 'numeric',
@@ -98,10 +107,14 @@ export async function POST(req: Request) {
         service: slot.channel.service,
         limit,
         voice,
-        recent,
+        // The account's subject and audience, so the post is about something.
+        brief: brand.brief,
+        subject,
+        recent: [...written, ...recent],
         when,
         variant: pillarPlan.slice(0, i).filter((p) => p === pillar).length,
       })
+      written.push(text)
       return {
         id: `draft-${weekOffset}-${i}`,
         channelId: slot.channel.id,
@@ -116,7 +129,7 @@ export async function POST(req: Request) {
       } satisfies Draft
     })
 
-    return NextResponse.json({ drafts, mode: brand.mode })
+    return NextResponse.json({ drafts, mode: brand.mode, brief: brand.brief, orgName: brand.orgName })
   } catch (err) {
     if (err instanceof BufferError) {
       const status = err.code === 'TOKEN_EXPIRED' || err.code === 'UNAUTHORIZED' ? 401 : 502
