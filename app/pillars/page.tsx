@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
-import { mixOf, readBrand, type MixSlice } from '@/lib/client-store'
+import { mixOf, readBrand, suggestedPillars, type MixSlice } from '@/lib/client-store'
 import { pillarsFor } from '@/lib/seed'
 
 const WORDS: Record<number, string> = { 1: 'One', 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six' }
@@ -13,6 +13,7 @@ export default function Pillars() {
   const [mix, setMix] = useState<MixSlice[] | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
+  const [suggestions, setSuggestions] = useState<string[]>([])
 
   useEffect(() => {
     const brand = readBrand()
@@ -37,6 +38,9 @@ export default function Pillars() {
       }
     }
     setMix(mixOf(brand))
+    // A pillar the account has never written is offered, never assumed. Listing it
+    // with a count of zero was how Personal appeared on an account with none.
+    setSuggestions(suggestedPillars(brand))
   }, [router])
 
   function persist(next: MixSlice[]) {
@@ -188,21 +192,48 @@ export default function Pillars() {
                     />
                   </div>
                 ) : (
-                  <button
-                    onClick={() => setAdding(true)}
-                    style={{
-                      textAlign: 'left',
-                      background: 'var(--surface-2)',
-                      border: 0,
-                      borderRadius: 12,
-                      padding: '14px 18px',
-                      fontSize: 13.5,
-                      color: 'var(--ink-muted)',
-                      fontWeight: 500,
-                    }}
-                  >
-                    + Add a pillar
-                  </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {suggestions.length > 0 && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 12, color: 'var(--ink-subtle)' }}>Suggested:</span>
+                        {suggestions.map((s) => (
+                          <button
+                            key={s}
+                            onClick={() => {
+                              add(s)
+                              setSuggestions((prev) => prev.filter((x) => x !== s))
+                            }}
+                            style={{
+                              fontSize: 12.5,
+                              fontWeight: 600,
+                              color: 'var(--accent)',
+                              background: 'color-mix(in srgb, var(--accent) 12%, transparent)',
+                              border: '1px solid color-mix(in srgb, var(--accent) 26%, transparent)',
+                              borderRadius: 100,
+                              padding: '5px 11px',
+                            }}
+                          >
+                            + {s}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <button
+                      onClick={() => setAdding(true)}
+                      style={{
+                        textAlign: 'left',
+                        background: 'var(--surface-2)',
+                        border: 0,
+                        borderRadius: 12,
+                        padding: '14px 18px',
+                        fontSize: 13.5,
+                        color: 'var(--ink-muted)',
+                        fontWeight: 500,
+                      }}
+                    >
+                      + Add a pillar
+                    </button>
+                  </div>
                 )}
               </div>
 

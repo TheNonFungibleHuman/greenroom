@@ -97,7 +97,7 @@ export default function Voice() {
                   Looks right
                 </a>
                 <button className="btn-ghost" onClick={() => location.reload()}>
-                  Read it again
+                  I'll do it myself
                 </button>
               </div>
             </>

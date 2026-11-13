@@ -40,15 +40,6 @@ export default function Week() {
   const [brand, setBrand] = useState<Brand | null>(null)
   const [offset, setOffset] = useState(0)
   const [drafts, setDrafts] = useState<Draft[]>([])
-  // Persisted so the calendar can show the week you just planned, not only history.
-  useEffect(() => {
-    try {
-      if (drafts.length) localStorage.setItem('gr-week-drafts', JSON.stringify(drafts))
-      else localStorage.removeItem('gr-week-drafts')
-    } catch {
-      /* storage can be full or blocked; the week still works */
-    }
-  }, [drafts])
   const [planning, setPlanning] = useState(false)
   const [preflight, setPreflight] = useState<Draft | null>(null)
   const [sent, setSent] = useState<Set<string>>(new Set())
@@ -72,7 +63,47 @@ export default function Week() {
       return
     }
     setBrand(b)
+
+    // The week survives leaving the page. Going to the calendar and back used to
+    // throw away the plan, the cleared state, and every uploaded image.
+    try {
+      const saved = localStorage.getItem('gr-week-drafts')
+      if (saved) {
+        const parsed = JSON.parse(saved) as Draft[]
+        if (Array.isArray(parsed) && parsed.length) setDrafts(parsed)
+      }
+      const savedSent = localStorage.getItem('gr-week-sent')
+      if (savedSent) {
+        const ids = JSON.parse(savedSent) as string[]
+        if (Array.isArray(ids)) setSent(new Set(ids))
+      }
+      const savedItems = localStorage.getItem('gr-week-items')
+      if (savedItems) {
+        const map = JSON.parse(savedItems) as Record<string, string>
+        if (map && typeof map === 'object') setItems(map)
+      }
+    } catch {
+      /* a broken entry should not stop the week opening */
+    }
   }, [router])
+
+  // Persist after the state is declared, so cleared state and content item ids are
+  // written with the drafts rather than being lost on the next visit.
+  useEffect(() => {
+    try {
+      if (drafts.length) {
+        localStorage.setItem('gr-week-drafts', JSON.stringify(drafts))
+        localStorage.setItem('gr-week-sent', JSON.stringify([...sent]))
+        localStorage.setItem('gr-week-items', JSON.stringify(items))
+      } else {
+        localStorage.removeItem('gr-week-drafts')
+        localStorage.removeItem('gr-week-sent')
+        localStorage.removeItem('gr-week-items')
+      }
+    } catch {
+      /* storage can be full or blocked; the week still works */
+    }
+  }, [drafts, sent, items])
 
   const weekLabel = useMemo(() => {
     const d = new Date()
@@ -86,13 +117,24 @@ export default function Week() {
   const byDay = useMemo(() => {
     const buckets: Draft[][] = [[], [], [], [], [], [], []]
     drafts.forEach((d) => {
+      // Cleared posts leave the week and appear in their own list below it, so the
+      // week only ever shows what still needs a decision.
+      if (sent.has(d.id)) return
       const dt = new Date(d.dueAt)
       const idx = (dt.getDay() + 6) % 7
       buckets[idx].push(d)
     })
     buckets.forEach((b) => b.sort((a, c) => a.dueAt.localeCompare(c.dueAt)))
     return buckets
-  }, [drafts])
+  }, [drafts, sent])
+
+  const cleared = useMemo(
+    () =>
+      drafts
+        .filter((d) => sent.has(d.id))
+        .sort((a, c) => a.dueAt.localeCompare(c.dueAt)),
+    [drafts, sent],
+  )
 
   const plan = useCallback(
     async (mixOverride?: Array<{ pillar: string; pct: number }>) => {
@@ -120,7 +162,7 @@ export default function Week() {
             kind: 'agent',
             id: `done-${Date.now()}`,
             text: got.length
-              ? `Planned ${got.length} posts. They are in the week with an amber lamp until you clear them.`
+              ? `Planned ${got.length} posts. Open one to check it, add an image, or send it to review.`
               : 'No open slots — every channel is paused or already scheduled this week.',
           },
           ...(got.length
@@ -195,7 +237,7 @@ export default function Week() {
         setItems((m) => ({ ...m, [d.id]: item.contentItemId }))
         setSent((s) => new Set(s).add(d.id))
         say(
-          `${label} is a draft in Buffer now. It cannot publish until your client approves — that is the gate, not a checkbox.`,
+          `${label} is in Buffer as a draft. Nothing can publish until your client approves it.`,
         )
         return
       }
@@ -517,6 +559,71 @@ export default function Week() {
                 </div>
               </div>
             ),
+          )}
+
+          {cleared.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  letterSpacing: '.08em',
+                  color: 'var(--ink-subtle)',
+                  textTransform: 'uppercase',
+                }}
+              >
+                Cleared
+                <span style={{ fontWeight: 500, letterSpacing: 0, textTransform: 'none', fontSize: 11.5 }}>
+                  {cleared.length}
+                </span>
+              </div>
+              {cleared.map((d) => (
+                <button
+                  key={d.id}
+                  className="post-row"
+                  onClick={() => {
+                    setPreflight(d)
+                    setFocusId(d.id)
+                  }}
+                  style={{
+                    textAlign: 'left',
+                    background: 'var(--surface)',
+                    border: 0,
+                    borderRadius: 12,
+                    padding: '11px 15px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 11,
+                    color: 'var(--ink)',
+                    opacity: 0.7,
+                  }}
+                >
+                  <span className="lamp lamp-ok" />
+                  <PlatformIcon service={d.service} size={13} />
+                  <span
+                    className="prose"
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: 14.5,
+                      lineHeight: 1.4,
+                      overflow: 'hidden',
+                      whiteSpace: 'nowrap',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {d.text}
+                  </span>
+                  <span className="pill">{d.pillar}</span>
+                  <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)', fontVariantNumeric: 'tabular-nums' }}>
+                    {fmtTime(d.dueAt, brand?.channels.find((c) => c.id === d.channelId)?.timezone)}
+                  </span>
+                </button>
+              ))}
+            </div>
           )}
         </div>
       </section>

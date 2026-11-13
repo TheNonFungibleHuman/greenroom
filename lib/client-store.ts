@@ -1,6 +1,7 @@
 'use client'
 
 import type { Brand } from './data'
+import { pillarsFor } from './seed'
 
 const KEY = 'gr-brand'
 
@@ -39,12 +40,26 @@ export function clearBrand() {
 
 export type MixSlice = { pillar: string; count: number; pct: number }
 
-/** Recomputes the pillar split from the posts, so it can never drift from them. */
+/**
+ * Recomputes the pillar split from the posts, so it can never drift from them.
+ *
+ * A pillar with no posts is not part of the account's mix — listing it with a zero
+ * was how "Personal" turned up on an account that had never written one. Missing
+ * pillars are offered as suggestions instead.
+ */
 export function mixOf(brand: Brand): MixSlice[] {
-  const order = ['Educational', 'Product', 'Personal', 'Opinion']
   const total = brand.posts.length || 1
-  return order.map((pillar) => {
-    const count = brand.posts.filter((p) => p.pillar === pillar).length
-    return { pillar, count, pct: Math.round((count / total) * 100) }
-  })
+  return pillarsFor(brand.accountType)
+    .map((pillar) => {
+      const count = brand.posts.filter((p) => p.pillar === pillar).length
+      return { pillar, count, pct: Math.round((count / total) * 100) }
+    })
+    .filter((m) => m.count > 0)
+}
+
+/** Pillars this account is allowed but has never written. */
+export function suggestedPillars(brand: Brand): string[] {
+  return pillarsFor(brand.accountType).filter(
+    (pillar) => !brand.posts.some((p) => p.pillar === pillar),
+  )
 }

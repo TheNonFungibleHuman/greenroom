@@ -234,11 +234,11 @@ export type DraftRequest = {
  */
 const PILLAR_BRIEF: Record<Pillar, string> = {
   Educational:
-    'The reader hires this to learn one thing they can use today, and to judge whether you know your craft. Teach a single rule, name a real number or detail, and make it repeatable. Not a list of tips — one thing, said properly.',
+    'The reader hires this to learn one thing they can use today, and to judge whether you know your craft. Teach a single rule that has an edge to it — a number, a threshold, a test they can apply. "One blank day per five days of travel" is a rule. "Slowing down matters" is not. The reader should finish able to repeat the rule, and slightly surprised by it.',
   Product:
-    'The reader hires this to see that the thing actually works. Show the change, not the feature: what was removed, added, cut or moved, and what it replaced. The benefit is implied by the change; stating it turns the post into an advert.',
+    'The reader hires this to see that the thing actually works. Never describe a feature or a benefit in the abstract — show a specific change to a specific trip or customer, with the before and the after. "One family moved from August to late October; we cut the 2pm indoor hours and added the tile museum on the wet day" is a product post. "We make travel better" is an advert and will be ignored.',
   Opinion:
-    'The reader hires this to test their own view against someone with a stake. Take a position a reasonable person could argue with, state it in the first clause, and give the one reason that makes it defensible. No hedging.',
+    'The reader hires this to test their own view against someone with a stake. Take a position a reasonable person could argue with, state it in the first clause, and give the one reason that makes it defensible. The reason must be concrete — a cost, a season, a number of nights — not a sentiment.',
   Personal:
     'The reader hires this to feel there is a person here. One specific moment — a time, a place, a detail that only happened once. No moral at the end; the detail carries it.',
 }
@@ -267,15 +267,18 @@ It never does: ${brief.avoids.join('; ') || 'nothing in particular'}.
 PILLAR — ${req.pillar}: ${PILLAR_BRIEF[req.pillar]}
 
 RULES FOR EVERY POST
+
+The swap test: if a competitor could have posted this word for word, rewrite it. Every post must contain something only this account could say — a place they went, a number they measured, a decision they made, a thing they stopped doing.
+
+Specificity, every two or three sentences: a number, a name, a place, a date, a price, a real decision. "Some issues" and "a few options" are the sound of a post that will not be read.
+
 - The first line decides whether the rest is read. It must carry the whole idea.
 - On LinkedIn only the first 210 characters show before "see more", so the hook has to land inside that.
 - Open with a specific fact, a moment, a number, or a position.
 - Never open with a preamble. These kill a post: "In today's...", "I wanted to share...", "Excited to announce...", "Here is what I learned", "Let that sink in", or a rhetorical question.
 - Do not open with "We" or "Our". The reader does not yet care who you are — earn it with the first line, then use "we".
-- Be specific. A number, a place, a name, a thing that was actually done. "We cut the airport transfer" beats "we improved the journey".
 - One idea. If the post needs "and also", it is two posts.
 - Concrete nouns, active verbs. No abstraction standing in for a fact.
-- Never open with a line that could belong to any account in this category.
 - No hashtags. No emoji.
 - Do not summarise at the end. Stop on the strongest line.
 - Vary sentence length. Short sentences land.
