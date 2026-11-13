@@ -1,4 +1,4 @@
-import { randomBytes } from 'crypto'
+import { createHmac, randomBytes } from 'crypto'
 import type { SharePayload } from './review'
 
 const TOKEN = () => process.env.BLOB_READ_WRITE_TOKEN
@@ -7,6 +7,20 @@ const BASE = 'https://blob.vercel-storage.com'
 /** A share id: short enough to paste, long enough that guessing one is hopeless. */
 export function newShareId(): string {
   return randomBytes(11).toString('base64url')
+}
+
+/**
+ * The id for one account's week.
+ *
+ * It is derived, not random, so sharing the same week again overwrites the same
+ * object and the link the client already has keeps working. A random id per share
+ * would mean the client's bookmarked link silently froze on an old calendar.
+ */
+export function shareIdFor(orgName: string, weekOffset: number): string {
+  return createHmac('sha256', process.env.SESSION_SECRET ?? 'greenroom')
+    .update(`${orgName}:${weekOffset}`)
+    .digest('base64url')
+    .slice(0, 16)
 }
 
 export function isShareId(value: string): boolean {
@@ -28,7 +42,7 @@ export async function saveShare(payload: SharePayload): Promise<string | null> {
   const token = TOKEN()
   if (!token) return null
 
-  const id = newShareId()
+  const id = shareIdFor(payload.orgName, payload.weekOffset)
   const res = await fetch(`${BASE}/shares/${id}.json`, {
     method: 'PUT',
     headers: {
@@ -37,7 +51,8 @@ export async function saveShare(payload: SharePayload): Promise<string | null> {
       'x-api-version': '7',
       // Deterministic path: the id is the address, so no random suffix.
       'x-add-random-suffix': '0',
-      'x-cache-control-max-age': '60',
+      // Short cache so a client reloading the page sees the newest calendar.
+      'x-cache-control-max-age': '30',
     },
     body: JSON.stringify(payload),
   })

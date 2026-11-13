@@ -76,6 +76,21 @@ export default function ReviewClient({ token }: { token: string }) {
     load().catch(() => setError('This link did not open. Check the address and try again.'))
   }, [load])
 
+  // The calendar is shared, not snapshotted: the owner keeps adding posts, so the
+  // client's page re-reads it quietly while it is open and whenever they come back
+  // to the tab. Nothing is announced — the month simply has more in it.
+  useEffect(() => {
+    const tick = () => {
+      if (!document.hidden) load().catch(() => {})
+    }
+    const timer = window.setInterval(tick, 20_000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [load])
+
   const post = data?.posts.find((p) => p.id === selected) ?? null
   const thread = post ? (data?.threads[post.id] ?? []) : []
 
