@@ -1,0 +1,14 @@
+[
+  {
+    "tool": "mcp__doop__get_guide",
+    "digest": "87a3b3c4b1cf1915ea9c732681a2422ee764a2cce92676c268cb8834bbd5a628",
+    "bytes": 42487,
+    "at": 1794565789181
+  },
+  {
+    "tool": "doop:get_frame",
+    "digest": "68ba8e7bd89fabc92619b802b90be7d1f40b0c0aba7167f7663af140e84aca00",
+    "bytes": 12042,
+    "at": 1794567283033
+  }
+]

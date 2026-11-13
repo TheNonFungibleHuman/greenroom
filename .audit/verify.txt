@@ -1,0 +1,68 @@
+field-cards total: 994
+field-cards deprecated: 7
+   id=field-weeklyPostingLimit                   parent=fields-list
+   id=field-endTime                              parent=fields-list
+   id=field-startTime                            parent=fields-list
+   id=field-notes                                parent=fields-list
+   id=field-code                                 parent=fields-list
+   id=field-link                                 parent=fields-list
+   id=field-linkAttachment                       parent=fields-list
+
+=== deprecated type cards (whole type deprecated)? ===
+type-card deprecated count: 0
+
+=== fields named scopes ===
+  owner=Channel                type=[String]!                desc=Scopes requested for a given channel - empty array if we don't have them tracked
+  owner=ConnectedApp           type=[String!]!               desc=The access scopes granted to this connection for Buffer's public API resources. Empty when the connection holds none.
+
+=== enum-value-name raw text (experimental ones) ===
+  raw='freeSubscriptions ⚠️ Experimental'
+  raw='paidSubscriptions ⚠️ Experimental'
+
+=== Pagination-related types present ===
+  PaginationPageInfo                 TYPE      fields=['endCursor', 'hasNextPage', 'hasPreviousPage', 'startCursor']
+  PostsResults                       TYPE      fields=['edges', 'pageInfo']
+  PostsEdge                          TYPE      fields=['cursor', 'node']
+  ContentItemsConnection             TYPE      fields=['edges', 'pageInfo', 'totalCount']
+  ContentItemEdge                    TYPE      fields=['cursor', 'node']
+  TagsConnection                     TYPE      fields=['edges', 'pageInfo', 'totalCount']
+  TagEdge                            TYPE      fields=['cursor', 'node']
+  SnippetsConnection                 TYPE      fields=['edges', 'pageInfo']
+  SnippetEdge                        TYPE      fields=['cursor', 'node']
+  PostTemplatesConnection            TYPE      fields=['edges', 'pageInfo', 'totalCount']
+  PostTemplateEdge                   TYPE      fields=['cursor', 'node']
+  CollaborationNotesConnection       TYPE      fields=['edges', 'pageInfo']
+  CollaborationNoteEdge              TYPE      fields=['cursor', 'node']
+  MemberConnection                   TYPE      fields=['totalCount']
+  SelectableTeamMembersConnection    TYPE      fields=['edges', 'pageInfo']
+  SelectableTeamMemberEdge           TYPE      fields=['cursor', 'node']
+  IdeasConnection                    TYPE      fields=['edges', 'pageInfo']
+  IdeaEdge                           TYPE      fields=['cursor', 'node']
+
+=== ops with empty args ===
+  account                [QUERY] ret=Account!
+  @oneOf                 [DIRECTIVE] ret=
+
+=== directive card ===
+{
+ "section": "directives",
+ "subsection": "",
+ "category": "DIRECTIVE",
+ "name": "@oneOf",
+ "returnType": "",
+ "description": "Indicates exactly one field must be supplied and this field must not be null.",
+ "args": [],
+ "experimental": null,
+ "deprecated": null,
+ "untilHint": "Locations: INPUT_OBJECT",
+ "id": null
+}
+
+=== sample: Post fields (truncated) ===
+kind=TYPE fields=28
+   id                         PostId!                                  'The ID of the post'
+   allowedActions             [PostAction!]!                           'Indicates what actions the current account can perform on the post'
+   assets                     [Asset!]!                                'assets'
+   author                     Author                                   'Represents the user who created the post'
+   channel                    Channel!                                 'channel'
+   channelId                  ChannelId!                               'channel ID (faster than resolving the channnel.id)'

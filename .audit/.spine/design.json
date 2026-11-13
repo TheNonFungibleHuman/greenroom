@@ -1,0 +1,451 @@
+{
+  "skills": [
+    {
+      "name": "web-search",
+      "at": 1794535595351
+    },
+    {
+      "name": "design-taste-frontend",
+      "at": 1794565735930
+    },
+    {
+      "name": "better-writing",
+      "at": 1794565735952
+    }
+  ],
+  "composed": [
+    {
+      "tool": "design_set",
+      "at": 1794565718513
+    }
+  ],
+  "canvasMountedAt": 1794565720896,
+  "firstCanvasWriteAt": 1794565736494,
+  "canvasWrites": 99,
+  "order": [
+    {
+      "tool": "skill",
+      "at": 1794535595351
+    },
+    {
+      "tool": "mcp_use",
+      "at": 1794535595380
+    },
+    {
+      "tool": "design_set",
+      "at": 1794565718513
+    },
+    {
+      "tool": "mcp_use",
+      "at": 1794565720896
+    },
+    {
+      "tool": "skill",
+      "at": 1794565735930
+    },
+    {
+      "tool": "skill",
+      "at": 1794565735952
+    },
+    {
+      "tool": "mcp__doop__list_canvases",
+      "at": 1794565736494
+    },
+    {
+      "tool": "mcp__doop__get_guide",
+      "at": 1794565789178
+    },
+    {
+      "tool": "mcp__doop__create_canvas",
+      "at": 1794565789492
+    },
+    {
+      "tool": "mcp__doop__search_inspiration",
+      "at": 1794565810012
+    },
+    {
+      "tool": "mcp__doop__set_status",
+      "at": 1794565810353
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794565917823
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794565918176
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794565918496
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794565941320
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794565947101
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794565948435
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794565976834
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794565977193
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794565977508
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794565977844
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794565993709
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794565994204
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794565994539
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794566003744
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794566005435
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794566007349
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794566046117
+    },
+    {
+      "tool": "mcp__doop__save_decision",
+      "at": 1794566046421
+    },
+    {
+      "tool": "mcp__doop__set_status",
+      "at": 1794566708662
+    },
+    {
+      "tool": "mcp__doop__create_tokens",
+      "at": 1794566748105
+    },
+    {
+      "tool": "mcp__doop__set_token_themes",
+      "at": 1794566760722
+    },
+    {
+      "tool": "mcp__doop__set_tokens",
+      "at": 1794566806420
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794567024434
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567037205
+    },
+    {
+      "tool": "mcp__doop__set_frame_html",
+      "at": 1794567109924
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567132910
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794567133228
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567155280
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794567172635
+    },
+    {
+      "tool": "mcp__doop__set_frame_html",
+      "at": 1794567200257
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794567217661
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567218820
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567248838
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567335845
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567337105
+    },
+    {
+      "tool": "mcp__doop__search_icons",
+      "at": 1794567551377
+    },
+    {
+      "tool": "mcp__doop__search_icons",
+      "at": 1794567551769
+    },
+    {
+      "tool": "mcp__doop__search_icons",
+      "at": 1794567552230
+    },
+    {
+      "tool": "mcp__doop__search_icons",
+      "at": 1794567552597
+    },
+    {
+      "tool": "mcp__doop__search_icons",
+      "at": 1794567553072
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794567612655
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794567612972
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794567613293
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794567676757
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794567677076
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794567677394
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567689305
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567690272
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567691255
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567692095
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567692953
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567693850
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794567806120
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794567806443
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794567806757
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794567818310
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794567818654
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794567836692
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794567837029
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794567845572
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567846586
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567856052
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794567901558
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794567901890
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794567913574
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794567914151
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567938367
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567939304
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794567940168
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794568007701
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794568151284
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794568151620
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794568151920
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794568221347
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794568221683
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794568221984
+    },
+    {
+      "tool": "mcp__doop__update_frame",
+      "at": 1794568267576
+    },
+    {
+      "tool": "mcp_use",
+      "at": 1794568405220
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794568455950
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794568456270
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794568528560
+    },
+    {
+      "tool": "mcp__doop__create_frame",
+      "at": 1794568528870
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794568539982
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794568541232
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794568542374
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794568543402
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794568625068
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794568625380
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794568625715
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794568635746
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794568636065
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794568644740
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794568645930
+    },
+    {
+      "tool": "mcp__doop__get_frame_screenshot",
+      "at": 1794568648094
+    },
+    {
+      "tool": "mcp__doop__edit_frame_html",
+      "at": 1794568706113
+    }
+  ]
+}
