@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { readShareToken, type SharedPost } from '@/lib/review'
+import { isShareId, readShare } from '@/lib/share-store'
 import { addNote, listMembers, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
 
 export const runtime = 'nodejs'
@@ -11,13 +12,17 @@ type Ctx = { params: Promise<{ token: string }> }
 /**
  * The client's view of a shared week.
  *
- * This endpoint holds no state of its own. The posts come from the signed token,
- * the conversation comes from Buffer's note thread, and approval is a promotion
- * of the content item — the same mutation the owner would call.
+ * A short id is read from the store, so the page reflects the calendar as it stands
+ * now. A signed token is still accepted — those are links minted before the store
+ * existed, and they keep working.
+ *
+ * This endpoint holds no state of its own: the conversation comes from Buffer's note
+ * thread, and approval is a promotion of the content item — the same mutation the
+ * owner would call.
  */
 export async function GET(_req: Request, { params }: Ctx) {
   const { token } = await params
-  const share = readShareToken(token)
+  const share = isShareId(token) ? await readShare(token) : readShareToken(token)
   if (!share) {
     return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
   }
@@ -62,7 +67,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 
 export async function POST(req: Request, { params }: Ctx) {
   const { token } = await params
-  const share = readShareToken(token)
+  const share = isShareId(token) ? await readShare(token) : readShareToken(token)
   if (!share) {
     return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
   }
