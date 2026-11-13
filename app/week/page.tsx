@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -352,6 +352,27 @@ export default function Week() {
     [brand, offset, router],
   )
 
+  /**
+   * A week is its own conversation.
+   *
+   * The thread used to survive a week change, so the agent's plan for the week you
+   * just left sat in the panel while the calendar showed a different week. Switching
+   * starts a new chat, and the header button goes back to "Plan with AI".
+   */
+  useEffect(() => {
+    setThread([
+      {
+        kind: 'agent',
+        id: `hello-${offset}`,
+        at: Date.now(),
+        text:
+          offset === 0
+            ? 'This week is empty. I can fill it from your own schedule and your own voice — six slots, four channels.'
+            : 'Nothing planned for this week yet. Say the word and I will fill it from your schedule.',
+      },
+    ])
+    setAgentOpen(false)
+  }, [offset])
   // Arriving here is not a request to write. The week opens as the work waiting to be
   // done — its real slots, each one writable — and the agent only starts if you ask
   // it to. Auto-planning on arrival took that choice away.
@@ -574,19 +595,34 @@ export default function Week() {
             <button className="btn-ghost" style={navBtn} onClick={() => setOffset((o) => o + 1)} aria-label="Next week">
               ›
             </button>
-            <button
-              className="btn-ghost"
-              onClick={() => setAgentOpen((o) => !o)}
-              aria-expanded={agentOpen}
-              aria-controls="agent-panel"
-              title={agentOpen ? 'Hide the agent' : 'Ask the agent for a change'}
-              style={{ padding: '8px 12px' }}
-            >
-              Agent
-            </button>
-            <button className="btn" onClick={() => plan()} disabled={planning} style={{ opacity: planning ? 0.6 : 1 }}>
-              {planning ? 'Planning…' : 'Plan this week'}
-            </button>
+            {/* One button for the agent, and its label is the week's state: a week with
+                nothing in it is asking to be planned, and a week with posts is asking to
+                be changed. Having "Plan this week", "Plan with AI" and "Agent" on screen
+                at once made three names for two actions. */}
+            {drafts.length === 0 && thread.length <= 1 ? (
+              <button
+                className="btn"
+                onClick={() => {
+                  setAgentOpen(true)
+                  plan()
+                }}
+                disabled={planning}
+                style={{ opacity: planning ? 0.6 : 1 }}
+              >
+                {planning ? 'Planning…' : 'Plan with AI'}
+              </button>
+            ) : (
+              <button
+                className="btn-ghost"
+                onClick={() => setAgentOpen((o) => !o)}
+                aria-expanded={agentOpen}
+                aria-controls="agent-panel"
+                title={agentOpen ? 'Hide the agent' : 'Ask the agent for a change'}
+                style={{ padding: '8px 12px' }}
+              >
+                Agent
+              </button>
+            )}
             {brand?.accountType === 'client' && (
               <button className="btn-ghost" onClick={share} title={Object.keys(items).length === 0 ? 'Send a post to review first — the link carries what is already a draft in Buffer.' : 'Copy a review link for your client'}>
                 Share with client
@@ -621,23 +657,11 @@ export default function Week() {
 
           {!planning && drafts.length === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                <div style={{ fontSize: 15, fontWeight: 600 }}>Nothing planned this week</div>
-                <button
-                  className="btn"
-                  onClick={() => {
-                    setAgentOpen(true)
-                    plan()
-                  }}
-                  style={{ marginLeft: 'auto' }}
-                >
-                  Plan with AI
-                </button>
-              </div>
+              <div style={{ fontSize: 15, fontWeight: 600 }}>Nothing planned this week</div>
 
               <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.55, maxWidth: '54ch' }}>
-                These are the slots your schedule opens. Write into any of them, or let Greenroom fill
-                the week.
+                These are the slots your schedule opens. Write into any of them, or pick Plan with AI
+                and let Greenroom fill the week.
               </p>
 
               {emptySlots.map((slots, i) => (
