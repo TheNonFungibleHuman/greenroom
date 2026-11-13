@@ -452,7 +452,10 @@ export default function Week() {
     .map((d) => ({ channelId: d.channelId, text: d.text }))
 
   return (
-    <main style={{ height: '100svh', display: 'grid', gridTemplateColumns: '236px minmax(0, 1fr) 400px', overflow: 'hidden' }}>
+    <main
+      data-notes={Object.keys(clientNotes).length}
+      style={{ height: '100svh', display: 'grid', gridTemplateColumns: '236px minmax(0, 1fr) 400px', overflow: 'hidden' }}
+    >
       {/* rail */}
       <aside style={{ padding: '26px 18px', borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 26 }}>
         <Logo withWordmark size={22} wordmarkSize={17} />
