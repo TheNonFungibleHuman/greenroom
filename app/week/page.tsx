@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import WorkspaceNav from '@/components/WorkspaceNav'
+import Curtain from '@/components/Curtain'
 import PlatformIcon from '@/components/PlatformIcon'
 import Preflight, { type Draft } from '@/components/Preflight'
 import Composer from '@/components/Composer'
@@ -456,6 +457,7 @@ export default function Week() {
       data-notes={Object.keys(clientNotes).length}
       style={{ height: '100svh', display: 'grid', gridTemplateColumns: '236px minmax(0, 1fr) 400px', overflow: 'hidden' }}
     >
+      <Curtain />
       {/* rail */}
       <aside style={{ padding: '26px 18px', borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 26 }}>
         <Logo withWordmark size={22} wordmarkSize={17} />
