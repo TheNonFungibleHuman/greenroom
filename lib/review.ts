@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'crypto'
+import { deflateSync, inflateSync } from 'zlib'
 
 export type SharedPost = {
   id: string
@@ -42,8 +43,18 @@ function sign(body: string): string {
   return createHmac('sha256', secret()).update(body).digest('base64url')
 }
 
+/**
+ * The payload is deflated before it is signed.
+ *
+ * A week of six posts is mostly prose and repeated JSON keys, so plain base64 ran to
+ * about 4,000 characters — a link nobody could paste. Deflating first cuts it to a
+ * fraction of that and keeps the token self-contained: still no table, no row to
+ * expire, nothing to clean up.
+ */
 export function createShareToken(payload: SharePayload): string {
-  const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')
+  const body = deflateSync(Buffer.from(JSON.stringify(payload), 'utf8'), { level: 9 }).toString(
+    'base64url',
+  )
   return `${body}.${sign(body)}`
 }
 
@@ -55,7 +66,17 @@ export function readShareToken(token: string): SharePayload | null {
     const a = Buffer.from(mac)
     const b = Buffer.from(expected)
     if (a.length !== b.length || !timingSafeEqual(a, b)) return null
-    const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as SharePayload
+
+    const raw = Buffer.from(body, 'base64url')
+    // Tokens minted before the payload was compressed are still readable.
+    let json: string
+    try {
+      json = inflateSync(raw).toString('utf8')
+    } catch {
+      json = raw.toString('utf8')
+    }
+
+    const parsed = JSON.parse(json) as SharePayload
     if (parsed?.v !== 1 || !Array.isArray(parsed.posts)) return null
     return parsed
   } catch {
