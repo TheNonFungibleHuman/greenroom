@@ -1,4 +1,4 @@
-﻿import type { Channel, Post } from './buffer'
+import type { Channel, Post } from './buffer'
 
 export type Pillar = 'Educational' | 'Product' | 'Personal' | 'Opinion'
 
@@ -39,6 +39,8 @@ export type AccountBrief = {
 
 export type BrandSeed = {
   orgName: string
+  /** The person who runs this account — the freelancer, not the brand. */
+  ownerName: string
   brief: AccountBrief
   channels: Channel[]
   posts: Array<[string, Pillar]>
@@ -270,8 +272,20 @@ const CLIENT_POSTS: Array<[string, Pillar]> = [
 
 export function seedFor(accountType: 'personal' | 'client'): BrandSeed {
   return accountType === 'client'
-    ? { orgName: 'Meridian Travel', brief: CLIENT_BRIEF, channels: CLIENT_CHANNELS, posts: CLIENT_POSTS }
-    : { orgName: 'Maya Chen', brief: PERSONAL_BRIEF, channels: PERSONAL_CHANNELS, posts: PERSONAL_POSTS }
+    ? {
+        orgName: 'Meridian Travel',
+        ownerName: 'Dana Whitfield',
+        brief: CLIENT_BRIEF,
+        channels: CLIENT_CHANNELS,
+        posts: CLIENT_POSTS,
+      }
+    : {
+        orgName: 'Maya Chen',
+        ownerName: 'Maya Chen',
+        brief: PERSONAL_BRIEF,
+        channels: PERSONAL_CHANNELS,
+        posts: PERSONAL_POSTS,
+      }
 }
 
 const CHANNEL_IDS = PERSONAL_CHANNELS.map((c) => c.id)

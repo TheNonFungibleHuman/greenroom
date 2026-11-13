@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'crypto'
+﻿import { createHmac, timingSafeEqual } from 'crypto'
 import { deflateSync, inflateSync } from 'zlib'
 
 export type SharedPost = {
@@ -18,6 +18,8 @@ export type SharePayload = {
   v: 1
   demo?: boolean
   orgName: string
+  /** The freelancer who shared it — a person, not the brand. */
+  ownerName?: string
   weekOffset: number
   posts: SharedPost[]
   ts: number

@@ -231,15 +231,19 @@ export default function ReviewClient({ token }: { token: string }) {
             color: 'var(--ink-muted)',
           }}
         >
-          {data.orgName
+          {data.owner
             .split(/\s+/)
             .slice(0, 2)
             .map((w) => w[0]?.toUpperCase() ?? '')
             .join('')}
         </div>
         <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{data.orgName}</div>
-          <div style={{ fontSize: 12, color: 'var(--ink-subtle)' }}>shared their content calendar with you</div>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>{data.owner}</div>
+          <div style={{ fontSize: 12, color: 'var(--ink-subtle)' }}>
+            {data.owner === data.orgName
+              ? 'shared their content calendar with you'
+              : `shared ${data.orgName}'s content calendar with you`}
+          </div>
         </div>
         <span style={{ marginLeft: 'auto', fontSize: 12.5, color: pending === 0 ? 'var(--ok)' : 'var(--ink-muted)' }}>
           {pending === 0 ? 'Everything approved' : `${pending} waiting on you`}
@@ -496,7 +500,7 @@ export default function ReviewClient({ token }: { token: string }) {
                 disabled={busy || approved.has(post.id)}
                 style={{ opacity: busy || approved.has(post.id) ? 0.55 : 1 }}
               >
-                {approved.has(post.id) ? 'Approved' : 'Approve and schedule'}
+                {approved.has(post.id) ? 'Approved' : 'Approve'}
               </button>
             </>
           )}

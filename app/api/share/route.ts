@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { loadBrand } from '@/lib/data'
 import { createShareToken, type SharePayload, type SharedPost } from '@/lib/review'
 import { saveShare } from '@/lib/share-store'
@@ -31,6 +31,7 @@ export async function POST(req: Request) {
       v: 1,
       demo: brand.mode === 'demo',
       orgName: brand.orgName,
+      ownerName: brand.ownerName,
       weekOffset: body.weekOffset ?? 0,
       posts,
       ts: Date.now(),

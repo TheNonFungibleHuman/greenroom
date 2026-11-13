@@ -10,6 +10,8 @@ export type Brand = {
   accountType: 'personal' | 'client'
   orgId: string
   orgName: string
+  /** The person who runs the account — the freelancer, not the brand. */
+  ownerName: string
   /** What the account is about and who it is for. Feeds every draft. */
   brief: AccountBrief
   channels: Channel[]
@@ -66,6 +68,7 @@ export async function loadBrand(): Promise<Brand> {
       accountType,
       orgId: 'seed-org',
       orgName: seed.orgName,
+      ownerName: seed.ownerName,
       brief: seed.brief,
       channels: seedChannels(accountType),
       posts: seedPosts(accountType),
@@ -108,6 +111,9 @@ export async function loadBrand(): Promise<Brand> {
     accountType: session.accountType ?? 'personal',
     orgId: org.id,
     orgName: org.name,
+    // The person running the account is not the brand. Buffer tells us the org; the
+    // sharer's own name is filled in from the channel members when we have it.
+    ownerName: org.name,
     brief: brief ?? UNREAD_BRIEF,
     channels,
     posts,

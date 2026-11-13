@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { readShareToken, type SharedPost } from '@/lib/review'
 import { isShareId, appendNote, readNotes, readShare } from '@/lib/share-store'
 import { addNote, listMembers, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
@@ -77,7 +77,7 @@ export async function GET(_req: Request, { params }: Ctx) {
     orgName: share.orgName,
     weekOffset: share.weekOffset,
     demo: Boolean(share.demo),
-    owner: owner ?? share.orgName,
+    owner: owner ?? share.ownerName ?? share.orgName,
     posts: share.posts,
     threads,
   })
