@@ -1,0 +1,78 @@
+import { cookies } from 'next/headers'
+import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypto'
+
+const COOKIE = 'gr_session'
+const MAX_AGE = 60 * 60 * 24 * 30
+
+export type Session = {
+  mode?: 'demo' | 'real'
+  accountType?: 'personal' | 'client'
+  oauth?: { verifier: string; state: string }
+  tokens?: { access: string; refresh?: string; expiresAt: number }
+  orgId?: string
+  orgName?: string
+  channels?: Array<{ id: string; name: string; service: string; descriptor?: string }>
+  readAt?: number
+}
+
+function key(): Buffer {
+  const secret = process.env.SESSION_SECRET
+  if (!secret) {
+    // A missing secret must fail loudly: silently signing with a default would let
+    // anyone forge a session, and this product holds a Buffer token.
+    throw new Error('SESSION_SECRET is not set')
+  }
+  return scryptSync(secret, 'greenroom-session', 32)
+}
+
+function encrypt(data: unknown): string {
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', key(), iv)
+  const body = Buffer.concat([cipher.update(JSON.stringify(data), 'utf8'), cipher.final()])
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url')
+}
+
+function decrypt<T>(blob: string): T | null {
+  try {
+    const buf = Buffer.from(blob, 'base64url')
+    const decipher = createDecipheriv('aes-256-gcm', key(), buf.subarray(0, 12))
+    decipher.setAuthTag(buf.subarray(12, 28))
+    const json = Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString('utf8')
+    return JSON.parse(json) as T
+  } catch {
+    return null
+  }
+}
+
+export async function getSession(): Promise<Session> {
+  const store = await cookies()
+  const raw = store.get(COOKIE)?.value
+  if (!raw) return {}
+  return decrypt<Session>(raw) ?? {}
+}
+
+export async function setSession(next: Session): Promise<void> {
+  const store = await cookies()
+  store.set(COOKIE, encrypt(next), {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: MAX_AGE,
+  })
+}
+
+export async function patchSession(patch: Partial<Session>): Promise<Session> {
+  const next = { ...(await getSession()), ...patch }
+  await setSession(next)
+  return next
+}
+
+export async function clearSession(): Promise<void> {
+  const store = await cookies()
+  store.set(COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 0 })
+}
+
+export function base64url(buf: Buffer): string {
+  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}

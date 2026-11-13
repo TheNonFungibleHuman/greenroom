@@ -1,0 +1,222 @@
+import { getSession } from './session'
+
+const ENDPOINT = 'https://api.buffer.com'
+
+export class BufferError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly status?: number,
+  ) {
+    super(message)
+    this.name = 'BufferError'
+  }
+}
+
+export type RateWindow = { policy: string; remaining: number; resetSeconds: number }
+
+export type GqlResult<T> = { data: T; rate: RateWindow[] }
+
+/**
+ * Buffer returns repeated `RateLimit` headers, one per window. `fetch` joins them
+ * into a single comma-separated string, so they are split on the quote boundary
+ * rather than on a comma that may appear inside a policy name.
+ */
+function readRate(headers: Headers): RateWindow[] {
+  const raw = headers.get('ratelimit')
+  if (!raw) return []
+  return raw
+    .split(/,\s*(?=")/)
+    .map((part) => {
+      const policy = /"([^"]+)"/.exec(part)?.[1]
+      const remaining = /r=(\d+)/.exec(part)?.[1]
+      const resetSeconds = /t=(\d+)/.exec(part)?.[1]
+      if (!policy || remaining === undefined) return null
+      return {
+        policy,
+        remaining: Number(remaining),
+        resetSeconds: Number(resetSeconds ?? 0),
+      }
+    })
+    .filter((v): v is RateWindow => v !== null)
+}
+
+/**
+ * One endpoint, always a POST, always a Bearer token. GraphQL answers 200 even for
+ * failures, so `errors` is checked before `data` — reading `data` first is how a
+ * failed mutation gets mistaken for a successful one.
+ */
+export async function gql<T>(
+  query: string,
+  variables: Record<string, unknown> = {},
+): Promise<GqlResult<T>> {
+  const session = await getSession()
+  const tokens = session.tokens
+
+  if (!tokens?.access) {
+    throw new BufferError('Greenroom is not connected to Buffer.', 'NOT_CONNECTED')
+  }
+  if (Date.now() >= tokens.expiresAt) {
+    throw new BufferError('The Buffer connection expired.', 'TOKEN_EXPIRED')
+  }
+
+  let res: Response
+  try {
+    res = await fetch(ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${tokens.access}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ query, variables }),
+      cache: 'no-store',
+    })
+  } catch {
+    throw new BufferError('Could not reach Buffer. Check the connection and try again.', 'NETWORK')
+  }
+
+  const rate = readRate(res.headers)
+
+  if (res.status === 429) {
+    const retry = Number(res.headers.get('retry-after') ?? 0)
+    throw new BufferError(
+      `Buffer is rate limiting this app. Try again in ${retry || 'a few'} seconds.`,
+      'RATE_LIMIT_EXCEEDED',
+      429,
+    )
+  }
+
+  let body: { data?: T; errors?: Array<{ message: string; extensions?: { code?: string } }> }
+  try {
+    body = await res.json()
+  } catch {
+    throw new BufferError('Buffer returned a response Greenroom could not read.', 'BAD_RESPONSE', res.status)
+  }
+
+  if (body.errors?.length) {
+    const first = body.errors[0]
+    const code = first.extensions?.code ?? 'UNEXPECTED'
+    if (code === 'UNAUTHORIZED') {
+      throw new BufferError('Buffer rejected the connection. Reconnect to continue.', 'UNAUTHORIZED', 401)
+    }
+    throw new BufferError(first.message, code, res.status)
+  }
+
+  if (!body.data) {
+    throw new BufferError('Buffer returned no data.', 'EMPTY', res.status)
+  }
+
+  return { data: body.data, rate }
+}
+
+/* ---------- reads ---------- */
+
+export type Organization = { id: string; name: string }
+
+export async function getAccount() {
+  const { data } = await gql<{
+    account: { id: string; email: string; timezone: string; organizations: Organization[] }
+  }>(`query Account {
+    account { id email timezone organizations { id name } }
+  }`)
+  return data.account
+}
+
+export type ScheduleDay = { day: string; paused: boolean; times: string[] }
+
+export type Channel = {
+  id: string
+  name: string
+  service: string
+  descriptor: string
+  isQueuePaused: boolean
+  timezone: string
+  postingSchedule: ScheduleDay[]
+}
+
+export async function getChannels(orgId: string) {
+  const { data } = await gql<{ channels: Channel[] }>(
+    `query Channels($orgId: OrganizationId!) {
+      channels(input: { organizationId: $orgId }) {
+        id
+        name
+        service
+        descriptor
+        isQueuePaused
+        timezone
+        postingSchedule { day paused times }
+      }
+    }`,
+    { orgId },
+  )
+  return data.channels
+}
+
+export type PostStatus = 'scheduled' | 'sent' | 'error' | 'draft'
+
+export type Post = {
+  id: string
+  text: string
+  status: string
+  dueAt: string | null
+  channelId: string
+  createdAt: string
+}
+
+type PostsPage = {
+  posts: {
+    edges: Array<{ node: Post }>
+    pageInfo: { hasNextPage: boolean; endCursor: string | null }
+  }
+}
+
+/**
+ * Reads one page of posts. Page size is capped at 100 by the API, and every field
+ * selected is resolved once per item, so the selection stays narrow on purpose.
+ */
+export async function getPosts(
+  orgId: string,
+  opts: { first?: number; after?: string | null; status?: PostStatus[] } = {},
+) {
+  const filter = opts.status?.length ? `filter: { status: [${opts.status.join(', ')}] }, ` : ''
+  const { data } = await gql<PostsPage>(
+    `query Posts($orgId: OrganizationId!, $first: Int!, $after: String) {
+      posts(first: $first, after: $after, input: { organizationId: $orgId, ${filter}sort: { field: dueAt, direction: desc } }) {
+        edges { node { id text status dueAt channelId createdAt } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`,
+    { orgId, first: opts.first ?? 100, after: opts.after ?? null },
+  )
+  return data.posts
+}
+
+/** Walks every page, with a hard ceiling so a bad cursor cannot spin forever. */
+export async function getAllPosts(orgId: string, maxPages = 3) {
+  const out: Post[] = []
+  let after: string | null = null
+  for (let page = 0; page < maxPages; page++) {
+    const res = await getPosts(orgId, { after, first: 100 })
+    out.push(...res.edges.map((e) => e.node))
+    if (!res.pageInfo.hasNextPage) break
+    after = res.pageInfo.endCursor
+  }
+  return out
+}
+
+export type DailyLimit = { channelId: string; isAtLimit: boolean; scheduled: number }
+
+export async function getDailyLimits(channelIds: string[]) {
+  if (channelIds.length === 0) return [] as DailyLimit[]
+  const { data } = await gql<{ dailyPostingLimits: DailyLimit[] }>(
+    `query Limits($channelIds: [ChannelId!]!) {
+      dailyPostingLimits(input: { channelIds: $channelIds }) {
+        channelId
+        isAtLimit
+        scheduled
+      }
+    }`,
+    { channelIds },
+  )
+  return data.dailyPostingLimits
+}

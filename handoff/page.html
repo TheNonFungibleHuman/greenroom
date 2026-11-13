@@ -1,0 +1,135 @@
+<!doctype html>
+<html><head><style data-doop-tokens>:root{--color-ground:#0D1310;--color-surface:#131B16;--color-surface-2:#1B2520;--color-line:#26332C;--color-ink:#E8EDE9;--color-ink-muted:#93A29A;--color-ink-subtle:#6E7D74;--color-accent:#E9B44C;--color-ok:#52B788;--color-stop:#E2564A;--radius-sm:6px;--radius-md:12px;--radius-pill:100px;--font-display:Archivo;--font-prose:Newsreader}
+:root[data-doop-theme="paper"],[data-doop-theme="paper"]{--color-ground:#F6F3EC;--color-surface:#FBF8F2;--color-surface-2:#EFEBE2;--color-line:#E0D8C9;--color-ink:#17140F;--color-ink-muted:#6A6258;--color-ink-subtle:#8C8377;--color-accent:#1D4B3C;--color-ok:#2E7D4F;--color-stop:#B3402F;--radius-sm:6px;--radius-md:12px;--radius-pill:100px;--font-display:Archivo;--font-prose:Newsreader}
+:root[data-doop-theme="navy"],[data-doop-theme="navy"]{--color-ground:#10305A;--color-surface:#173B69;--color-surface-2:#1E467A;--color-line:#2A5288;--color-ink:#F1F3F6;--color-ink-muted:#A7B8D0;--color-ink-subtle:#8298B6;--color-accent:#FF5A36;--color-ok:#3FCB8E;--color-stop:#FF8A7B;--radius-sm:6px;--radius-md:12px;--radius-pill:100px;--font-display:Archivo;--font-prose:Newsreader}
+:root[data-doop-theme="cardboard"],[data-doop-theme="cardboard"]{--color-ground:#C6AE86;--color-surface:#D3BE9C;--color-surface-2:#B99F78;--color-line:#A88E68;--color-ink:#221A11;--color-ink-muted:#57462F;--color-ink-subtle:#6F5A3C;--color-accent:#1F3A5F;--color-ok:#3F6B3A;--color-stop:#A8321F;--radius-sm:6px;--radius-md:12px;--radius-pill:100px;--font-display:Archivo;--font-prose:Newsreader}</style><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;box-sizing:border-box}
+body{width:1440px;height:1000px;background:var(--color-ground);color:var(--color-ink);font-family:var(--font-display),system-ui,sans-serif;display:grid;grid-template-columns:236px 1fr 400px;overflow:hidden}
+a{color:inherit;text-decoration:none}
+.rail{padding:30px 22px;display:flex;flex-direction:column;gap:34px;border-right:1px solid var(--color-line)}
+.brand{font-weight:700;font-size:21px;letter-spacing:-0.035em}
+.brand i{font-style:normal;color:var(--color-accent)}
+.rail nav{display:flex;flex-direction:column;gap:2px}
+.rail nav a{font-size:14px;color:var(--color-ink-muted);padding:9px 12px;border-radius:var(--radius-sm);font-weight:500}
+.rail nav a.on{background:var(--color-surface);color:var(--color-ink)}
+.me{margin-top:auto;font-size:12.5px;color:var(--color-ink-subtle);line-height:1.5}
+.me b{display:block;color:var(--color-ink-muted);font-weight:600;font-size:13.5px}
+main{padding:30px 36px 28px;display:flex;flex-direction:column;gap:24px;overflow:hidden}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+h1{font-size:31px;font-weight:600;letter-spacing:-0.03em;line-height:1.1}
+.sub{font-size:13.5px;color:var(--color-ink-muted);margin-top:7px}
+.tools{display:flex;align-items:center;gap:18px}
+.skins{display:flex;gap:7px}
+.skin{width:22px;height:22px;border-radius:50%;border:1px solid var(--color-line);position:relative;overflow:hidden}
+.skin span{position:absolute;inset:0;clip-path:polygon(100% 0,100% 100%,0 100%)}
+.skin.stage{background:#0D1310}.skin.stage span{background:#E9B44C}
+.skin.paper{background:#F6F3EC}.skin.paper span{background:#1D4B3C}
+.skin.navy{background:#10305A}.skin.navy span{background:#FF5A36}
+.skin.cardboard{background:#C6AE86}.skin.cardboard span{background:#1F3A5F}
+.primary{background:var(--color-accent);color:var(--color-ground);border:0;font-family:inherit;font-size:13.5px;font-weight:600;padding:11px 18px;border-radius:var(--radius-pill);letter-spacing:-0.01em}
+.days{display:flex;flex-direction:column;gap:18px;overflow:hidden}
+.day{display:grid;grid-template-columns:74px 1fr;gap:16px}
+.dl{font-size:12.5px;color:var(--color-ink-subtle);padding-top:16px;font-weight:500;line-height:1.3}
+.dl b{display:block;font-size:15px;color:var(--color-ink);font-weight:600;letter-spacing:-0.01em}
+.slots{display:flex;flex-direction:column;gap:10px}
+.card{background:var(--color-surface);border-radius:var(--radius-md);padding:15px 18px;display:grid;grid-template-columns:1fr auto;gap:6px 14px;align-items:start}
+.meta{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--color-ink-muted);font-weight:500}
+.lamp{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+.lamp.ok{background:var(--color-ok)}
+.lamp.wait{background:var(--color-accent)}
+.lamp.stop{background:var(--color-stop)}
+.lamp.idle{background:var(--color-ink-subtle)}
+.t{font-variant-numeric:tabular-nums;color:var(--color-ink);font-weight:600}
+.post{font-family:var(--font-prose),Georgia,serif;font-size:17.5px;line-height:1.42;color:var(--color-ink);grid-column:1;margin-top:2px}
+.pill{grid-row:1/3;grid-column:2;font-size:11.5px;font-weight:600;color:var(--color-ink-muted);background:var(--color-surface-2);padding:5px 10px;border-radius:var(--radius-pill);white-space:nowrap;align-self:center}
+.open{border-radius:var(--radius-md);background:var(--color-surface-2);padding:17px 18px;font-size:13px;color:var(--color-ink-subtle);display:flex;align-items:center;gap:9px;font-weight:500}
+.mix{margin-top:auto;display:flex;flex-direction:column;gap:11px;padding-top:6px}
+.mixt{font-size:12.5px;color:var(--color-ink-muted);font-weight:600}
+.mixbar{display:flex;height:9px;border-radius:5px;overflow:hidden;gap:3px}
+.mixbar i{display:block;height:100%}
+.mixl{display:flex;gap:22px;font-size:11.5px;color:var(--color-ink-subtle);font-weight:500}
+.pf{border-left:1px solid var(--color-line);padding:30px 28px 26px;display:flex;flex-direction:column;gap:18px;overflow:hidden}
+.pf h2{font-size:12.5px;font-weight:600;color:var(--color-ink-muted);letter-spacing:0.02em}
+.pfm{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--color-ink-muted);font-weight:500}
+.pfp{font-family:var(--font-prose),Georgia,serif;font-size:17.5px;line-height:1.45;color:var(--color-ink);background:var(--color-surface);border-radius:var(--radius-md);padding:18px 20px}
+.ruler{display:flex;flex-direction:column;gap:8px}
+.track{height:10px;border-radius:5px;background:var(--color-surface-2);position:relative;overflow:hidden}
+.good{position:absolute;left:0;top:0;bottom:0;width:56%;background:var(--color-ok)}
+.over{position:absolute;left:56%;top:0;bottom:0;width:13%;background:var(--color-stop)}
+.tick{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--color-ground)}
+.lbl2{position:relative;height:15px;font-size:11.5px;color:var(--color-ink-subtle);font-weight:500}
+.lbl2 span{position:absolute;top:0;white-space:nowrap}
+.checks{display:flex;flex-direction:column;gap:9px}
+.chk{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--color-ink-muted)}
+.chk b{color:var(--color-ink);font-weight:500}
+.chk .d{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+.d.ok{background:var(--color-ok)}.d.stop{background:var(--color-stop)}
+.acts{margin-top:auto;display:flex;flex-direction:column;gap:9px}
+.ghost{background:transparent;border:1px solid var(--color-line);color:var(--color-ink);font-family:inherit;font-size:13px;font-weight:500;padding:11px 16px;border-radius:var(--radius-pill);width:100%}
+.pf .primary{width:100%;text-align:center;padding:13px}
+</style></head>
+<body data-ui>
+<aside class="rail">
+  <div class="brand">Greenroom<i>.</i></div>
+  <nav><a class="on">Week</a><a>Pillars</a><a>Review</a><a>Themes</a><a>Settings</a></nav>
+  <div class="me"><b>Sam Okafor</b>Studio North · 4 channels</div>
+</aside>
+<main>
+  <header>
+    <div>
+      <h1>Week of 17 November</h1>
+      <p class="sub">Two slots need a decision before Friday.</p>
+    </div>
+    <div class="tools">
+      <div class="skins"><span class="skin stage"><span></span></span><span class="skin paper"><span></span></span><span class="skin navy"><span></span></span><span class="skin cardboard"><span></span></span></div>
+      <button class="primary">Plan my week</button>
+    </div>
+  </header>
+  <section class="days">
+    <div class="day"><div class="dl">Mon<b>17</b></div><div class="slots">
+      <article class="card"><div class="meta"><span class="lamp ok"></span>LinkedIn<span>·</span><span class="t">09:00</span></div><span class="pill">Educational</span><p class="post">Three things we learned shipping to twelve networks at once.</p></article>
+    </div></div>
+    <div class="day"><div class="dl">Tue<b>18</b></div><div class="slots">
+      <article class="card"><div class="meta"><span class="lamp wait"></span>LinkedIn<span>·</span><span class="t">09:00</span></div><span class="pill">Product</span><p class="post">We shipped the thing. Here is what it does, why we built it, and the two things we got wrong along the way.</p></article>
+      <article class="card"><div class="meta"><span class="lamp idle"></span>X<span>·</span><span class="t">14:30</span></div><span class="pill">Product</span><p class="post">Short version: it saves you a step.</p></article>
+    </div></div>
+    <div class="day"><div class="dl">Wed<b>19</b></div><div class="slots">
+      <div class="open">Open slot · 09:00 — nothing planned</div>
+    </div></div>
+    <div class="day"><div class="dl">Thu<b>20</b></div><div class="slots">
+      <article class="card"><div class="meta"><span class="lamp wait"></span>Instagram<span>·</span><span class="t">10:00</span></div><span class="pill">Personal</span><p class="post">Behind the scenes of the week we shipped: four empty slots, two nervous edits, one very patient client.</p></article>
+    </div></div>
+    <div class="day"><div class="dl">Fri<b>21</b></div><div class="slots">
+      <article class="card"><div class="meta"><span class="lamp stop"></span>Threads<span>·</span><span class="t">09:00</span></div><span class="pill">Opinion</span><p class="post">The best social teams do not have more ideas. They have a shorter distance between an idea and the queue.</p></article>
+    </div></div>
+    <div class="day"><div class="dl">Sat<b>22</b></div><div class="slots"><div class="open">Open slot · 11:00 — nothing planned</div></div></div>
+    <div class="day"><div class="dl">Sun<b>23</b></div><div class="slots"><div class="open">Rest day — queue paused</div></div></div>
+  </section>
+  <div class="mix">
+    <div class="mixt">This week's mix</div>
+    <div class="mixbar"><i style="width:40%;background:var(--color-accent)"></i><i style="width:30%;background:var(--color-accent);opacity:.55"></i><i style="width:20%;background:var(--color-accent);opacity:.3"></i><i style="width:10%;background:var(--color-accent);opacity:.15"></i></div>
+    <div class="mixl"><span>Educational 40%</span><span>Product 30%</span><span>Personal 20%</span><span>Opinion 10%</span></div>
+  </div>
+</main>
+<aside class="pf">
+  <h2>Preflight</h2>
+  <div class="pfm"><span class="lamp wait"></span>LinkedIn · Tue 18, 09:00 · going to 4 channels</div>
+  <div class="pfp">We shipped the thing this week. Here is what it does, why we built it, and the two things we got wrong along the way. The first version tried to do everything at once, which meant it did nothing well.</div>
+  <div class="ruler">
+    <div class="track"><div class="good"></div><div class="over"></div><div class="tick" style="left:56%"></div><div class="tick" style="left:60%"></div></div>
+    <div class="lbl2"><span style="left:0">0</span><span style="left:56%;transform:translateX(-50%)">X 280</span><span style="right:0">Threads 500</span></div>
+  </div>
+  <div class="checks">
+    <div class="chk"><span class="d ok"></span>Fits <b>LinkedIn</b> and <b>Threads</b></div>
+    <div class="chk"><span class="d stop"></span>Over by 65 on <b>X</b></div>
+    <div class="chk"><span class="d stop"></span>Over by 45 on <b>Bluesky</b></div>
+    <div class="chk"><span class="d ok"></span>No media attached, nothing to fetch</div>
+  </div>
+  <div class="acts">
+    <button class="ghost">Trim to fit X</button>
+    <button class="primary">Send to review</button>
+  </div>
+</aside>
+</body></html>

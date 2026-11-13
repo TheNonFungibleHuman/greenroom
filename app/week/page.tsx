@@ -1,0 +1,696 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import Logo from '@/components/Logo'
+import PlatformIcon from '@/components/PlatformIcon'
+import Preflight, { type Draft } from '@/components/Preflight'
+import ThemeSwitcher from '@/components/ThemeSwitcher'
+import { platform } from '@/lib/platforms'
+import { readBrand, mixOf } from '@/lib/client-store'
+import type { Brand } from '@/lib/data'
+
+type Msg =
+  | { kind: 'agent'; id: string; text: string }
+  | { kind: 'user'; id: string; text: string }
+  | { kind: 'decision'; id: string; text: string; options: Array<{ label: string; action: string }> }
+  | { kind: 'note'; id: string; text: string }
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+/**
+ * A post scheduled for 9am on a channel should read 9am to everyone, so times are
+ * formatted in the channel's own timezone rather than the viewer's. Formatting in
+ * the browser's zone is how "09:00" turns into "13:00" for a manager abroad.
+ */
+function fmtTime(iso: string, tz: string | undefined) {
+  try {
+    return new Date(iso).toLocaleTimeString('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: tz,
+    })
+  } catch {
+    return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  }
+}
+
+export default function Week() {
+  const router = useRouter()
+  const [brand, setBrand] = useState<Brand | null>(null)
+  const [offset, setOffset] = useState(0)
+  const [drafts, setDrafts] = useState<Draft[]>([])
+  const [planning, setPlanning] = useState(false)
+  const [preflight, setPreflight] = useState<Draft | null>(null)
+  const [sent, setSent] = useState<Set<string>>(new Set())
+  const [items, setItems] = useState<Record<string, string>>({})
+  const [shareLink, setShareLink] = useState<string | null>(null)
+  const [chat, setChat] = useState('')
+  const [thinking, setThinking] = useState(false)
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const [thread, setThread] = useState<Msg[]>([
+    {
+      kind: 'agent',
+      id: 'hello',
+      text: 'This week is empty. I can fill it from your own schedule and your own voice — six slots, four channels.',
+    },
+  ])
+
+  useEffect(() => {
+    const b = readBrand()
+    if (!b) {
+      router.replace('/reading')
+      return
+    }
+    setBrand(b)
+  }, [router])
+
+  const weekLabel = useMemo(() => {
+    const d = new Date()
+    const dow = (d.getDay() + 6) % 7
+    d.setDate(d.getDate() - dow + offset * 7)
+    const end = new Date(d)
+    end.setDate(end.getDate() + 6)
+    return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })} – ${end.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`
+  }, [offset])
+
+  const byDay = useMemo(() => {
+    const buckets: Draft[][] = [[], [], [], [], [], [], []]
+    drafts.forEach((d) => {
+      const dt = new Date(d.dueAt)
+      const idx = (dt.getDay() + 6) % 7
+      buckets[idx].push(d)
+    })
+    buckets.forEach((b) => b.sort((a, c) => a.dueAt.localeCompare(c.dueAt)))
+    return buckets
+  }, [drafts])
+
+  const plan = useCallback(
+    async (mixOverride?: Array<{ pillar: string; pct: number }>) => {
+      if (!brand) return
+      setPlanning(true)
+      setThread((t) => [...t, { kind: 'agent', id: `plan-${Date.now()}`, text: 'Working out the slots and writing them now.' }])
+      try {
+        const res = await fetch('/api/plan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            weekOffset: offset,
+            mix: mixOverride ?? mixOf(brand).map((m) => ({ pillar: m.pillar, pct: m.pct })),
+            recent: brand.posts.slice(0, 10).map((p) => p.text),
+          }),
+        })
+        if (res.status === 401) return router.replace('/api/auth/refresh?next=/week')
+        const body = await res.json()
+        if (!res.ok) throw new Error(body?.message ?? 'Could not plan this week.')
+        const got: Draft[] = body.drafts ?? []
+        setDrafts(got)
+        setThread((t) => [
+          ...t,
+          {
+            kind: 'agent',
+            id: `done-${Date.now()}`,
+            text: got.length
+              ? `Planned ${got.length} posts. They are in the week with an amber lamp until you clear them.`
+              : 'No open slots — every channel is paused or already scheduled this week.',
+          },
+          ...(got.length
+            ? [
+                {
+                  kind: 'decision' as const,
+                  id: `mix-${Date.now()}`,
+                  text: 'Your mix came in the same as last week. Keep it, or lean harder on teaching?',
+                  options: [
+                    { label: 'Keep it', action: 'keep' },
+                    { label: 'More educational', action: 'educational' },
+                    { label: 'Less product', action: 'lessproduct' },
+                  ],
+                },
+              ]
+            : []),
+        ])
+        const missing = got.filter((d) => !d.imageUrl)
+        if (missing.length > 0) {
+          const first = missing[0]
+          const tz = brand.channels.find((c) => c.id === first.channelId)?.timezone
+          const when = new Date(first.dueAt).toLocaleString('en-GB', {
+            weekday: 'long',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: tz,
+          })
+          setThread((t) => [
+            ...t,
+            {
+              kind: 'agent' as const,
+              id: `vis-${Date.now()}`,
+              text: `${missing.length} of these have no image. I would fix the one on ${when} first — ${platform(first.service).label} is where a visual does the most work.`,
+            },
+          ])
+        }
+      } catch (e) {
+        setThread((t) => [
+          ...t,
+          { kind: 'agent', id: `err-${Date.now()}`, text: (e as Error).message },
+        ])
+      } finally {
+        setPlanning(false)
+      }
+    },
+    [brand, offset, router],
+  )
+
+  function decide(action: string, msgId: string) {
+    setThread((t) => t.filter((m) => m.id !== msgId))
+    if (!brand) return
+    const base = mixOf(brand)
+    if (action === 'keep') {
+      setThread((t) => [...t, { kind: 'note', id: `n-${Date.now()}`, text: 'Kept last week’s mix.' }])
+      return
+    }
+    const adjusted = base.map((m) => {
+      if (action === 'educational' && m.pillar === 'Educational') return { ...m, pct: m.pct + 10 }
+      if (action === 'educational' && m.pillar === 'Product') return { ...m, pct: Math.max(0, m.pct - 10) }
+      if (action === 'lessproduct' && m.pillar === 'Product') return { ...m, pct: Math.max(0, m.pct - 15) }
+      return m
+    })
+    setThread((t) => [...t, { kind: 'note', id: `n-${Date.now()}`, text: 'Re-planning with the mix you chose.' }])
+    plan(adjusted.map((m) => ({ pillar: m.pillar, pct: m.pct })))
+  }
+
+  async function sendToReview(d: Draft) {
+    setPreflight(null)
+    if (!brand) return
+    const label = `“${d.text.slice(0, 38)}…”`
+    const say = (text: string) =>
+      setThread((t) => [...t, { kind: 'agent' as const, id: `m-${Date.now()}-${Math.random()}`, text }])
+
+    say(`Sending ${label} to Buffer.`)
+
+    try {
+      const draftRes = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'draft',
+          drafts: [{ id: d.id, channelId: d.channelId, text: d.text, dueAt: d.dueAt, pillar: d.pillar, imageUrl: d.imageUrl }],
+        }),
+      })
+      if (draftRes.status === 401) return router.replace('/api/auth/refresh?next=/week')
+      const draftBody = await draftRes.json()
+      const item = draftBody.results?.[0]
+      if (!item || item.message) throw new Error(item?.message ?? 'Buffer rejected the draft.')
+
+      if (brand.accountType === 'client') {
+        setItems((m) => ({ ...m, [d.id]: item.contentItemId }))
+        setSent((s) => new Set(s).add(d.id))
+        say(
+          `${label} is a draft in Buffer now. It cannot publish until your client approves — that is the gate, not a checkbox.`,
+        )
+        return
+      }
+
+      const promoteRes = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'promote',
+          items: [
+            {
+              draftId: d.id,
+              contentItemId: item.contentItemId,
+              channelId: d.channelId,
+              text: d.text,
+              dueAt: d.dueAt,
+              imageUrl: d.imageUrl,
+            },
+          ],
+        }),
+      })
+      const promoteBody = await promoteRes.json()
+      const done = promoteBody.results?.[0]
+      if (!done?.scheduled) throw new Error(done?.message ?? 'Buffer did not schedule it.')
+
+      setSent((s) => new Set(s).add(d.id))
+      say(
+        done.via === 'simulated'
+          ? `${label} is scheduled — sample brand, so no real post was created.`
+          : `${label} is scheduled in Buffer for ${new Date(d.dueAt).toLocaleString('en-GB', {
+              weekday: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}.`,
+      )
+    } catch (e) {
+      say(`That did not go through: ${(e as Error).message}`)
+    }
+  }
+
+  async function share() {
+    if (!brand) return
+    const say = (text: string) =>
+      setThread((t) => [...t, { kind: 'agent' as const, id: `s-${Date.now()}-${Math.random()}`, text }])
+
+    const posts = drafts
+      .filter((d) => items[d.id])
+      .map((d) => ({ ...d, contentItemId: items[d.id] }))
+
+    if (posts.length === 0) {
+      say('Send at least one post to review first — the link carries whatever is already a draft in Buffer.')
+      return
+    }
+
+    try {
+      const res = await fetch('/api/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ weekOffset: offset, posts }),
+      })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body?.error ?? 'Could not create the link.')
+      const url = `${location.origin}${body.path}`
+      setShareLink(url)
+      try {
+        await navigator.clipboard.writeText(url)
+        say(`Link copied. ${posts.length} ${posts.length === 1 ? 'post' : 'posts'} on it. Your client approves in the browser — no Buffer account, and they never see how the drafts were made.`)
+      } catch {
+        say(`Link ready below. ${posts.length} on it.`)
+      }
+    } catch (e) {
+      say((e as Error).message)
+    }
+  }
+
+  async function ask() {
+    const text = chat.trim()
+    if (!text || !brand) return
+    setChat('')
+    setThread((t) => [...t, { kind: 'user' as const, id: `u-${Date.now()}`, text }])
+    setThinking(true)
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: text,
+          focusId,
+          drafts: drafts.map((d) => ({
+            id: d.id,
+            service: d.service,
+            text: d.text,
+            dueAt: d.dueAt,
+            pillar: d.pillar,
+            hasImage: Boolean(d.imageUrl),
+          })),
+        }),
+      })
+      const body = await res.json()
+      setThread((t) => [
+        ...t,
+        { kind: 'agent' as const, id: `a-${Date.now()}`, text: body.reply ?? 'I did not catch that.' },
+      ])
+      if (body.text && body.draftId) {
+        setDrafts((ds) =>
+          ds.map((d) => (d.id === body.draftId ? { ...d, text: body.text, chars: body.text.length } : d)),
+        )
+      }
+    } catch {
+      setThread((t) => [
+        ...t,
+        { kind: 'agent' as const, id: `e-${Date.now()}`, text: 'That did not go through. Try again.' },
+      ])
+    } finally {
+      setThinking(false)
+    }
+  }
+
+  const atLimit: Record<string, boolean> = {}
+  // The duplicate check must not compare a draft against itself, which would block
+  // every post the moment it opened.
+  const queued = drafts
+    .filter((d) => d.id !== preflight?.id)
+    .map((d) => ({ channelId: d.channelId, text: d.text }))
+
+  return (
+    <main style={{ height: '100svh', display: 'grid', gridTemplateColumns: '236px minmax(0, 1fr) 400px', overflow: 'hidden' }}>
+      {/* rail */}
+      <aside style={{ padding: '26px 18px', borderRight: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 26 }}>
+        <Logo withWordmark size={22} wordmarkSize={17} />
+        <nav style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {[
+            { l: 'Week', href: '/week' },
+            { l: 'Pillars', href: '/pillars' },
+          ].map((n, i) => (
+            <a
+              key={n.l}
+              href={n.href}
+              style={{
+                fontSize: 14,
+                fontWeight: 500,
+                padding: '9px 12px',
+                borderRadius: 6,
+                color: i === 0 ? 'var(--ink)' : 'var(--ink-muted)',
+                background: i === 0 ? 'var(--surface)' : 'transparent',
+              }}
+            >
+              {n.l}
+            </a>
+          ))}
+        </nav>
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <ThemeSwitcher compact />
+          <div style={{ fontSize: 12, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
+            {brand?.orgName ?? '—'}
+            <br />
+            {brand?.accountType === 'client' ? 'Client work' : 'Personal'}
+            {brand?.mode === 'demo' ? ' · sample' : ''}
+          </div>
+        </div>
+      </aside>
+
+      {/* week */}
+      <section style={{ padding: '26px 30px', display: 'flex', flexDirection: 'column', gap: 16, overflow: 'hidden' }}>
+        <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+          <div>
+            <h1 style={{ fontSize: 27, fontWeight: 600, letterSpacing: '-0.035em', lineHeight: 1.1 }}>
+              Week of {weekLabel}
+            </h1>
+            <p style={{ fontSize: 13, color: 'var(--ink-muted)', marginTop: 6 }}>
+              {drafts.length === 0
+                ? 'Nothing planned yet.'
+                : `${drafts.length} planned · ${sent.size} cleared`}
+            </p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button className="btn-ghost" style={navBtn} onClick={() => setOffset((o) => Math.max(0, o - 1))} aria-label="Previous week">
+              ‹
+            </button>
+            <button className="btn-ghost" style={navBtn} onClick={() => setOffset((o) => o + 1)} aria-label="Next week">
+              ›
+            </button>
+            <button className="btn" onClick={() => plan()} disabled={planning} style={{ opacity: planning ? 0.6 : 1 }}>
+              {planning ? 'Planning…' : 'Plan this week'}
+            </button>
+            {brand?.accountType === 'client' && (
+              <button className="btn-ghost" onClick={share} disabled={Object.keys(items).length === 0} style={{ opacity: Object.keys(items).length === 0 ? 0.5 : 1 }}>
+                Share with client
+              </button>
+            )}
+          </div>
+        </header>
+
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {planning && drafts.length === 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} style={{ height: 62, borderRadius: 12, background: 'var(--surface)', opacity: 1 - i * 0.18 }} />
+              ))}
+            </div>
+          )}
+
+          {!planning && drafts.length === 0 && (
+            <div
+              style={{
+                border: '1px solid var(--line)',
+                borderRadius: 12,
+                padding: 28,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                alignItems: 'flex-start',
+              }}
+            >
+              <div style={{ fontSize: 15, fontWeight: 600 }}>This week is open</div>
+              <div style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.55, maxWidth: '46ch' }}>
+                Greenroom knows your schedule and your voice. Ask it to fill the week and you get one
+                draft per open slot, already inside each channel’s limit.
+              </div>
+              <button className="btn" style={{ marginTop: 8 }} onClick={() => plan()} disabled={planning}>
+                Plan this week
+              </button>
+            </div>
+          )}
+
+          {byDay.map((dayDrafts, i) =>
+            dayDrafts.length === 0 ? null : (
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr)', gap: 14 }}>
+                <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)', paddingTop: 14, fontWeight: 500, lineHeight: 1.3 }}>
+                  <b style={{ display: 'block', fontSize: 14, color: 'var(--ink)', fontWeight: 600 }}>{DAYS[i]}</b>
+                  {new Date(dayDrafts[0].dueAt).getDate()}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  {dayDrafts.map((d) => {
+                    const over = d.chars > d.limit
+                    const cleared = sent.has(d.id)
+                    return (
+                      <button
+                        key={d.id}
+                        onClick={() => {
+                          setPreflight(d)
+                          setFocusId(d.id)
+                        }}
+                        style={{
+                          textAlign: 'left',
+                          background: 'var(--surface)',
+                          border: 0,
+                          borderRadius: 12,
+                          padding: '12px 15px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 11,
+                          color: 'var(--ink)',
+                          animation: 'rise 240ms ease both',
+                        }}
+                      >
+                        <span className={`lamp ${over ? 'lamp-stop' : cleared ? 'lamp-ok' : 'lamp-wait'}`} />
+                        <PlatformIcon service={d.service} size={13} />
+                        <span
+                          className="prose"
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontSize: 15,
+                            lineHeight: 1.4,
+                            overflow: 'hidden',
+                            whiteSpace: 'nowrap',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {d.text}
+                        </span>
+                        <span className="pill">{d.pillar}</span>
+                        <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)', fontVariantNumeric: 'tabular-nums' }}>
+                          {fmtTime(d.dueAt, brand?.channels.find((c) => c.id === d.channelId)?.timezone)}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ),
+          )}
+        </div>
+      </section>
+
+      {/* agent thread */}
+      <aside
+        style={{
+          borderLeft: '1px solid var(--line)',
+          padding: '24px 20px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 12,
+          overflow: 'hidden',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <span style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--accent)' }} />
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600 }}>Greenroom</div>
+            <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>Working on this week</div>
+          </div>
+        </div>
+
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {thread.map((m) => (
+            <div key={m.id}>
+              {m.kind === 'user' ? (
+                <div
+                  style={{
+                    marginLeft: 'auto',
+                    maxWidth: '88%',
+                    width: 'fit-content',
+                    background: 'var(--surface-2)',
+                    borderRadius: 12,
+                    padding: '11px 14px',
+                    fontSize: 13.5,
+                    lineHeight: 1.5,
+                    color: 'var(--ink)',
+                  }}
+                >
+                  {m.text}
+                </div>
+              ) : m.kind === 'note' ? (
+                <div style={{ fontSize: 12, color: 'var(--ink-subtle)', padding: '2px 4px' }}>{m.text}</div>
+              ) : (
+                <div
+                  className="card"
+                  style={{ padding: '13px 15px', fontSize: 13.5, lineHeight: 1.55, color: 'var(--ink-muted)' }}
+                >
+                  {m.text}
+                </div>
+              )}
+              {m.kind === 'decision' && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 8 }}>
+                  {m.options.map((o) => (
+                    <button
+                      key={o.action}
+                      onClick={() => decide(o.action, m.id)}
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 500,
+                        padding: '7px 13px',
+                        borderRadius: 100,
+                        background: 'var(--surface)',
+                        color: 'var(--ink-muted)',
+                        border: '1px solid var(--line)',
+                      }}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {shareLink && (
+          <div
+            style={{
+              background: 'var(--surface)',
+              border: '1px solid var(--accent)',
+              borderRadius: 10,
+              padding: '10px 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-subtle)' }}>Client review link</div>
+            <a
+              href={shareLink}
+              target="_blank"
+              rel="noreferrer"
+              style={{ fontSize: 11.5, color: 'var(--accent)', wordBreak: 'break-all', lineHeight: 1.4 }}
+            >
+              {shareLink.replace(/^https?:\/\//, '')}
+            </a>
+            <button
+              onClick={() => navigator.clipboard?.writeText(shareLink)}
+              style={{
+                alignSelf: 'flex-start',
+                background: 'none',
+                border: 0,
+                color: 'var(--ink-muted)',
+                fontSize: 11.5,
+                fontWeight: 600,
+                padding: 0,
+              }}
+            >
+              Copy again
+            </button>
+          </div>
+        )}
+
+        {thinking && (
+          <div className="card" style={{ padding: '12px 15px', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span className="dot" />
+            <span className="dot" style={{ animationDelay: '160ms' }} />
+            <span className="dot" style={{ animationDelay: '320ms' }} />
+            <span style={{ fontSize: 12, color: 'var(--ink-subtle)', marginLeft: 4 }}>Working on it</span>
+          </div>
+        )}
+
+        {drafts.length > 0 && (
+          <button className="btn-ghost" onClick={() => plan()} disabled={planning || thinking} style={{ opacity: planning ? 0.6 : 1 }}>
+            {planning ? 'Planning…' : 'Re-plan the week'}
+          </button>
+        )}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            ask()
+          }}
+          style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+        >
+          <input
+            value={chat}
+            onChange={(e) => setChat(e.target.value)}
+            placeholder={drafts.length ? 'Ask for a change, or what needs a visual…' : 'Ask for anything'}
+            style={{
+              flex: 1,
+              minWidth: 0,
+              background: 'var(--surface)',
+              border: '1px solid var(--line)',
+              borderRadius: 100,
+              padding: '11px 15px',
+              fontSize: 13,
+              color: 'var(--ink)',
+              outline: 'none',
+            }}
+          />
+          <button
+            type="submit"
+            disabled={thinking || !chat.trim()}
+            style={{
+              background: 'var(--accent)',
+              color: 'var(--accent-ink)',
+              border: 0,
+              borderRadius: '50%',
+              width: 38,
+              height: 38,
+              fontSize: 14,
+              fontWeight: 700,
+              flex: '0 0 auto',
+              opacity: thinking || !chat.trim() ? 0.45 : 1,
+            }}
+            aria-label="Send"
+          >
+            ↑
+          </button>
+        </form>
+      </aside>
+
+      {preflight && brand && (
+        <Preflight
+          draft={preflight}
+          channels={brand.channels}
+          queued={queued}
+          atLimit={atLimit}
+          onClose={() => setPreflight(null)}
+          onSend={sendToReview}
+        />
+      )}
+
+      <style>{`
+        @keyframes rise { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+        @keyframes pulse { 0%, 100% { opacity: .25; transform: scale(.8) } 50% { opacity: 1; transform: scale(1) } }
+        .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; animation: pulse 1.1s ease-in-out infinite }
+        @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+      `}</style>
+    </main>
+  )
+}
+
+const navBtn: React.CSSProperties = {
+  width: 32,
+  height: 32,
+  padding: 0,
+  borderRadius: '50%',
+  fontSize: 14,
+  display: 'grid',
+  placeItems: 'center',
+}

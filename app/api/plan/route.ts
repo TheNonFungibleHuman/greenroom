@@ -1,0 +1,171 @@
+import { NextResponse } from 'next/server'
+import { BufferError } from '@/lib/buffer'
+import { loadBrand } from '@/lib/data'
+import { draftPost, type VoiceTraits } from '@/lib/ai'
+import { fallbackLimit } from '@/lib/platforms'
+import { slotsForWeek, type Pillar } from '@/lib/seed'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
+type Draft = {
+  id: string
+  channelId: string
+  service: string
+  channelName: string
+  dueAt: string
+  text: string
+  pillar: string
+  limit: number
+  chars: number
+  source: 'ai' | 'template'
+}
+
+/**
+ * Plans one week: find the open slots, assign a pillar to each by the chosen mix,
+ * then draft inside that channel's limit.
+ *
+ * The cap on slots is deliberate. Each draft is a model call, and the quota is
+ * shared with every other user of the app, so the plan is bounded rather than
+ * unbounded. Six covers a normal week on four channels.
+ */
+export async function POST(req: Request) {
+  try {
+    const body = (await req.json().catch(() => ({}))) as {
+      weekOffset?: number
+      mix?: Array<{ pillar: string; pct: number }>
+      voice?: VoiceTraits
+      recent?: string[]
+    }
+
+    const weekOffset = Math.max(0, Math.min(8, body.weekOffset ?? 0))
+    const brand = await loadBrand()
+
+    // Every open slot across every channel, flattened and ordered by time.
+    const allSlots = brand.channels
+      .flatMap((c) =>
+        slotsForWeek(c, weekOffset).map((at) => ({
+          channel: c,
+          at,
+        })),
+      )
+      .sort((a, b) => a.at.getTime() - b.at.getTime())
+
+    // Planning "the week" means spreading across the week, not filling the first
+    // three days and leaving the rest empty. When there are more slots than we
+    // will write, take an even sample so the plan has a shape.
+    const CAP = 6
+    const slots =
+      allSlots.length <= CAP
+        ? allSlots
+        : Array.from({ length: CAP }, (_, i) => allSlots[Math.floor((i * allSlots.length) / CAP)])
+
+    if (slots.length === 0) {
+      return NextResponse.json({
+        drafts: [] as Draft[],
+        message: 'No open slots this week — every channel is paused or fully scheduled.',
+      })
+    }
+
+    const mix = (body.mix ?? []).filter((m) => m.pct > 0)
+    const pillarPlan = buildPillarPlan(slots.length, mix, brand.posts.map((p) => p.pillar))
+    const recent = body.recent?.length ? body.recent : brand.posts.slice(0, 12).map((p) => p.text)
+    const voice: VoiceTraits =
+      body.voice ?? {
+        avgWords: 13,
+        shortest: 5,
+        longest: 22,
+        weVsI: 3,
+        hashtags: 0,
+        questions: 0,
+        sample: '',
+        source: 'derived',
+      }
+
+    const drafts = await mapLimit(slots, 3, async (slot, i) => {
+      const pillar = (pillarPlan[i] ?? 'Educational') as Pillar
+      const limit = fallbackLimit(slot.channel.service)
+      const when = slot.at.toLocaleDateString('en-GB', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short',
+        // The model writes for the slot in the channel's own time, not the server's.
+        timeZone: slot.channel.timezone,
+      })
+      const { text, source } = await draftPost({
+        pillar,
+        service: slot.channel.service,
+        limit,
+        voice,
+        recent,
+        when,
+        variant: pillarPlan.slice(0, i).filter((p) => p === pillar).length,
+      })
+      return {
+        id: `draft-${weekOffset}-${i}`,
+        channelId: slot.channel.id,
+        service: slot.channel.service,
+        channelName: slot.channel.name,
+        dueAt: slot.at.toISOString(),
+        text,
+        pillar,
+        limit,
+        chars: text.length,
+        source,
+      } satisfies Draft
+    })
+
+    return NextResponse.json({ drafts, mode: brand.mode })
+  } catch (err) {
+    if (err instanceof BufferError) {
+      const status = err.code === 'TOKEN_EXPIRED' || err.code === 'UNAUTHORIZED' ? 401 : 502
+      return NextResponse.json({ error: err.code, message: err.message }, { status })
+    }
+    return NextResponse.json(
+      { error: 'UNEXPECTED', message: 'Greenroom could not plan this week.' },
+      { status: 500 },
+    )
+  }
+}
+
+/**
+ * Runs `fn` over `items` with at most `limit` in flight. Six parallel model calls
+ * were timing out and silently falling back to templates; three keeps the whole
+ * plan on the model without hammering it.
+ */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length)
+  let next = 0
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    for (;;) {
+      const i = next++
+      if (i >= items.length) return
+      out[i] = await fn(items[i], i)
+    }
+  })
+  await Promise.all(workers)
+  return out
+}
+
+/**
+ * Turns a mix into a per-slot pillar list. The remainder is filled from the
+ * writer's own most-used pillar so the week never drifts away from what they
+ * actually write, even when the mix does not divide evenly.
+ */
+function buildPillarPlan(n: number, mix: Array<{ pillar: string; pct: number }>, own: Pillar[]): string[] {
+  const out: string[] = []
+  if (mix.length === 0) {
+    const counts = new Map<string, number>()
+    own.forEach((p) => counts.set(p, (counts.get(p) ?? 0) + 1))
+    const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([p]) => p)
+    for (let i = 0; i < n; i++) out.push(ranked[i % Math.max(1, ranked.length)] ?? 'Educational')
+    return out
+  }
+
+  const budget = mix.map((m) => ({ pillar: m.pillar, left: Math.round((m.pct / 100) * n) }))
+  for (const b of budget) for (let i = 0; i < b.left; i++) out.push(b.pillar)
+  const filler = budget.sort((a, b) => b.left - a.left)[0]?.pillar ?? 'Educational'
+  while (out.length < n) out.push(filler)
+  return out.slice(0, n)
+}

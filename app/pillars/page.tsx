@@ -1,0 +1,234 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import Logo from '@/components/Logo'
+import { mixOf, readBrand, type MixSlice } from '@/lib/client-store'
+
+export default function Pillars() {
+  const router = useRouter()
+  const [mix, setMix] = useState<MixSlice[] | null>(null)
+  const [editing, setEditing] = useState<number | null>(null)
+  const [adding, setAdding] = useState(false)
+
+  useEffect(() => {
+    const brand = readBrand()
+    if (!brand) {
+      router.replace('/reading')
+      return
+    }
+    const saved = localStorage.getItem('gr-pillars')
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved) as MixSlice[]
+        if (Array.isArray(parsed) && parsed.length) {
+          setMix(parsed)
+          return
+        }
+      } catch {
+        /* fall through to the computed split */
+      }
+    }
+    setMix(mixOf(brand))
+  }, [router])
+
+  function persist(next: MixSlice[]) {
+    const total = next.reduce((n, m) => n + m.count, 0) || 1
+    const withPct = next.map((m) => ({ ...m, pct: Math.round((m.count / total) * 100) }))
+    setMix(withPct)
+    localStorage.setItem('gr-pillars', JSON.stringify(withPct))
+  }
+
+  function rename(i: number, name: string) {
+    if (!mix) return
+    const trimmed = name.trim()
+    if (!trimmed) return
+    persist(mix.map((m, idx) => (idx === i ? { ...m, pillar: trimmed } : m)))
+    setEditing(null)
+  }
+
+  function remove(i: number) {
+    if (!mix || mix.length <= 2) return
+    persist(mix.filter((_, idx) => idx !== i))
+  }
+
+  function add(name: string) {
+    if (!mix) return
+    const trimmed = name.trim()
+    if (!trimmed) return
+    persist([...mix, { pillar: trimmed, count: 0, pct: 0 }])
+    setAdding(false)
+  }
+
+  return (
+    <main style={shell}>
+      <header style={head}>
+        <Logo withWordmark size={24} wordmarkSize={19} />
+        <span style={step}>Step 2 of 3</span>
+      </header>
+
+      <div style={center}>
+        <div style={{ width: 720, display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <h1 style={h1}>Four pillars, from what you already write.</h1>
+          <p style={sub}>
+            Click a name to rename it, or drop one. These decide the shape of every week you plan.
+          </p>
+
+          {!mix && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} style={{ height: 54, borderRadius: 12, background: 'var(--surface)', opacity: 1 - i * 0.15 }} />
+              ))}
+            </div>
+          )}
+
+          {mix && (
+            <>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                {mix.map((m, i) => (
+                  <div
+                    key={`${m.pillar}-${i}`}
+                    className="card"
+                    style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '15px 18px' }}
+                  >
+                    <span
+                      className="lamp"
+                      style={{ background: 'var(--accent)', opacity: 1 - i * 0.2 }}
+                    />
+                    {editing === i ? (
+                      <input
+                        autoFocus
+                        defaultValue={m.pillar}
+                        onBlur={(e) => rename(i, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') rename(i, (e.target as HTMLInputElement).value)
+                          if (e.key === 'Escape') setEditing(null)
+                        }}
+                        style={{
+                          fontSize: 15,
+                          fontWeight: 600,
+                          background: 'var(--surface-2)',
+                          color: 'var(--ink)',
+                          border: 0,
+                          borderRadius: 6,
+                          padding: '4px 8px',
+                          fontFamily: 'inherit',
+                        }}
+                      />
+                    ) : (
+                      <button
+                        onClick={() => setEditing(i)}
+                        style={{
+                          fontSize: 15,
+                          fontWeight: 600,
+                          letterSpacing: '-0.01em',
+                          background: 'none',
+                          border: 0,
+                          color: 'var(--ink)',
+                          padding: 0,
+                          textAlign: 'left',
+                        }}
+                      >
+                        {m.pillar}
+                      </button>
+                    )}
+                    <span style={{ marginLeft: 'auto', fontSize: 12.5, color: 'var(--ink-subtle)' }}>
+                      {m.count} {m.count === 1 ? 'post' : 'posts'}
+                    </span>
+                    <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink-muted)', width: 42, textAlign: 'right' }}>
+                      {m.pct}%
+                    </span>
+                    <button
+                      onClick={() => remove(i)}
+                      aria-label={`Remove ${m.pillar}`}
+                      disabled={mix.length <= 2}
+                      style={{
+                        background: 'none',
+                        border: 0,
+                        color: mix.length <= 2 ? 'var(--surface-2)' : 'var(--ink-subtle)',
+                        fontSize: 16,
+                        lineHeight: 1,
+                        width: 26,
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+
+                {adding ? (
+                  <div className="card" style={{ display: 'flex', gap: 10, padding: '13px 16px' }}>
+                    <input
+                      autoFocus
+                      placeholder="Name a pillar"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') add((e.target as HTMLInputElement).value)
+                        if (e.key === 'Escape') setAdding(false)
+                      }}
+                      onBlur={(e) => add(e.target.value)}
+                      style={{
+                        flex: 1,
+                        fontSize: 14,
+                        background: 'transparent',
+                        border: 0,
+                        color: 'var(--ink)',
+                        fontFamily: 'inherit',
+                        outline: 'none',
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setAdding(true)}
+                    style={{
+                      textAlign: 'left',
+                      background: 'var(--surface-2)',
+                      border: 0,
+                      borderRadius: 12,
+                      padding: '14px 18px',
+                      fontSize: 13.5,
+                      color: 'var(--ink-muted)',
+                      fontWeight: 500,
+                    }}
+                  >
+                    + Add a pillar
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', height: 9, borderRadius: 5, overflow: 'hidden', gap: 3 }}>
+                {mix.map((m, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      width: `${m.pct}%`,
+                      background: 'var(--accent)',
+                      opacity: 1 - i * 0.2,
+                      transition: 'width 220ms ease',
+                    }}
+                  />
+                ))}
+              </div>
+
+              <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
+                <a className="btn" href="/schedule">
+                  Continue
+                </a>
+                <a className="btn-ghost" href="/voice">
+                  Back
+                </a>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </main>
+  )
+}
+
+const shell: React.CSSProperties = { minHeight: '100svh', display: 'flex', flexDirection: 'column', padding: '28px 36px' }
+const head: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between' }
+const step: React.CSSProperties = { fontSize: 12.5, color: 'var(--ink-subtle)' }
+const center: React.CSSProperties = { flex: 1, display: 'grid', placeItems: 'center', padding: '20px 0' }
+const h1: React.CSSProperties = { fontSize: 'clamp(28px, 3.2vw, 36px)', fontWeight: 600, letterSpacing: '-0.035em', lineHeight: 1.1 }
+const sub: React.CSSProperties = { fontSize: 15, lineHeight: 1.55, color: 'var(--ink-muted)', maxWidth: '58ch' }
