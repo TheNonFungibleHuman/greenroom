@@ -1,6 +1,7 @@
-import Link from 'next/link'
+﻿import Link from 'next/link'
 import Logo from '@/components/Logo'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
+import ResetSetup from '@/components/ResetSetup'
 import { getSession } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
@@ -19,6 +20,7 @@ export default async function Who({ searchParams }: { searchParams: Promise<{ er
         padding: '28px 36px',
       }}
     >
+      <ResetSetup />
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Logo withWordmark size={24} wordmarkSize={19} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
