@@ -27,6 +27,7 @@ export default function Profile() {
       return
     }
     setBrand(b)
+
     let saved: AccountBrief | null = null
     try {
       const raw = localStorage.getItem(KEY)
@@ -35,6 +36,18 @@ export default function Profile() {
       /* fall back to the read brief */
     }
     setBrief(saved ?? b.brief)
+
+    // The cached brand can be older than the fields on this screen — a goal added
+    // later would render as an empty input — so the fresh read wins where it has
+    // more to say.
+    fetch('/api/brand', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((fresh: Brand | null) => {
+        if (!fresh?.brief) return
+        setBrand(fresh)
+        if (!saved) setBrief(fresh.brief)
+      })
+      .catch(() => {})
   }, [router])
 
   function patch(p: Partial<AccountBrief>) {
