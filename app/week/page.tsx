@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -325,12 +325,13 @@ export default function Week() {
     const say = (text: string) =>
       setThread((t) => [...t, { kind: 'agent' as const, id: `s-${Date.now()}-${Math.random()}`, text }])
 
-    const posts = drafts
-      .filter((d) => items[d.id])
-      .map((d) => ({ ...d, contentItemId: items[d.id] }))
+    // The client gets the calendar, not one post: everything planned for the week
+    // travels with the link, whether or not it has been sent to Buffer yet. Posts
+    // already in Buffer carry their item id so approving one can schedule it.
+    const posts = drafts.map((d) => ({ ...d, contentItemId: items[d.id] }))
 
     if (posts.length === 0) {
-      say('Send at least one post to review first — the link carries whatever is already a draft in Buffer.')
+      say('Plan or write something first — the link carries the calendar, and there is nothing on it yet.')
       return
     }
 
