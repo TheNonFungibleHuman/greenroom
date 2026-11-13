@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import PlatformIcon from '@/components/PlatformIcon'
 import Preflight, { type Draft } from '@/components/Preflight'
+import Composer from '@/components/Composer'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 import { platform } from '@/lib/platforms'
 import { readBrand, mixOf } from '@/lib/client-store'
@@ -42,6 +43,15 @@ export default function Week() {
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [planning, setPlanning] = useState(false)
   const [preflight, setPreflight] = useState<Draft | null>(null)
+  const [composing, setComposing] = useState<Date | null>(null)
+
+  /** Tomorrow at nine — a sensible place to start when nothing is selected. */
+  function defaultSlot(): Date {
+    const d = new Date()
+    d.setDate(d.getDate() + 1)
+    d.setHours(9, 0, 0, 0)
+    return d
+  }
   const [sent, setSent] = useState<Set<string>>(new Set())
   const [items, setItems] = useState<Record<string, string>>({})
   const [shareLink, setShareLink] = useState<string | null>(null)
@@ -255,6 +265,8 @@ export default function Week() {
               text: d.text,
               dueAt: d.dueAt,
               imageUrl: d.imageUrl,
+              thread: d.thread,
+              service: d.service,
             },
           ],
         }),
@@ -470,12 +482,17 @@ export default function Week() {
             >
               <div style={{ fontSize: 15, fontWeight: 600 }}>This week is open</div>
               <div style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.55, maxWidth: '46ch' }}>
-                Greenroom knows your schedule and your voice. Ask it to fill the week and you get one
-                draft per open slot, already inside each channel’s limit.
+                Fill it from your schedule, or write one yourself. Nothing is published without you
+                seeing it first.
               </div>
-              <button className="btn" style={{ marginTop: 8 }} onClick={() => plan()} disabled={planning}>
-                Plan this week
-              </button>
+              <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                <button className="btn" onClick={() => plan()} disabled={planning}>
+                  {planning ? 'Planning…' : 'Plan the week for me'}
+                </button>
+                <button className="btn-ghost" onClick={() => setComposing(defaultSlot())}>
+                  Write one myself
+                </button>
+              </div>
             </div>
           )}
 
@@ -484,7 +501,26 @@ export default function Week() {
               <div key={i} style={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr)', gap: 14 }}>
                 <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)', paddingTop: 14, fontWeight: 500, lineHeight: 1.3 }}>
                   <b style={{ display: 'block', fontSize: 14, color: 'var(--ink)', fontWeight: 600 }}>{DAYS[i]}</b>
-                  {new Date(dayDrafts[0].dueAt).getDate()}
+                  <span style={{ display: 'block', marginBottom: 6 }}>{new Date(dayDrafts[0].dueAt).getDate()}</span>
+                  <button
+                    onClick={() => {
+                      const d = new Date(dayDrafts[0].dueAt)
+                      d.setHours(9, 0, 0, 0)
+                      setComposing(d)
+                    }}
+                    aria-label={`Add a post on ${DAYS[i]}`}
+                    style={{
+                      background: 'none',
+                      border: '1px solid var(--line)',
+                      borderRadius: 6,
+                      color: 'var(--ink-subtle)',
+                      fontSize: 13,
+                      lineHeight: 1,
+                      padding: '3px 7px',
+                    }}
+                  >
+                    +
+                  </button>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                   {dayDrafts.map((d) => {
@@ -559,6 +595,25 @@ export default function Week() {
                 </div>
               </div>
             ),
+          )}
+
+          {byDay.some((d) => d.length === 0) && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
+              <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>
+                {byDay
+                  .map((d, i) => (d.length === 0 ? DAYS[i] : null))
+                  .filter(Boolean)
+                  .join(', ')}{' '}
+                {byDay.filter((d) => d.length === 0).length === 1 ? 'is empty' : 'are empty'}
+              </span>
+              <button
+                className="btn-ghost"
+                onClick={() => setComposing(defaultSlot())}
+                style={{ fontSize: 12, padding: '5px 11px' }}
+              >
+                Write one
+              </button>
+            </div>
           )}
 
           {cleared.length > 0 && (
@@ -807,6 +862,26 @@ export default function Week() {
           atLimit={atLimit}
           onClose={() => setPreflight(null)}
           onSend={sendToReview}
+        />
+      )}
+
+      {composing && brand && (
+        <Composer
+          channels={brand.channels}
+          defaultDate={composing}
+          onClose={() => setComposing(null)}
+          onSave={(added) => {
+            setDrafts((d) => [...d, ...added])
+            setComposing(null)
+            setThread((t) => [
+              ...t,
+              {
+                kind: 'agent' as const,
+                id: `manual-${Date.now()}`,
+                text: `Added ${added.length} ${added.length === 1 ? 'post' : 'posts'} you wrote. Open one to check it before it goes anywhere.`,
+              },
+            ])
+          }}
         />
       )}
 

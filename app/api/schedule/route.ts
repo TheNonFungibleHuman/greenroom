@@ -47,6 +47,8 @@ export async function POST(req: Request) {
         text: string
         dueAt: string
         imageUrl?: string
+        thread?: string[]
+        service?: string
       }>
       note?: { contentItemId: string; text: string }
     }
@@ -123,7 +125,16 @@ export async function POST(req: Request) {
 
       const promoted = await promoteDraft({
         contentItemId: it.contentItemId,
-        posts: [{ channelId: it.channelId, text: it.text, dueAt: it.dueAt, imageUrl: it.imageUrl }],
+        posts: [
+          {
+            channelId: it.channelId,
+            text: it.text,
+            dueAt: it.dueAt,
+            imageUrl: it.imageUrl,
+            thread: it.thread,
+            service: it.service,
+          },
+        ],
       })
 
       if (promoted.ok) {
@@ -144,6 +155,8 @@ export async function POST(req: Request) {
         text: it.text,
         dueAt: it.dueAt,
         imageUrl: it.imageUrl,
+        thread: it.thread,
+        service: it.service,
       })
       results.push({
         draftId: it.draftId,

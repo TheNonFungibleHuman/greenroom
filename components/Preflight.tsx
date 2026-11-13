@@ -16,8 +16,11 @@ export type Draft = {
   pillar: string
   limit: number
   chars: number
-  source: 'ai' | 'template'
+  /** `manual` means a person wrote it; the AI never touched it. */
+  source: 'ai' | 'template' | 'manual'
   imageUrl?: string
+  /** Root first, then replies. Only for networks that have threads. */
+  thread?: string[]
 }
 
 type MediaCheck = { ok: boolean; message: string } | null

@@ -14,6 +14,19 @@ function assets(url?: string) {
 }
 
 /**
+ * A thread is service metadata, not a top-level field, and the root post has to be
+ * repeated inside it: "the first item is the root post and should match the
+ * top-level text". Only the networks that actually have threads get one.
+ */
+function threadMeta(service: string, thread?: string[]) {
+  if (!thread || thread.length < 2) return undefined
+  const items = thread.filter(Boolean).map((text) => ({ text, assets: [] }))
+  if (items.length < 2) return undefined
+  if (service === 'twitter' || service === 'x') return { twitter: { thread: items } }
+  return undefined
+}
+
+/**
  * Creates a channel-less draft content item.
  *
  * `correlationId` makes this idempotent: a retry with the same UUID in the same
@@ -70,7 +83,7 @@ export type PromotedPost = { id: string; status: string; dueAt: string | null; c
  */
 export async function promoteDraft(input: {
   contentItemId: string
-  posts: Array<{ channelId: string; text: string; dueAt: string; imageUrl?: string }>
+  posts: Array<{ channelId: string; text: string; dueAt: string; imageUrl?: string; thread?: string[]; service?: string }>
 }): Promise<WriteResult<PromotedPost[]>> {
   const { data } = await gql<{
     promoteContentItemDraftToPosts:
@@ -106,6 +119,7 @@ export async function promoteDraft(input: {
           dueAt: p.dueAt,
           aiAssisted: true,
           assets: assets(p.imageUrl),
+          ...(threadMeta(p.service ?? '', p.thread) ? { metadata: threadMeta(p.service ?? '', p.thread) } : {}),
         })),
       },
     },
@@ -127,6 +141,8 @@ export async function createPostDirect(input: {
   text: string
   dueAt: string
   imageUrl?: string
+  thread?: string[]
+  service?: string
 }): Promise<WriteResult<PromotedPost>> {
   const { data } = await gql<{
     createPost:
@@ -149,6 +165,9 @@ export async function createPostDirect(input: {
         dueAt: input.dueAt,
         aiAssisted: true,
         assets: assets(input.imageUrl),
+        ...(threadMeta(input.service ?? '', input.thread)
+          ? { metadata: threadMeta(input.service ?? '', input.thread) }
+          : {}),
       },
     },
   )
