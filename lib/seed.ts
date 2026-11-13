@@ -32,6 +32,8 @@ export type AccountBrief = {
   avoids: string[]
   /** One sentence the owner would recognise as true. */
   summary: string
+  /** What this account is actually for, in the owner's words. */
+  goal: string
   source: 'ai' | 'seeded'
 }
 
@@ -51,6 +53,7 @@ const PERSONAL_BRIEF: AccountBrief = {
   subjects: ['saving on an ordinary income', 'pensions and index funds', 'freelance and irregular income', 'the psychology of money'],
   avoids: ['get-rich-quick', 'individual stock picks', 'crypto', 'lifestyle envy'],
   summary: 'Money advice for people who have a salary, not a portfolio.',
+  goal: 'to be the friend people forward to when someone finally asks how to start.',
   source: 'seeded',
 }
 
@@ -161,6 +164,7 @@ const CLIENT_BRIEF: AccountBrief = {
   subjects: ['destinations worth the journey', 'trip planning and pacing', 'shoulder and off-season travel', 'slowing down on purpose'],
   avoids: ['discount hype', 'bucket-list pressure', 'generic inspiration quotes', 'luxury posturing'],
   summary: 'Trips with room to breathe, planned by people who have been there.',
+  goal: 'to be the first name a family thinks of when they decide to take the long trip.',
   source: 'seeded',
 }
 

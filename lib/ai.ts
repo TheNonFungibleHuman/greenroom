@@ -200,6 +200,7 @@ Rules: "kind" is a noun phrase with an article, like "a personal finance creator
       subjects: p.subjects.map(String).filter(Boolean).slice(0, 5),
       avoids: Array.isArray(p.avoids) ? p.avoids.map(String).filter(Boolean).slice(0, 5) : [],
       summary: String(p.summary ?? '').trim() || `${p.kind} for ${p.audience}.`,
+      goal: String(p.goal ?? '').trim() || 'to be worth following.',
       source: 'ai',
     }
   } catch {
@@ -262,6 +263,7 @@ The test it has to pass: a reader who follows this account could not tell it was
 THE ACCOUNT: ${brief.summary}
 It is ${brief.kind}. It is for ${brief.audience}.
 It is about: ${brief.subjects.join('; ')}.
+It exists to: ${brief.goal}
 It never does: ${brief.avoids.join('; ') || 'nothing in particular'}.
 
 PILLAR — ${req.pillar}: ${PILLAR_BRIEF[req.pillar]}

@@ -31,6 +31,7 @@ const UNREAD_BRIEF: AccountBrief = {
   subjects: ['the subjects of its recent posts'],
   avoids: [],
   summary: 'We could not read what this account is about, so the posts follow voice alone.',
+  goal: 'to be worth following.',
   source: 'seeded',
 }
 
