@@ -343,6 +343,34 @@ export default function Preflight({
             </button>
           </div>
 
+            {notes && notes.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+                <div
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    letterSpacing: '.08em',
+                    textTransform: 'uppercase',
+                    color: 'var(--ink-subtle)',
+                  }}
+                >
+                  {notes.length === 1 ? 'A note from your client' : `${notes.length} notes from your client`}
+                </div>
+                {notes.map((n) => (
+                  <div
+                    key={n.id}
+                    style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '9px 12px' }}
+                  >
+                    <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 3 }}>
+                      {n.authorName}
+                    </div>
+                    <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{n.text}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -504,33 +532,6 @@ export default function Preflight({
           </div>
 
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {notes && notes.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-                <div
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    letterSpacing: '.08em',
-                    textTransform: 'uppercase',
-                    color: 'var(--ink-subtle)',
-                  }}
-                >
-                  {notes.length === 1 ? 'A note from your client' : `${notes.length} notes from your client`}
-                </div>
-                {notes.map((n) => (
-                  <div
-                    key={n.id}
-                    style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '9px 12px' }}
-                  >
-                    <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 3 }}>
-                      {n.authorName}
-                    </div>
-                    <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{n.text}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-
             <button
               className="btn"
               disabled={blocked}
