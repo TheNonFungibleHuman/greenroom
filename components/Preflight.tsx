@@ -58,6 +58,51 @@ export default function Preflight({
   const [ideas, setIdeas] = useState<string[]>([])
   const [ideasLoading, setIdeasLoading] = useState(false)
   const [skipImage, setSkipImage] = useState(false)
+
+  // The other channels this account has. A post lives on one channel, so "will this
+  // work elsewhere" is a question the preflight has to answer by writing the other
+  // versions — not by reporting that the text does not fit.
+  const otherChannels = channels.filter((c) => c.id !== draft.channelId)
+  const [adapted, setAdapted] = useState<Record<string, string> | null>(null)
+  const [adapting, setAdapting] = useState(false)
+  const [adaptNote, setAdaptNote] = useState<string | null>(null)
+
+  async function adaptElsewhere() {
+    if (otherChannels.length === 0) return
+    setAdapting(true)
+    setAdaptNote(null)
+    try {
+      let brief: unknown
+      try {
+        const raw = localStorage.getItem('gr-brief')
+        if (raw) brief = JSON.parse(raw)
+      } catch {
+        /* the brief is optional */
+      }
+      const res = await fetch('/api/adapt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          channels: otherChannels.map((c) => ({ id: c.id, service: c.service })),
+          brief,
+        }),
+      })
+      const body = await res.json()
+      const next: Record<string, string> = {}
+      for (const a of body.adapted ?? []) next[a.channelId] = a.text
+      setAdapted(next)
+      setAdaptNote(
+        body.degraded
+          ? 'The model was unavailable, so these are trimmed to fit rather than rewritten.'
+          : 'Rewritten for each channel. Same facts, different sentences.',
+      )
+    } catch {
+      setAdaptNote('That did not work. Try again in a moment.')
+    } finally {
+      setAdapting(false)
+    }
+  }
   const askedIdeas = useRef(false)
 
   const channel = channels.find((c) => c.id === draft.channelId)
@@ -201,6 +246,67 @@ export default function Preflight({
           <p style={{ fontSize: 11.5, color: 'var(--ink-subtle)', textAlign: 'center', marginTop: 4 }}>
             Rendered the way {platform(draft.service).label} renders it, not the way Greenroom does.
           </p>
+
+          {otherChannels.length > 0 && (
+            <div style={{ marginTop: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    letterSpacing: '.08em',
+                    textTransform: 'uppercase',
+                    color: 'var(--ink-subtle)',
+                  }}
+                >
+                  Also on {otherChannels.length === 1 ? 'your other channel' : 'your other channels'}
+                </span>
+                <button
+                  className="btn-ghost"
+                  onClick={adaptElsewhere}
+                  disabled={adapting}
+                  style={{ fontSize: 11.5, padding: '4px 10px', opacity: adapting ? 0.6 : 1 }}
+                >
+                  {adapting ? 'Adapting…' : adapted ? 'Adapt again' : 'Adapt this post'}
+                </button>
+              </div>
+
+              {adaptNote && (
+                <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>{adaptNote}</div>
+              )}
+
+              {!adapted && (
+                <p style={{ fontSize: 12, color: 'var(--ink-subtle)', lineHeight: 1.55, maxWidth: '52ch' }}>
+                  One post rarely fits another network. This rewrites it for each one — same idea, same
+                  facts, sentences that belong on that channel.
+                </p>
+              )}
+
+              {adapted &&
+                otherChannels.map((c) => (
+                  <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        letterSpacing: '.08em',
+                        textTransform: 'uppercase',
+                        color: 'var(--ink-subtle)',
+                      }}
+                    >
+                      {platform(c.service).label} · {(adapted[c.id] ?? '').length} of {fallbackLimit(c.service)}
+                    </div>
+                    <PostPreview
+                      service={c.service}
+                      channelName={c.name}
+                      text={adapted[c.id] ?? text}
+                      dueAt={draft.dueAt}
+                      timeZone={c.timezone}
+                    />
+                  </div>
+                ))}
+            </div>
+          )}
         </div>
 
         {/* right: the controls */}
