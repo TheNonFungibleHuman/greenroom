@@ -1,9 +1,10 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import WorkspaceNav from '@/components/WorkspaceNav'
+import BrandBriefEditor from '@/components/BrandBriefEditor'
 import { readBrand } from '@/lib/client-store'
 import type { Brand } from '@/lib/data'
 import type { AccountBrief } from '@/lib/seed'
@@ -11,9 +12,12 @@ import type { AccountBrief } from '@/lib/seed'
 const KEY = 'gr-brief'
 
 /**
- * The profile is the account's own description of itself, and it is the thing every
- * draft is written against — so it has to be editable. A model's reading of an
- * account is a starting guess; the owner's is the truth.
+ * The account, in the workspace.
+ *
+ * This is the hub for what the account *is*: its description, and the doors to the
+ * things that follow from it — the declaration (voice) and the mix (pillars). The
+ * fields themselves are the same editor the first-run review uses, so the two can
+ * never disagree about what a field is called or which fields exist.
  */
 export default function Profile() {
   const router = useRouter()
@@ -29,31 +33,27 @@ export default function Profile() {
     }
     setBrand(b)
 
-    let saved: AccountBrief | null = null
+    let stored: AccountBrief | null = null
     try {
       const raw = localStorage.getItem(KEY)
-      if (raw) saved = JSON.parse(raw) as AccountBrief
+      if (raw) stored = JSON.parse(raw) as AccountBrief
     } catch {
-      /* fall back to the read brief */
+      /* fall back to what was read */
     }
-    setBrief(saved ?? b.brief)
+    setBrief(stored ?? b.brief)
 
-    // The cached brand can be older than the fields on this screen — a goal added
-    // later would render as an empty input — so the fresh read wins where it has
-    // more to say.
+    // The cached brand can predate a field, so the fresh read fills gaps.
     fetch('/api/brand', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((fresh: Brand | null) => {
         if (!fresh?.brief) return
         setBrand(fresh)
-        if (!saved) setBrief(fresh.brief)
+        if (!stored) setBrief(fresh.brief)
       })
       .catch(() => {})
   }, [router])
 
-  function patch(p: Partial<AccountBrief>) {
-    if (!brief) return
-    const next = { ...brief, ...p }
+  function save(next: AccountBrief) {
     setBrief(next)
     try {
       localStorage.setItem(KEY, JSON.stringify(next))
@@ -61,7 +61,7 @@ export default function Profile() {
       /* applies for this visit */
     }
     setSaved(true)
-    setTimeout(() => setSaved(false), 1500)
+    setTimeout(() => setSaved(false), 1400)
   }
 
   return (
@@ -78,12 +78,12 @@ export default function Profile() {
         <Logo withWordmark size={24} wordmarkSize={19} />
         <WorkspaceNav />
         <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-subtle)' }}>
-          {saved ? 'Saved' : 'Changes save as you edit'}
+          {saved ? 'Saved' : ''}
         </span>
       </header>
 
-      <div style={{ flex: 1, padding: '26px 28px 40px', overflowY: 'auto' }}>
-        <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <div style={{ flex: 1, padding: '26px 28px 48px', overflowY: 'auto' }}>
+        <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 26 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
             <div
               style={{
@@ -96,6 +96,7 @@ export default function Profile() {
                 fontSize: 17,
                 fontWeight: 700,
                 color: 'var(--ink-muted)',
+                flex: '0 0 auto',
               }}
             >
               {(brand?.orgName ?? '—')
@@ -105,7 +106,9 @@ export default function Profile() {
                 .join('')}
             </div>
             <div>
-              <h1 style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.03em' }}>{brand?.orgName ?? '—'}</h1>
+              <h1 style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.03em' }}>
+                {brand?.orgName ?? '—'}
+              </h1>
               <div style={{ fontSize: 12.5, color: 'var(--ink-subtle)', marginTop: 2 }}>
                 {brand?.accountType === 'client' ? 'Client account' : 'Your own account'} ·{' '}
                 {brand?.channels.length ?? 0} channels
@@ -123,55 +126,31 @@ export default function Profile() {
 
           {brief && (
             <>
-              <Field label="What this account is" hint="A noun phrase — “a small travel agency”.">
-                <input value={brief.kind} onChange={(e) => patch({ kind: e.target.value })} style={field} />
-              </Field>
+              <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <h2 style={{ fontSize: 19, fontWeight: 600, letterSpacing: '-0.02em' }}>The account</h2>
+                <BrandBriefEditor brief={brief} onChange={save} editing />
+              </section>
 
-              <Field label="Who it is for" hint="Specific enough that you could argue with it.">
-                <textarea
-                  value={brief.audience}
-                  onChange={(e) => patch({ audience: e.target.value })}
-                  rows={2}
-                  style={{ ...field, resize: 'vertical', lineHeight: 1.5 }}
-                />
-              </Field>
-
-              <Field label="What it is for" hint="The goal. This goes into every draft.">
-                <input value={brief.goal} onChange={(e) => patch({ goal: e.target.value })} style={field} />
-              </Field>
-
-              <Field label="In one sentence" hint="How the owner would describe it to a friend.">
-                <input value={brief.summary} onChange={(e) => patch({ summary: e.target.value })} style={field} />
-              </Field>
-
-              <Field label="What it is about" hint="Comma separated. Each one becomes a week's subject rotation.">
-                <input
-                  value={brief.subjects.join(', ')}
-                  onChange={(e) =>
-                    patch({ subjects: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })
-                  }
-                  style={field}
-                />
-              </Field>
-
-              <Field label="What it never does" hint="Comma separated. The negative space that makes it recognisable.">
-                <input
-                  value={brief.avoids.join(', ')}
-                  onChange={(e) =>
-                    patch({ avoids: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })
-                  }
-                  style={field}
-                />
-              </Field>
-
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <a className="btn-ghost" href="/voice">
-                  See the full declaration
-                </a>
-                <a className="btn-ghost" href="/settings">
-                  Edit the posting schedule
-                </a>
-              </div>
+              <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <h2 style={{ fontSize: 19, fontWeight: 600, letterSpacing: '-0.02em' }}>Follows from this</h2>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <LinkRow
+                    href="/voice"
+                    title="The voice declaration"
+                    detail="How it sounds, who it is not, the words it uses and avoids."
+                  />
+                  <LinkRow
+                    href="/pillars"
+                    title="The content mix"
+                    detail="Which jobs the posts do, and how often."
+                  />
+                  <LinkRow
+                    href="/settings"
+                    title="The posting schedule"
+                    detail="The slots the week is planned against."
+                  />
+                </div>
+              </section>
             </>
           )}
         </div>
@@ -180,26 +159,26 @@ export default function Profile() {
   )
 }
 
-function Field({ label, hint, children }: { label: string; hint: string; children: React.ReactNode }) {
+function LinkRow({ href, title, detail }: { href: string; title: string; detail: string }) {
   return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-subtle)' }}>
-        {label}
-      </span>
-      {children}
-      <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)', lineHeight: 1.45 }}>{hint}</span>
-    </label>
+    <a
+      href={href}
+      className="post-row"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        background: 'var(--surface)',
+        borderRadius: 12,
+        padding: '14px 16px',
+        color: 'var(--ink)',
+      }}
+    >
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 13.5, fontWeight: 600 }}>{title}</div>
+        <div style={{ fontSize: 12, color: 'var(--ink-subtle)', marginTop: 2 }}>{detail}</div>
+      </div>
+      <span style={{ color: 'var(--ink-subtle)', fontSize: 15 }}>›</span>
+    </a>
   )
-}
-
-const field: React.CSSProperties = {
-  width: '100%',
-  background: 'var(--surface)',
-  border: '1px solid var(--line)',
-  borderRadius: 9,
-  padding: '10px 12px',
-  fontSize: 14,
-  color: 'var(--ink)',
-  outline: 'none',
-  fontFamily: 'inherit',
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import PlatformIcon from '@/components/PlatformIcon'
+import BrandBriefEditor from '@/components/BrandBriefEditor'
 import { platform } from '@/lib/platforms'
 import { saveBrand } from '@/lib/client-store'
 import type { Brand } from '@/lib/data'
@@ -187,31 +188,7 @@ export default function Reading() {
           {state.kind === 'ready' && brief && (
             <>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
-                <h1 style={{ ...h1, flex: 1 }}>
-                  This is {editing ? '…' : ''}
-                  {editing ? (
-                    <input
-                      value={brief.kind}
-                      onChange={(e) => patch({ kind: e.target.value })}
-                      aria-label="What this account is"
-                      style={{
-                        font: 'inherit',
-                        letterSpacing: 'inherit',
-                        color: 'var(--ink)',
-                        background: 'transparent',
-                        border: 0,
-                        borderBottom: '2px solid var(--accent)',
-                        outline: 'none',
-                        width: '100%',
-                        maxWidth: 420,
-                        paddingBottom: 2,
-                      }}
-                    />
-                  ) : (
-                    brief.kind
-                  )}
-                  .
-                </h1>
+                <h1 style={{ ...h1, flex: 1 }}>This is {brief.kind}.</h1>
                 <button
                   onClick={() => setEditing((e) => !e)}
                   style={{
@@ -230,66 +207,33 @@ export default function Reading() {
               </div>
 
               {editing ? (
-                <textarea
-                  value={brief.summary}
-                  onChange={(e) => patch({ summary: e.target.value })}
-                  rows={2}
-                  aria-label="Description"
-                  style={field}
-                />
+                <BrandBriefEditor brief={brief} onChange={(next) => patch(next)} editing />
               ) : (
-                <p style={sub}>{brief.summary}</p>
-              )}
-
-              <div
-                className="card"
-                style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}
-              >
-                <div>
-                  <div style={label}>Who it is for</div>
-                  {editing ? (
-                    <textarea
-                      value={brief.audience}
-                      onChange={(e) => patch({ audience: e.target.value })}
-                      rows={2}
-                      aria-label="Who it is for"
-                      style={{ ...field, marginTop: 7, lineHeight: 1.5 }}
-                    />
-                  ) : (
-                    <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.55, marginTop: 4 }}>
-                      {brief.audience}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <div style={label}>What it is about</div>
-                  {editing ? (
-                    <input
-                      value={brief.subjects.join(', ')}
-                      onChange={(e) =>
-                        patch({
-                          subjects: e.target.value
-                            .split(',')
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        })
-                      }
-                      aria-label="What it is about"
-                      style={{ ...field, marginTop: 7 }}
-                    />
-                  ) : (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
-                      {brief.subjects.map((s) => (
-                        <span key={s} style={chip}>
-                          {s}
-                        </span>
-                      ))}
+                <>
+                  <p style={sub}>{brief.summary}</p>
+                  <div
+                    className="card"
+                    style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}
+                  >
+                    <div>
+                      <div style={label}>Who it is for</div>
+                      <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.55, marginTop: 4 }}>
+                        {brief.audience}
+                      </p>
                     </div>
-                  )}
-                </div>
-              </div>
-
+                    <div>
+                      <div style={label}>What it is about</div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
+                        {brief.subjects.map((s) => (
+                          <span key={s} style={chip}>
+                            {s}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {state.brand.channels.map((c, i) => {
                   const count = state.brand.posts.filter((p) => p.channelId === c.id).length
