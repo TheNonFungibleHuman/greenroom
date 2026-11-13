@@ -7,6 +7,7 @@ import PlatformIcon from '@/components/PlatformIcon'
 import { platform } from '@/lib/platforms'
 import { saveBrand } from '@/lib/client-store'
 import type { Brand } from '@/lib/data'
+import type { AccountBrief } from '@/lib/seed'
 
 type State =
   | { kind: 'reading' }
@@ -17,6 +18,24 @@ export default function Reading() {
   const router = useRouter()
   const [state, setState] = useState<State>({ kind: 'reading' })
   const [progress, setProgress] = useState(6)
+
+  // This screen is the account's own description of itself, so it has to be
+  // editable — a model's reading is a first guess, and the owner is the source.
+  const [brief, setBrief] = useState<AccountBrief | null>(null)
+  const [editing, setEditing] = useState(false)
+
+  function patch(p: Partial<AccountBrief>) {
+    setBrief((prev) => {
+      if (!prev) return prev
+      const next = { ...prev, ...p }
+      try {
+        localStorage.setItem('gr-brief', JSON.stringify(next))
+      } catch {
+        /* the edit still applies for this visit */
+      }
+      return next
+    })
+  }
 
   // Progress is a real signal, not decoration: it advances while the request is
   // open and stops when it settles. It never reaches 100 until data is in hand.
@@ -55,6 +74,18 @@ export default function Reading() {
 
         const brand = body as Brand
         saveBrand(brand)
+
+        // An edit made earlier wins over the read, so coming back to this screen
+        // does not quietly undo what the owner wrote.
+        let saved: AccountBrief | null = null
+        try {
+          const raw = localStorage.getItem('gr-brief')
+          if (raw) saved = JSON.parse(raw) as AccountBrief
+        } catch {
+          /* fall back to what was read */
+        }
+        setBrief(saved ?? brand.brief)
+
         setProgress(100)
         setTimeout(() => !cancelled && setState({ kind: 'ready', brand }), 320)
       } catch {
@@ -153,10 +184,62 @@ export default function Reading() {
             </>
           )}
 
-          {state.kind === 'ready' && (
+          {state.kind === 'ready' && brief && (
             <>
-              <h1 style={h1}>This is {state.brand.brief.kind}.</h1>
-              <p style={sub}>{state.brand.brief.summary}</p>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+                <h1 style={{ ...h1, flex: 1 }}>
+                  This is {editing ? '…' : ''}
+                  {editing ? (
+                    <input
+                      value={brief.kind}
+                      onChange={(e) => patch({ kind: e.target.value })}
+                      aria-label="What this account is"
+                      style={{
+                        font: 'inherit',
+                        letterSpacing: 'inherit',
+                        color: 'var(--ink)',
+                        background: 'transparent',
+                        border: 0,
+                        borderBottom: '2px solid var(--accent)',
+                        outline: 'none',
+                        width: '100%',
+                        maxWidth: 420,
+                        paddingBottom: 2,
+                      }}
+                    />
+                  ) : (
+                    brief.kind
+                  )}
+                  .
+                </h1>
+                <button
+                  onClick={() => setEditing((e) => !e)}
+                  style={{
+                    background: 'none',
+                    border: 0,
+                    color: 'var(--accent)',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    padding: 0,
+                    marginTop: 10,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {editing ? 'Done' : 'Edit'}
+                </button>
+              </div>
+
+              {editing ? (
+                <textarea
+                  value={brief.summary}
+                  onChange={(e) => patch({ summary: e.target.value })}
+                  rows={2}
+                  aria-label="Description"
+                  style={field}
+                />
+              ) : (
+                <p style={sub}>{brief.summary}</p>
+              )}
 
               <div
                 className="card"
@@ -164,34 +247,47 @@ export default function Reading() {
               >
                 <div>
                   <div style={label}>Who it is for</div>
-                  <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.55, marginTop: 4 }}>
-                    {state.brand.brief.audience}
-                  </p>
+                  {editing ? (
+                    <textarea
+                      value={brief.audience}
+                      onChange={(e) => patch({ audience: e.target.value })}
+                      rows={2}
+                      aria-label="Who it is for"
+                      style={{ ...field, marginTop: 7, lineHeight: 1.5 }}
+                    />
+                  ) : (
+                    <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.55, marginTop: 4 }}>
+                      {brief.audience}
+                    </p>
+                  )}
                 </div>
 
                 <div>
                   <div style={label}>What it is about</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
-                    {state.brand.brief.subjects.map((s) => (
-                      <span key={s} style={chip}>
-                        {s}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {state.brand.brief.avoids.length > 0 && (
-                  <div>
-                    <div style={label}>What it never does</div>
+                  {editing ? (
+                    <input
+                      value={brief.subjects.join(', ')}
+                      onChange={(e) =>
+                        patch({
+                          subjects: e.target.value
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                      aria-label="What it is about"
+                      style={{ ...field, marginTop: 7 }}
+                    />
+                  ) : (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
-                      {state.brand.brief.avoids.map((s) => (
-                        <span key={s} style={{ ...chip, color: 'var(--ink-subtle)' }}>
+                      {brief.subjects.map((s) => (
+                        <span key={s} style={chip}>
                           {s}
                         </span>
                       ))}
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -276,4 +372,18 @@ const chip: React.CSSProperties = {
   background: 'var(--surface-2)',
   borderRadius: 100,
   padding: '4px 11px',
+}
+
+const field: React.CSSProperties = {
+  width: '100%',
+  background: 'var(--surface)',
+  border: '1px solid var(--line)',
+  borderRadius: 9,
+  padding: '10px 12px',
+  fontSize: 14,
+  lineHeight: 1.55,
+  color: 'var(--ink)',
+  outline: 'none',
+  fontFamily: 'inherit',
+  resize: 'vertical',
 }

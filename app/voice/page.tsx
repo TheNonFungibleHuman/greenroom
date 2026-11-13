@@ -238,9 +238,9 @@ export default function Voice() {
                 <a className="btn" href="/pillars">
                   Looks right
                 </a>
-                <button className="btn-ghost" onClick={() => setEditing(true)}>
-                  I&apos;ll do it myself
-                </button>
+                <a className="btn-ghost" href="/reading">
+                  Back
+                </a>
               </div>
             </>
           )}
