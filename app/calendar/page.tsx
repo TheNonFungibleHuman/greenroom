@@ -213,7 +213,9 @@ export default function Calendar() {
                     minHeight: 0,
                     borderRadius: 12,
                     padding: '8px 8px 7px',
-                    background: cell.inMonth ? 'var(--surface)' : 'transparent',
+                    background: cell.inMonth
+                      ? 'var(--surface)'
+                      : 'color-mix(in srgb, var(--surface) 40%, transparent)',
                     border: isToday ? '1px solid var(--accent)' : '1px solid transparent',
                     opacity: cell.inMonth ? 1 : 0.38,
                     display: 'flex',
