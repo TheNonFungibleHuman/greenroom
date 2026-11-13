@@ -1,7 +1,8 @@
-'use client'
+﻿'use client'
 
 import { useMemo, useState } from 'react'
 import PlatformIcon from './PlatformIcon'
+import PostPreview from './PostPreview'
 import { fallbackLimit, platform } from '@/lib/platforms'
 import type { Channel } from '@/lib/buffer'
 import type { Draft } from './Preflight'
@@ -160,7 +161,7 @@ export default function Composer({
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: 'min(880px, 100%)',
+          width: 'min(1120px, 100%)',
           maxHeight: '92svh',
           background: 'var(--surface)',
           borderRadius: 18,
@@ -189,7 +190,8 @@ export default function Composer({
           </button>
         </header>
 
-        <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 380px', overflow: 'hidden', flex: 1 }}>
+          <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto' }}>
           {/* channels */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {channels.map((c) => {
@@ -417,6 +419,54 @@ export default function Composer({
           </label>
         </div>
 
+          <aside
+            style={{
+              borderLeft: '1px solid var(--line)',
+              padding: '18px 16px',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              background: 'var(--ground)',
+            }}
+          >
+            <div
+              style={{
+                fontSize: 10.5,
+                fontWeight: 700,
+                letterSpacing: '.08em',
+                textTransform: 'uppercase',
+                color: 'var(--ink-subtle)',
+              }}
+            >
+              Live preview
+            </div>
+
+            {selected.length === 0 && (
+              <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.55 }}>
+                Pick a channel and the post appears here as that network will render it.
+              </p>
+            )}
+
+            {selected.map((c) => (
+              <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {selected.length > 1 && (
+                  <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-subtle)' }}>
+                    {platform(c.service).label}
+                  </div>
+                )}
+                <PostPreview
+                  service={c.service}
+                  channelName={c.name}
+                  text={(adapted[c.id] ?? root) || ' '}
+                  imageUrl={imageUrl || undefined}
+                  dueAt={new Date(when).toISOString()}
+                  timeZone={c.timezone}
+                />
+              </div>
+            ))}
+          </aside>
+        </div>
         <footer
           style={{
             display: 'flex',

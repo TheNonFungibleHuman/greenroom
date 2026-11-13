@@ -360,3 +360,38 @@ button {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Scrollbars.
+   The default is a chunky grey slab that fights every theme on this page. This is a
+   slim, rounded thumb in the theme's own ink: invisible until there is something to
+   scroll, and it warms up when you reach for it. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink-subtle) 38%, transparent) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink-subtle) 30%, transparent);
+  border-radius: 100px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  transition: background 140ms ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ink-subtle) 58%, transparent);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
