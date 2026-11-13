@@ -1,8 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PlatformIcon from '@/components/PlatformIcon'
 import Logo from '@/components/Logo'
+import PostPreview from '@/components/PostPreview'
 import { platform } from '@/lib/platforms'
 
 type SharedPost = {
@@ -27,11 +28,7 @@ type Data = {
   threads: Record<string, Note[]>
 }
 
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-
-function dayIndex(iso: string) {
-  return (new Date(iso).getDay() + 6) % 7
-}
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 function fmtTime(iso: string) {
   return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
@@ -42,19 +39,27 @@ function fmtDay(iso: string) {
 }
 
 /**
- * The client's page. Deliberately free of anything about how the posts were made —
- * no pillars, no generation, no assistant. The client sees the week, the post as it
- * will appear, the conversation, and one decision to make.
+ * The client's workspace.
+ *
+ * This is not a link to one post — it is the shared calendar. The client reads the
+ * month, opens any post, writes a note on it, and approves what is ready. Nothing
+ * here mentions pillars, prompts or how a draft was made: the client sees the work
+ * and the conversation, which is the whole point of the surface.
+ *
+ * A note is just a note. The client types @ to address the studio — the name comes
+ * from the account, so nobody has to fill in a form before they can say anything.
  */
 export default function ReviewClient({ token }: { token: string }) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [note, setNote] = useState('')
-  const [clientName, setClientName] = useState('')
   const [busy, setBusy] = useState(false)
   const [approved, setApproved] = useState<Set<string>>(new Set())
   const [flash, setFlash] = useState<string | null>(null)
+  const [cursor, setCursor] = useState(() => new Date())
+  const [mentionOpen, setMentionOpen] = useState(false)
+  const noteRef = useRef<HTMLTextAreaElement>(null)
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/review/${token}`, { cache: 'no-store' })
@@ -72,7 +77,58 @@ export default function ReviewClient({ token }: { token: string }) {
   }, [load])
 
   const post = data?.posts.find((p) => p.id === selected) ?? null
-  const thread = post ? data?.threads[post.id] ?? [] : []
+  const thread = post ? (data?.threads[post.id] ?? []) : []
+
+  const byDate = useMemo(() => {
+    const m = new Map<string, SharedPost[]>()
+    for (const p of data?.posts ?? []) {
+      const key = new Date(p.dueAt).toDateString()
+      m.set(key, [...(m.get(key) ?? []), p])
+    }
+    for (const list of m.values()) list.sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+    return m
+  }, [data])
+
+  const grid = useMemo(() => {
+    const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1)
+    const start = new Date(first)
+    start.setDate(first.getDate() - ((first.getDay() + 6) % 7))
+    return Array.from({ length: 42 }, (_, i) => {
+      const d = new Date(start)
+      d.setDate(start.getDate() + i)
+      return d
+    })
+  }, [cursor])
+
+  const today = new Date().toDateString()
+  const pending = (data?.posts ?? []).filter((p) => !approved.has(p.id)).length
+
+  /** Members the client can address. The studio's name comes from the account. */
+  const members = useMemo(
+    () => (data ? [{ name: data.owner, role: 'Studio' }] : []),
+    [data],
+  )
+
+  function onNoteChange(value: string, caret: number) {
+    setNote(value)
+    // "@" at the caret, or mid-word, opens the picker — the way it works in a group chat.
+    setMentionOpen(/@[A-Za-z0-9_-]*$/.test(value.slice(0, caret)))
+  }
+
+  function insertMention(name: string) {
+    const el = noteRef.current
+    const caret = el?.selectionStart ?? note.length
+    const before = note.slice(0, caret).replace(/@[A-Za-z0-9_-]*$/, '')
+    const after = note.slice(caret)
+    const next = `${before}@${name} ${after}`
+    setNote(next)
+    setMentionOpen(false)
+    requestAnimationFrame(() => {
+      el?.focus()
+      const pos = before.length + name.length + 2
+      el?.setSelectionRange(pos, pos)
+    })
+  }
 
   async function send(kind: 'comment' | 'approve') {
     if (!post) return
@@ -86,7 +142,8 @@ export default function ReviewClient({ token }: { token: string }) {
           action: kind,
           postId: post.id,
           text: kind === 'comment' ? note : undefined,
-          clientName: kind === 'comment' ? clientName || undefined : undefined,
+          // No name form: the note is attributed to the client workspace itself.
+          clientName: kind === 'comment' ? 'Client' : undefined,
         }),
       })
       const body = await res.json()
@@ -94,17 +151,14 @@ export default function ReviewClient({ token }: { token: string }) {
 
       if (kind === 'comment') {
         setNote('')
-        setFlash(
-          body.simulated
-            ? 'Note saved. In the live app this appears in their Buffer and notifies them.'
-            : `Note sent — ${body.mentioned ?? data?.owner ?? 'the studio'} has it in Buffer.`,
-        )
+        setMentionOpen(false)
+        setFlash(body.simulated ? 'Note saved on this post.' : `Note sent — ${data?.owner ?? 'the studio'} has it.`)
         await load()
       } else {
         setApproved((a) => new Set(a).add(post.id))
         setFlash(
           body.simulated
-            ? 'Approved. In the live app this schedules it in Buffer.'
+            ? 'Approved. It goes into the schedule.'
             : `Approved — scheduled for ${fmtDay(post.dueAt)} at ${fmtTime(post.dueAt)}.`,
         )
       }
@@ -129,18 +183,14 @@ export default function ReviewClient({ token }: { token: string }) {
 
   if (!data) {
     return (
-      <main style={{ minHeight: '100svh', display: 'grid', placeItems: 'center' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, width: 420 }}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} style={{ height: 56, borderRadius: 12, background: 'var(--surface)', opacity: 1 - i * 0.2 }} />
-          ))}
-        </div>
+      <main style={{ minHeight: '100svh', padding: '28px 32px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="skeleton" style={{ height: 40, width: 260, borderRadius: 10 }} />
+        <div className="skeleton" style={{ flex: 1, borderRadius: 14 }} />
       </main>
     )
   }
 
-  const byDay = DAYS.map((_, i) => data.posts.filter((p) => dayIndex(p.dueAt) === i))
-  const pending = data.posts.filter((p) => !approved.has(p.id)).length
+  const monthLabel = cursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 
   return (
     <main style={{ minHeight: '100svh', display: 'flex', flexDirection: 'column' }}>
@@ -149,275 +199,294 @@ export default function ReviewClient({ token }: { token: string }) {
           display: 'flex',
           alignItems: 'center',
           gap: 12,
-          padding: '18px 28px',
+          padding: '16px 26px',
           borderBottom: '1px solid var(--line)',
         }}
       >
         <div
           style={{
-            width: 28,
-            height: 28,
-            borderRadius: 8,
+            width: 34,
+            height: 34,
+            borderRadius: 10,
             background: 'var(--surface-2)',
             display: 'grid',
             placeItems: 'center',
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: 700,
             color: 'var(--ink-muted)',
           }}
         >
-          {initials(data.orgName)}
+          {data.orgName
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((w) => w[0]?.toUpperCase() ?? '')
+            .join('')}
         </div>
         <div>
-          <div style={{ fontSize: 13.5, fontWeight: 600 }}>{data.orgName}</div>
-          <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>shared a week with you</div>
+          <div style={{ fontSize: 14, fontWeight: 600 }}>{data.orgName}</div>
+          <div style={{ fontSize: 12, color: 'var(--ink-subtle)' }}>shared their content calendar with you</div>
         </div>
-        <div style={{ marginLeft: 'auto', fontSize: 12.5, color: 'var(--ink-subtle)' }}>
+        <span style={{ marginLeft: 'auto', fontSize: 12.5, color: pending === 0 ? 'var(--ok)' : 'var(--ink-muted)' }}>
           {pending === 0 ? 'Everything approved' : `${pending} waiting on you`}
-        </div>
+        </span>
       </header>
 
-      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 420px', minHeight: 0 }}>
-        {/* the week */}
-        <section style={{ padding: '24px 28px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div>
-            <h1 style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.03em' }}>
-              {data.posts.length ? `Week of ${fmtDay(data.posts[0].dueAt)}` : 'Nothing to review'}
-            </h1>
-            <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', marginTop: 6, lineHeight: 1.55, maxWidth: '54ch' }}>
-              Read the week, leave a note on anything, and approve what is ready. Approving puts it
-              straight into the schedule.
-            </p>
+      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 400px', overflow: 'hidden' }}>
+        {/* calendar */}
+        <section style={{ padding: '22px 26px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.03em' }}>{monthLabel}</h1>
+            <span style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>
+              {data.posts.length} {data.posts.length === 1 ? 'post' : 'posts'}
+            </span>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+              <button
+                className="btn-ghost"
+                aria-label="Previous month"
+                onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
+                style={{ padding: '5px 11px' }}
+              >
+                ‹
+              </button>
+              <button
+                className="btn-ghost"
+                aria-label="Next month"
+                onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
+                style={{ padding: '5px 11px' }}
+              >
+                ›
+              </button>
+            </div>
           </div>
 
-          {byDay.map((posts, i) =>
-            posts.length === 0 ? null : (
-              <div key={i} style={{ display: 'grid', gridTemplateColumns: '58px minmax(0, 1fr)', gap: 12 }}>
-                <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)', paddingTop: 14, fontWeight: 500 }}>
-                  <b style={{ display: 'block', fontSize: 13.5, color: 'var(--ink)', fontWeight: 600 }}>{DAYS[i]}</b>
-                  {new Date(posts[0].dueAt).getDate()}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {posts.map((p) => {
-                    const on = p.id === selected
-                    const done = approved.has(p.id)
-                    return (
-                      <button
-                        key={p.id}
-                        onClick={() => {
-                          setSelected(p.id)
-                          setFlash(null)
-                        }}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 6 }}>
+            {WEEKDAYS.map((d) => (
+              <div key={d} style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.06em', color: 'var(--ink-subtle)', padding: '0 2px 4px' }}>
+                {d.toUpperCase()}
+              </div>
+            ))}
+            {grid.map((d) => {
+              const posts = byDate.get(d.toDateString()) ?? []
+              const outside = d.getMonth() !== cursor.getMonth()
+              const isToday = d.toDateString() === today
+              return (
+                <div
+                  key={d.toISOString()}
+                  style={{
+                    minHeight: 92,
+                    borderRadius: 10,
+                    padding: 7,
+                    background: outside ? 'transparent' : 'var(--surface)',
+                    border: isToday ? '1px solid var(--accent)' : '1px solid transparent',
+                    opacity: outside ? 0.4 : 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div style={{ fontSize: 11, color: 'var(--ink-subtle)', fontWeight: 600 }}>{d.getDate()}</div>
+                  {posts.map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => setSelected(p.id)}
+                      className="post-row"
+                      style={{
+                        textAlign: 'left',
+                        border: 0,
+                        borderRadius: 6,
+                        padding: '4px 6px',
+                        background: selected === p.id ? 'var(--surface-2)' : 'transparent',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        color: 'var(--ink)',
+                        outline: selected === p.id ? '1px solid var(--accent)' : 'none',
+                      }}
+                    >
+                      <PlatformIcon service={p.service} size={10} />
+                      <span
                         style={{
-                          textAlign: 'left',
-                          background: 'var(--surface)',
-                          border: on ? '1px solid var(--accent)' : '1px solid transparent',
-                          borderRadius: 12,
-                          padding: '12px 15px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                          color: 'var(--ink)',
+                          fontSize: 10.5,
+                          lineHeight: 1.3,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        <span className={`lamp ${done ? 'lamp-ok' : 'lamp-wait'}`} />
-                        <PlatformIcon service={p.service} size={13} />
-                        <span
-                          className="prose"
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            fontSize: 14.5,
-                            lineHeight: 1.4,
-                            overflow: 'hidden',
-                            whiteSpace: 'nowrap',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          {p.text}
-                        </span>
-                        <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)', fontVariantNumeric: 'tabular-nums' }}>
-                          {fmtTime(p.dueAt)}
-                        </span>
-                      </button>
-                    )
-                  })}
+                        {p.text.slice(0, 26)}
+                      </span>
+                      {approved.has(p.id) && <span className="lamp lamp-ok" style={{ marginLeft: 'auto' }} />}
+                    </button>
+                  ))}
                 </div>
-              </div>
-            ),
-          )}
+              )
+            })}
+          </div>
         </section>
 
-        {/* the post, the thread, the decision */}
+        {/* the post and the conversation */}
         <aside
           style={{
             borderLeft: '1px solid var(--line)',
-            padding: '22px 22px 20px',
+            padding: '20px 22px',
             display: 'flex',
             flexDirection: 'column',
             gap: 14,
             overflowY: 'auto',
           }}
         >
+          {!post && (
+            <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
+              Nothing in this month yet. Pick a post from the calendar.
+            </p>
+          )}
+
           {post && (
             <>
-              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-subtle)' }}>
-                {platform(post.service).label} · {fmtDay(post.dueAt)} at {fmtTime(post.dueAt)}
-              </div>
-
-              {/* the post exactly as that network will show it */}
-              <div className="card" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 11 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: '50%',
-                      background: 'var(--surface-2)',
-                      display: 'grid',
-                      placeItems: 'center',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      color: 'var(--ink-muted)',
-                    }}
-                  >
-                    {initials(post.channelName || data.orgName)}
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 600 }}>{post.channelName || data.orgName}</div>
-                    <div style={{ fontSize: 11, color: 'var(--ink-subtle)' }}>Scheduled</div>
-                  </div>
-                </div>
-                <div className="prose" style={{ fontSize: 16, lineHeight: 1.5, overflowWrap: 'anywhere' }}>
-                  {post.text}
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-subtle)' }}>
+                  {platform(post.service).label} · {fmtDay(post.dueAt)} at {fmtTime(post.dueAt)}
                 </div>
               </div>
 
-              {/* the thread, from Buffer */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {thread.map((n) => (
-                  <div key={n.id} className="card" style={{ padding: '11px 14px', display: 'flex', gap: 10 }}>
-                    <div
-                      style={{
-                        width: 24,
-                        height: 24,
-                        borderRadius: '50%',
-                        background: 'var(--surface-2)',
-                        display: 'grid',
-                        placeItems: 'center',
-                        fontSize: 9.5,
-                        fontWeight: 700,
-                        color: 'var(--ink-muted)',
-                        flex: '0 0 auto',
-                      }}
-                    >
-                      {initials(n.authorName)}
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 2 }}>{n.authorName}</div>
-                      <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', lineHeight: 1.5 }}>{n.text}</div>
-                    </div>
-                  </div>
-                ))}
+              <PostPreview
+                service={post.service}
+                channelName={post.channelName}
+                text={post.text}
+                dueAt={post.dueAt}
+              />
+
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-subtle)', marginBottom: 8 }}>
+                  Notes
+                </div>
                 {thread.length === 0 && (
                   <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>No notes on this one yet.</p>
                 )}
-              </div>
-
-              {/* comment */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 2 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--ink-subtle)' }}>
-                  <span
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      color: 'var(--accent)',
-                      background: 'var(--surface)',
-                      border: '1px solid var(--line)',
-                      borderRadius: 100,
-                      padding: '2px 8px',
-                    }}
-                  >
-                    @{data.owner}
-                  </span>
-                  is notified when you leave a note
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {thread.map((n) => (
+                    <div
+                      key={n.id}
+                      className="msg-in"
+                      style={{ background: 'var(--surface)', borderRadius: 10, padding: '9px 12px' }}
+                    >
+                      <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 3 }}>
+                        {n.authorName}
+                      </div>
+                      <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{n.text}</div>
+                    </div>
+                  ))}
                 </div>
+              </div>
 
-                <input
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  placeholder="Your name"
-                  style={field}
-                />
+              <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <textarea
+                  ref={noteRef}
                   value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder={`Leave a note for ${data.owner}…`}
+                  onChange={(e) => onNoteChange(e.target.value, e.target.selectionStart ?? 0)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setMentionOpen(false)
+                  }}
+                  placeholder={`Leave a note — type @ to address ${data.owner}`}
                   rows={3}
-                  style={{ ...field, resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.5 }}
-                />
-                <button
-                  className="btn-ghost"
-                  disabled={busy || !note.trim()}
-                  onClick={() => send('comment')}
-                  style={{ opacity: busy || !note.trim() ? 0.5 : 1 }}
-                >
-                  {busy ? 'Sending…' : 'Send the note'}
-                </button>
-              </div>
-
-              <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <button
-                  className="btn"
-                  disabled={busy || approved.has(post.id)}
-                  onClick={() => send('approve')}
-                  style={{ width: '100%', opacity: busy || approved.has(post.id) ? 0.55 : 1 }}
-                >
-                  {approved.has(post.id) ? 'Approved' : 'Approve and schedule'}
-                </button>
-                <p style={{ fontSize: 11, color: 'var(--ink-subtle)', textAlign: 'center', lineHeight: 1.45 }}>
-                  Approving schedules it for {fmtDay(post.dueAt)} at {fmtTime(post.dueAt)}.
-                </p>
-              </div>
-
-              {flash && (
-                <div
+                  aria-label="Leave a note"
                   style={{
-                    fontSize: 12.5,
-                    lineHeight: 1.5,
-                    color: 'var(--ink)',
                     background: 'var(--surface)',
+                    border: '1px solid var(--line)',
                     borderRadius: 10,
                     padding: '10px 12px',
+                    fontSize: 13.5,
+                    lineHeight: 1.5,
+                    color: 'var(--ink)',
+                    resize: 'vertical',
+                    outline: 'none',
                   }}
-                >
-                  {flash}
+                />
+
+                {mentionOpen && members.length > 0 && (
+                  <div
+                    role="listbox"
+                    aria-label="Mention someone"
+                    style={{
+                      position: 'absolute',
+                      bottom: 'calc(100% - 64px)',
+                      left: 0,
+                      right: 0,
+                      background: 'var(--surface-2)',
+                      border: '1px solid var(--line)',
+                      borderRadius: 10,
+                      padding: 4,
+                      boxShadow: '0 12px 28px rgba(0,0,0,.35)',
+                      zIndex: 5,
+                    }}
+                  >
+                    {members.map((m) => (
+                      <button
+                        key={m.name}
+                        role="option"
+                        aria-selected={false}
+                        onClick={() => insertMention(m.name)}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          border: 0,
+                          background: 'transparent',
+                          borderRadius: 7,
+                          padding: '8px 10px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          color: 'var(--ink)',
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 22,
+                            height: 22,
+                            borderRadius: 6,
+                            background: 'var(--surface)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            fontSize: 10,
+                            fontWeight: 700,
+                            color: 'var(--ink-muted)',
+                          }}
+                        >
+                          {m.name.slice(0, 1).toUpperCase()}
+                        </span>
+                        <span style={{ fontSize: 13, fontWeight: 600 }}>{m.name}</span>
+                        <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)', marginLeft: 'auto' }}>{m.role}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    className="btn-ghost"
+                    onClick={() => send('comment')}
+                    disabled={busy || note.trim().length === 0}
+                    style={{ flex: 1, opacity: busy || note.trim().length === 0 ? 0.45 : 1 }}
+                  >
+                    Send the note
+                  </button>
                 </div>
-              )}
+              </div>
+
+              {flash && <div style={{ fontSize: 12, color: 'var(--ink-muted)', lineHeight: 1.5 }}>{flash}</div>}
+
+              <button
+                className="btn"
+                onClick={() => send('approve')}
+                disabled={busy || approved.has(post.id)}
+                style={{ opacity: busy || approved.has(post.id) ? 0.55 : 1 }}
+              >
+                {approved.has(post.id) ? 'Approved' : 'Approve and schedule'}
+              </button>
             </>
           )}
         </aside>
       </div>
     </main>
   )
-}
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('')
-}
-
-const field: React.CSSProperties = {
-  background: 'var(--surface)',
-  border: '1px solid var(--line)',
-  borderRadius: 10,
-  padding: '10px 12px',
-  fontSize: 13,
-  color: 'var(--ink)',
-  outline: 'none',
-  width: '100%',
 }
