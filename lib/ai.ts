@@ -225,18 +225,22 @@ export type DraftRequest = {
 }
 
 /**
- * What each pillar is actually for. The pillar is not a label applied after the
- * fact — it decides the shape of the sentence, so it belongs in the prompt.
+ * What each pillar is actually for.
+ *
+ * A pillar is the job the audience hires the content to do, not a topic — "blog
+ * posts" is not a pillar, "teach me one thing I can use today so I trust you know
+ * your craft" is. Writing the job in the prompt is what makes the four shapes
+ * genuinely different instead of four labels on the same post.
  */
 const PILLAR_BRIEF: Record<Pillar, string> = {
   Educational:
-    'Teach exactly one thing someone could act on today. Lead with the fact, not the setup. Use a real number or a named detail. The reader should finish able to repeat the rule to someone else.',
+    'The reader hires this to learn one thing they can use today, and to judge whether you know your craft. Teach a single rule, name a real number or detail, and make it repeatable. Not a list of tips — one thing, said properly.',
   Product:
-    'Show the change, not the feature. Name what was removed, added, cut or moved, and what it replaced. The benefit is implied by the change — do not state it. Small concrete changes read as true; big claims read as marketing.',
+    'The reader hires this to see that the thing actually works. Show the change, not the feature: what was removed, added, cut or moved, and what it replaced. The benefit is implied by the change; stating it turns the post into an advert.',
   Opinion:
-    'Take a position a reasonable person could argue with. State it in the first clause. Give the one reason that makes it defensible. Do not hedge — "I think" and "maybe" kill an opinion. The test: someone should be able to reply disagreeing.',
+    'The reader hires this to test their own view against someone with a stake. Take a position a reasonable person could argue with, state it in the first clause, and give the one reason that makes it defensible. No hedging.',
   Personal:
-    'One specific moment, not a summary of a feeling. A time, a place, a small detail that only happened once. No moral at the end — the detail carries it. Short.',
+    'The reader hires this to feel there is a person here. One specific moment — a time, a place, a detail that only happened once. No moral at the end; the detail carries it.',
 }
 
 /**
@@ -263,14 +267,19 @@ It never does: ${brief.avoids.join('; ') || 'nothing in particular'}.
 PILLAR — ${req.pillar}: ${PILLAR_BRIEF[req.pillar]}
 
 RULES FOR EVERY POST
-- The first line carries the whole idea. Most readers stop there.
+- The first line decides whether the rest is read. It must carry the whole idea.
+- On LinkedIn only the first 210 characters show before "see more", so the hook has to land inside that.
+- Open with a specific fact, a moment, a number, or a position.
+- Never open with a preamble. These kill a post: "In today's...", "I wanted to share...", "Excited to announce...", "Here is what I learned", "Let that sink in", or a rhetorical question.
+- Do not open with "We" or "Our". The reader does not yet care who you are — earn it with the first line, then use "we".
 - Be specific. A number, a place, a name, a thing that was actually done. "We cut the airport transfer" beats "we improved the journey".
 - One idea. If the post needs "and also", it is two posts.
 - Concrete nouns, active verbs. No abstraction standing in for a fact.
 - Never open with a line that could belong to any account in this category.
-- No hashtags. No emoji. No rhetorical question as the opener. No "here is what I learned", no "let that sink in", no "in today's world".
+- No hashtags. No emoji.
 - Do not summarise at the end. Stop on the strongest line.
 - Vary sentence length. Short sentences land.
+- Break the line every two or three sentences on LinkedIn; a wall of text gets skipped.
 - Never exceed ${req.limit} characters. Reply with the post text only.`,
         },
         {
