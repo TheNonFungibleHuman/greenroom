@@ -38,6 +38,9 @@ export default function Composer({
   const [uploading, setUploading] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [when, setWhen] = useState(() => toLocalInput(defaultDate))
+  const [adapted, setAdapted] = useState<Record<string, string>>({})
+  const [adapting, setAdapting] = useState(false)
+  const [adaptNote, setAdaptNote] = useState<string | null>(null)
 
   const selected = channels.filter((c) => picked.includes(c.id))
   const threadable = selected.some((c) => THREADABLE.has(c.service))
@@ -79,22 +82,62 @@ export default function Composer({
     }
   }
 
+  async function adapt() {
+    if (selected.length < 2) return
+    setAdapting(true)
+    setAdaptNote(null)
+    try {
+      let brief: unknown
+      try {
+        const raw = localStorage.getItem('gr-brief')
+        if (raw) brief = JSON.parse(raw)
+      } catch {
+        /* the brief is optional here */
+      }
+      const res = await fetch('/api/adapt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: root.trim(),
+          channels: selected.map((c) => ({ id: c.id, service: c.service })),
+          brief,
+        }),
+      })
+      const body = await res.json()
+      const next: Record<string, string> = {}
+      for (const a of body.adapted ?? []) next[a.channelId] = a.text
+      setAdapted(next)
+      setAdaptNote(
+        body.degraded
+          ? 'The model was unavailable, so these are trimmed to fit rather than rewritten.'
+          : 'Each channel now has its own version. Edit any of them below.',
+      )
+    } catch {
+      setAdaptNote('That did not work. The same text will be used on every channel.')
+    } finally {
+      setAdapting(false)
+    }
+  }
+
   function save() {
     const dueAt = new Date(when).toISOString()
-    const drafts: Draft[] = selected.map((c) => ({
-      id: `manual-${c.id}-${Date.now()}`,
-      channelId: c.id,
-      service: c.service,
-      channelName: c.name,
-      dueAt,
-      text: root.trim(),
-      pillar: 'Opinion',
-      limit: fallbackLimit(c.service),
-      chars: root.trim().length,
-      source: 'manual',
-      imageUrl: imageUrl || undefined,
-      thread: THREADABLE.has(c.service) && segments.length > 1 ? segments.map((s) => s.trim()) : undefined,
-    }))
+    const drafts: Draft[] = selected.map((c) => {
+      const text = (adapted[c.id] ?? root).trim()
+      return {
+        id: `manual-${c.id}-${Date.now()}`,
+        channelId: c.id,
+        service: c.service,
+        channelName: c.name,
+        dueAt,
+        text,
+        pillar: 'Opinion',
+        limit: fallbackLimit(c.service),
+        chars: text.length,
+        source: 'manual',
+        imageUrl: imageUrl || undefined,
+        thread: THREADABLE.has(c.service) && segments.length > 1 ? segments.map((s) => s.trim()) : undefined,
+      }
+    })
     onSave(drafts)
   }
 
@@ -305,6 +348,53 @@ export default function Composer({
           )}
 
           {note && <div style={{ fontSize: 11.5, color: 'var(--stop)', lineHeight: 1.5 }}>{note}</div>}
+
+          {/* adapting — only offered when there is more than one channel, because
+              one channel has nothing to adapt to */}
+          {selected.length > 1 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button
+                className="btn-ghost"
+                onClick={adapt}
+                disabled={adapting || !root.trim()}
+                style={{ alignSelf: 'flex-start', fontSize: 12.5, padding: '7px 13px', opacity: !root.trim() ? 0.5 : 1 }}
+              >
+                {adapting ? 'Adapting…' : 'Adapt for each channel'}
+              </button>
+              {adaptNote && (
+                <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>{adaptNote}</div>
+              )}
+              {Object.keys(adapted).length > 0 &&
+                selected.map((c) => (
+                  <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        letterSpacing: '.08em',
+                        textTransform: 'uppercase',
+                        color: 'var(--ink-subtle)',
+                      }}
+                    >
+                      {platform(c.service).label} · {(adapted[c.id] ?? '').length}/{fallbackLimit(c.service)}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 13,
+                        lineHeight: 1.5,
+                        color: 'var(--ink-muted)',
+                        background: 'var(--surface-2)',
+                        borderRadius: 8,
+                        padding: '9px 11px',
+                        whiteSpace: 'pre-wrap',
+                      }}
+                    >
+                      {adapted[c.id]}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
 
           {/* when */}
           <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: 'var(--ink-muted)' }}>
