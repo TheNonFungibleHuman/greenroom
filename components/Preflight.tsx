@@ -184,6 +184,7 @@ export default function Preflight({
               text={text || ' '}
               imageUrl={imageUrl || undefined}
               dueAt={draft.dueAt}
+              timeZone={channel?.timezone}
             />
           </div>
 

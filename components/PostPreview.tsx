@@ -17,17 +17,20 @@ export default function PostPreview({
   text,
   imageUrl,
   dueAt,
+  timeZone,
 }: {
   service: string
   channelName: string
   text: string
   imageUrl?: string
   dueAt: string
+  /** The channel's timezone, so the preview clock matches the schedule. */
+  timeZone?: string
 }) {
   const label = platform(service).label
   const handle = channelName.toLowerCase().replace(/\s+/g, '')
   const when = new Date(dueAt)
-  const stamp = `${when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+  const stamp = `${when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone })} · ${when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone })}`
 
   if (service === 'instagram') {
     return (
