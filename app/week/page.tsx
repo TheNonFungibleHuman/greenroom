@@ -9,7 +9,7 @@ import AgentThread, { type Msg, type Step } from '@/components/AgentThread'
 import PlatformIcon from '@/components/PlatformIcon'
 import Preflight, { type Draft } from '@/components/Preflight'
 import Composer from '@/components/Composer'
-import { nextSlot, readSchedule, zonedSlot, type DayRule } from '@/lib/schedule'
+import { applySchedule, nextSlot, readSchedule, zonedSlot, type DayRule } from '@/lib/schedule'
 
 /** The profile edits, if any. Read at call time so a change lands on the next plan. */
 function readBrief() {
@@ -69,6 +69,8 @@ export default function Week() {
   const [items, setItems] = useState<Record<string, string>>({})
   const [shareLink, setShareLink] = useState<string | null>(null)
   const [shareId, setShareId] = useState<string | null>(null)
+  /** The agent panel is a drawer: closed until there is something to say. */
+  const [agentOpen, setAgentOpen] = useState(false)
   /** Notes the client left on this calendar, keyed by post id. */
   const [clientNotes, setClientNotes] = useState<Record<string, Array<{ id: string; authorName: string; text: string; createdAt: string }>>>({})
   const [chat, setChat] = useState('')
@@ -201,6 +203,45 @@ export default function Week() {
     [drafts, sent],
   )
 
+  /**
+   * The week's open slots, as the schedule defines them.
+   *
+   * An empty week should look like the work that is waiting, not like a blank page
+   * with one button on it: every slot the schedule would fill, per day, ready to be
+   * written into or filled by the agent.
+   */
+  const emptySlots = useMemo(() => {
+    const out: Array<Array<{ channelId: string; service: string; time: string }>> = [
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+    ]
+    if (!brand) return out
+    const chans = applySchedule(brand.channels, readSchedule())
+    for (const c of chans) {
+      for (const rule of (c.postingSchedule ?? []) as DayRule[]) {
+        if (rule.paused) continue
+        const idx = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].indexOf(rule.day)
+        if (idx < 0) continue
+        for (const t of rule.times) out[idx].push({ channelId: c.id, service: c.service, time: t })
+      }
+    }
+    for (const d of out) d.sort((a, b) => a.time.localeCompare(b.time))
+    return out
+  }, [brand])
+
+  /** The date for a day index in the week on screen. */
+  function dayDate(i: number): Date {
+    const d = new Date()
+    const dow = (d.getDay() + 6) % 7
+    d.setDate(d.getDate() - dow + offset * 7 + i)
+    return d
+  }
+
   /** Patch a message already in the thread, so a step can move from running to done. */
   const updateMsg = useCallback((id: string, patch: Partial<{ steps: Step[]; text: string }>) => {
     setThread((t) => t.map((m) => (m.id === id ? ({ ...m, ...patch } as Msg) : m)))
@@ -209,6 +250,7 @@ export default function Week() {
     async (mixOverride?: Array<{ pillar: string; pct: number }>) => {
       if (!brand) return
       setPlanning(true)
+      setAgentOpen(true)
       const planId = `plan-${Date.now()}`
       setThread((t) => [
         ...t,
@@ -485,7 +527,13 @@ export default function Week() {
   return (
     <main
       data-notes={Object.keys(clientNotes).length}
-      style={{ height: '100svh', display: 'grid', gridTemplateColumns: '236px minmax(0, 1fr) 400px', overflow: 'hidden' }}
+      style={{
+        height: '100svh',
+        display: 'grid',
+        gridTemplateColumns: `236px minmax(0, 1fr) ${agentOpen ? 400 : 0}px`,
+        transition: 'grid-template-columns 320ms cubic-bezier(.4,0,.2,1)',
+        overflow: 'hidden',
+      }}
     >
       <Curtain />
       {/* rail */}
@@ -523,6 +571,16 @@ export default function Week() {
             <button className="btn-ghost" style={navBtn} onClick={() => setOffset((o) => o + 1)} aria-label="Next week">
               ›
             </button>
+            <button
+              className="btn-ghost"
+              onClick={() => setAgentOpen((o) => !o)}
+              aria-expanded={agentOpen}
+              aria-controls="agent-panel"
+              title={agentOpen ? 'Hide the agent' : 'Ask the agent for a change'}
+              style={{ padding: '8px 12px' }}
+            >
+              Agent
+            </button>
             <button className="btn" onClick={() => plan()} disabled={planning} style={{ opacity: planning ? 0.6 : 1 }}>
               {planning ? 'Planning…' : 'Plan this week'}
             </button>
@@ -559,30 +617,69 @@ export default function Week() {
           )}
 
           {!planning && drafts.length === 0 && (
-            <div
-              style={{
-                border: '1px solid var(--line)',
-                borderRadius: 12,
-                padding: 28,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-                alignItems: 'flex-start',
-              }}
-            >
-              <div style={{ fontSize: 15, fontWeight: 600 }}>This week is open</div>
-              <div style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.55, maxWidth: '46ch' }}>
-                Fill it from your schedule, or write one yourself. Nothing is published without you
-                seeing it first.
-              </div>
-              <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
-                <button className="btn" onClick={() => plan()} disabled={planning}>
-                  {planning ? 'Planning…' : 'Plan the week for me'}
-                </button>
-                <button className="btn-ghost" onClick={() => setComposing(defaultSlot())}>
-                  Write one myself
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <div style={{ fontSize: 15, fontWeight: 600 }}>Nothing planned this week</div>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setAgentOpen(true)
+                    plan()
+                  }}
+                  style={{ marginLeft: 'auto' }}
+                >
+                  Plan with AI
                 </button>
               </div>
+
+              <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.55, maxWidth: '54ch' }}>
+                These are the slots your schedule opens. Write into any of them, or let Greenroom fill
+                the week.
+              </p>
+
+              {emptySlots.map((slots, i) => (
+                <div key={i} style={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr)', gap: 14 }}>
+                  <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)', paddingTop: 10, fontWeight: 500, lineHeight: 1.3 }}>
+                    <b style={{ display: 'block', fontSize: 14, color: 'var(--ink)', fontWeight: 600 }}>{DAYS[i]}</b>
+                    {dayDate(i).getDate()}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {slots.length === 0 && (
+                      <div style={{ fontSize: 12, color: 'var(--ink-subtle)', padding: '9px 2px' }}>
+                        Paused — nothing planned here
+                      </div>
+                    )}
+                    {slots.map((s, k) => (
+                      <button
+                        key={`${s.channelId}-${s.time}-${k}`}
+                        onClick={() => {
+                          const ch = brand?.channels.find((c) => c.id === s.channelId)
+                          const [h, m] = s.time.split(':').map(Number)
+                          setComposing(zonedSlot(ch?.timezone ?? 'UTC', i - ((new Date().getDay() + 6) % 7), h, m))
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          background: 'transparent',
+                          border: '1px dashed var(--line)',
+                          borderRadius: 10,
+                          padding: '10px 14px',
+                          color: 'var(--ink-muted)',
+                          fontSize: 13,
+                          textAlign: 'left',
+                        }}
+                      >
+                        <PlatformIcon service={s.service} size={13} />
+                        <span style={{ fontWeight: 500 }}>+ New</span>
+                        <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--ink-subtle)', fontVariantNumeric: 'tabular-nums' }}>
+                          {s.time}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 
@@ -825,21 +922,41 @@ export default function Week() {
 
       {/* agent thread */}
       <aside
+        id="agent-panel"
         style={{
-          borderLeft: '1px solid var(--line)',
-          padding: '24px 20px',
+          borderLeft: agentOpen ? '1px solid var(--line)' : '0 solid transparent',
+          padding: agentOpen ? '24px 20px' : '24px 0',
           display: 'flex',
           flexDirection: 'column',
           gap: 12,
           overflow: 'hidden',
+          minWidth: 0,
+          transition: 'padding 320ms cubic-bezier(.4,0,.2,1)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <span style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--accent)' }} />
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 600 }}>Greenroom</div>
-            <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>Working on this week</div>
+          <span style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--accent)', flex: '0 0 auto' }} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap' }}>Greenroom</div>
+            <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)', whiteSpace: 'nowrap' }}>
+              {planning ? 'Working on this week' : 'Standing by'}
+            </div>
           </div>
+          <button
+            onClick={() => setAgentOpen(false)}
+            aria-label="Hide the agent"
+            style={{
+              marginLeft: 'auto',
+              background: 'none',
+              border: 0,
+              color: 'var(--ink-subtle)',
+              fontSize: 16,
+              lineHeight: 1,
+              padding: '0 2px',
+            }}
+          >
+            ×
+          </button>
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto' }}>
