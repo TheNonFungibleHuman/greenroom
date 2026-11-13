@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -352,16 +352,9 @@ export default function Week() {
     [brand, offset, router],
   )
 
-  // "Plan my first week" used to be a plain link to /week, so the button promised to
-  // plan and only navigated — you arrived at an empty week and had to ask again.
-  // Arriving with ?plan=1 now does the thing it says.
-  const autoPlanned = useRef(false)
-  useEffect(() => {
-    if (!brand || autoPlanned.current) return
-    if (new URLSearchParams(window.location.search).get('plan') !== '1') return
-    autoPlanned.current = true
-    plan()
-  }, [brand, plan])
+  // Arriving here is not a request to write. The week opens as the work waiting to be
+  // done — its real slots, each one writable — and the agent only starts if you ask
+  // it to. Auto-planning on arrival took that choice away.
 
   function decide(action: string, msgId: string) {
     setThread((t) => t.filter((m) => m.id !== msgId))
@@ -552,7 +545,7 @@ export default function Week() {
       style={{
         height: '100svh',
         display: 'grid',
-        gridTemplateColumns: `236px minmax(0, 1fr) ${agentOpen ? 400 : 0}px`,
+        gridTemplateColumns: `${railOpen ? 236 : 64}px minmax(0, 1fr) ${agentOpen ? 400 : 0}px`,
         transition: 'grid-template-columns 320ms cubic-bezier(.4,0,.2,1)',
         overflow: 'hidden',
       }}

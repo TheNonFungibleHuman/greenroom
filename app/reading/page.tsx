@@ -76,6 +76,26 @@ export default function Reading() {
         const brand = body as Brand
         saveBrand(brand)
 
+        // The two demo accounts must not share a memory. Every cached piece of setup —
+        // the brief, the voice, the pillar mix, the schedule — used to be global, so
+        // starting the personal flow after the client one showed the client's answers.
+        // This is the gate both flows pass through, so it is where the separation lives.
+        try {
+          const scope = `${brand.accountType}:${brand.orgName}`
+          const marker = localStorage.getItem('gr-account')
+          if (marker && marker !== scope) {
+            for (const k of ['gr-brief', 'gr-voice', 'gr-schedule', 'gr-pillars', 'gr-share-id']) {
+              localStorage.removeItem(k)
+            }
+            for (const k of Object.keys(localStorage)) {
+              if (k.startsWith('gr-week-')) localStorage.removeItem(k)
+            }
+          }
+          localStorage.setItem('gr-account', scope)
+        } catch {
+          /* storage may be blocked; the flow still runs with what it read */
+        }
+
         // An edit made earlier wins over the read, so coming back to this screen
         // does not quietly undo what the owner wrote.
         let saved: AccountBrief | null = null

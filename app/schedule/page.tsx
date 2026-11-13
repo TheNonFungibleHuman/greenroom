@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -63,7 +63,7 @@ export default function Schedule() {
               <ScheduleEditor channels={brand.channels} overrides={overrides} onChange={change} compact />
 
               <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
-                <a className="btn" href="/week?plan=1">
+                <a className="btn" href="/week">
                   Plan my first week
                 </a>
                 <a className="btn-ghost" href="/pillars">

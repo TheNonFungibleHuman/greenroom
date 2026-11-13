@@ -15,8 +15,7 @@ const LINKS = [
   { label: 'Week', href: '/week' },
   { label: 'Calendar', href: '/calendar' },
   { label: 'Pillars', href: '/pillars' },
-  { label: 'Profile', href: '/profile' },
-  { label: 'Settings', href: '/settings' },
+  { label: 'Account', href: '/profile' },
 ] as const
 
 export default function WorkspaceNav({ vertical = false }: { vertical?: boolean }) {

@@ -1,29 +1,34 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Logo from '@/components/Logo'
-import WorkspaceNav from '@/components/WorkspaceNav'
+import Rail from '@/components/Rail'
 import BrandBriefEditor from '@/components/BrandBriefEditor'
-import { readBrand } from '@/lib/client-store'
+import ScheduleEditor from '@/components/ScheduleEditor'
+import { clearBrand, readBrand } from '@/lib/client-store'
+import { applySchedule, readSchedule, saveSchedule, type ScheduleOverride } from '@/lib/schedule'
 import type { Brand } from '@/lib/data'
 import type { AccountBrief } from '@/lib/seed'
 
-const KEY = 'gr-brief'
+const BRIEF_KEY = 'gr-brief'
 
 /**
- * The account, in the workspace.
+ * Everything a person can change, on one page.
  *
- * This is the hub for what the account *is*: its description, and the doors to the
- * things that follow from it — the declaration (voice) and the mix (pillars). The
- * fields themselves are the same editor the first-run review uses, so the two can
- * never disagree about what a field is called or which fields exist.
+ * This used to be two screens — Profile and Settings — with a top nav on both, while
+ * the week and calendar used the left rail. Moving between them changed the shape of
+ * the app, which is what made it feel assembled rather than designed. One page, one
+ * shell, two tabs: the account it manages, and who you are.
  */
 export default function Profile() {
   const router = useRouter()
   const [brand, setBrand] = useState<Brand | null>(null)
   const [brief, setBrief] = useState<AccountBrief | null>(null)
+  const [overrides, setOverrides] = useState<ScheduleOverride>({})
+  const [tab, setTab] = useState<'account' | 'profile'>('account')
+  const [railOpen, setRailOpen] = useState(true)
   const [saved, setSaved] = useState(false)
+  const [confirmOut, setConfirmOut] = useState(false)
 
   useEffect(() => {
     const b = readBrand()
@@ -35,14 +40,15 @@ export default function Profile() {
 
     let stored: AccountBrief | null = null
     try {
-      const raw = localStorage.getItem(KEY)
+      const raw = localStorage.getItem(BRIEF_KEY)
       if (raw) stored = JSON.parse(raw) as AccountBrief
     } catch {
       /* fall back to what was read */
     }
     setBrief(stored ?? b.brief)
+    setOverrides(readSchedule())
 
-    // The cached brand can predate a field, so the fresh read fills gaps.
+    // The cached brand can predate a field, so a fresh read fills the gaps.
     fetch('/api/brand', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((fresh: Brand | null) => {
@@ -53,67 +59,104 @@ export default function Profile() {
       .catch(() => {})
   }, [router])
 
-  function save(next: AccountBrief) {
-    setBrief(next)
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next))
-    } catch {
-      /* applies for this visit */
-    }
+  function flash() {
     setSaved(true)
     setTimeout(() => setSaved(false), 1400)
   }
 
-  return (
-    <main style={{ minHeight: '100svh', display: 'flex', flexDirection: 'column' }}>
-      <header
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 14,
-          padding: '18px 28px',
-          borderBottom: '1px solid var(--line)',
-        }}
-      >
-        <Logo withWordmark size={24} wordmarkSize={19} />
-        <WorkspaceNav />
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-subtle)' }}>
-          {saved ? 'Saved' : ''}
-        </span>
-      </header>
+  function saveBrief(next: AccountBrief) {
+    setBrief(next)
+    try {
+      localStorage.setItem(BRIEF_KEY, JSON.stringify(next))
+    } catch {
+      /* applies for this visit */
+    }
+    flash()
+  }
 
-      <div style={{ flex: 1, padding: '26px 28px 48px', overflowY: 'auto' }}>
-        <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 26 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <div
-              style={{
-                width: 52,
-                height: 52,
-                borderRadius: 14,
-                background: 'var(--surface-2)',
-                display: 'grid',
-                placeItems: 'center',
-                fontSize: 17,
-                fontWeight: 700,
-                color: 'var(--ink-muted)',
-                flex: '0 0 auto',
-              }}
-            >
-              {(brand?.orgName ?? '—')
-                .split(/\s+/)
-                .slice(0, 2)
-                .map((w) => w[0]?.toUpperCase() ?? '')
-                .join('')}
-            </div>
-            <div>
-              <h1 style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.03em' }}>
-                {brand?.orgName ?? '—'}
-              </h1>
-              <div style={{ fontSize: 12.5, color: 'var(--ink-subtle)', marginTop: 2 }}>
-                {brand?.accountType === 'client' ? 'Client account' : 'Your own account'} ·{' '}
-                {brand?.channels.length ?? 0} channels
-              </div>
-            </div>
+  function saveSchedule(next: ScheduleOverride) {
+    setOverrides(next)
+    saveSchedule(next)
+    flash()
+  }
+
+  function signOut() {
+    clearBrand()
+    try {
+      for (const k of [
+        'gr-brief',
+        'gr-voice',
+        'gr-schedule',
+        'gr-share-id',
+        'gr-week-drafts',
+        'gr-week-sent',
+        'gr-week-items',
+      ]) {
+        localStorage.removeItem(k)
+      }
+      for (const k of Object.keys(localStorage)) {
+        if (k.startsWith('gr-week-')) localStorage.removeItem(k)
+      }
+      sessionStorage.removeItem('gr-curtain')
+    } catch {
+      /* storage may be blocked; leaving still works */
+    }
+    router.replace('/')
+  }
+
+  const isClient = brand?.accountType === 'client'
+  const effective = brand ? applySchedule(brand.channels, overrides) : []
+
+  return (
+    <main
+      style={{
+        height: '100svh',
+        display: 'grid',
+        gridTemplateColumns: `${railOpen ? 236 : 64}px minmax(0, 1fr)`,
+        transition: 'grid-template-columns 220ms ease',
+        overflow: 'hidden',
+      }}
+    >
+      <Rail brand={brand} collapsed={!railOpen} onToggle={() => setRailOpen((o) => !o)} />
+
+      <section style={{ overflowY: 'auto', minWidth: 0 }}>
+        <div style={{ maxWidth: 780, margin: '0 auto', padding: '34px 32px 64px' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
+            <h1 style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.03em' }}>
+              {brand?.orgName ?? '—'}
+            </h1>
+            <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-subtle)' }}>
+              {saved ? 'Saved' : ''}
+            </span>
+          </div>
+          <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', marginTop: 6, lineHeight: 1.55 }}>
+            {isClient ? 'Managed account' : 'Your own account'} · {brand?.channels.length ?? 0} channels
+          </p>
+
+          <div style={{ display: 'flex', gap: 6, marginTop: 22, marginBottom: 26 }}>
+            {(
+              [
+                ['account', isClient ? 'Managed account' : 'Account'],
+                ['profile', 'Profile'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => setTab(key)}
+                aria-selected={tab === key}
+                style={{
+                  padding: '8px 15px',
+                  borderRadius: 100,
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  border: '1px solid ' + (tab === key ? 'transparent' : 'var(--line)'),
+                  background: tab === key ? 'var(--accent)' : 'transparent',
+                  color: tab === key ? 'var(--accent-ink)' : 'var(--ink-muted)',
+                }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {!brief && (
@@ -124,61 +167,68 @@ export default function Profile() {
             </div>
           )}
 
-          {brief && (
-            <>
+          {brief && tab === 'account' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 30 }}>
               <section style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <h2 style={{ fontSize: 19, fontWeight: 600, letterSpacing: '-0.02em' }}>The account</h2>
-                <BrandBriefEditor brief={brief} onChange={save} editing />
+                <BrandBriefEditor brief={brief} onChange={saveBrief} editing />
               </section>
 
-              <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <h2 style={{ fontSize: 19, fontWeight: 600, letterSpacing: '-0.02em' }}>Follows from this</h2>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <LinkRow
-                    href="/voice"
-                    title="The voice declaration"
-                    detail="How it sounds, who it is not, the words it uses and avoids."
-                  />
-                  <LinkRow
-                    href="/pillars"
-                    title="The content mix"
-                    detail="Which jobs the posts do, and how often."
-                  />
-                  <LinkRow
-                    href="/settings"
-                    title="The posting schedule"
-                    detail="The slots the week is planned against."
-                  />
-                </div>
+              <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <h2 style={h2}>When it posts</h2>
+                <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.55 }}>
+                  Pause a day and it contributes nothing. Add a time and the week can fill it.
+                </p>
+                {brand && (
+                  <ScheduleEditor channels={effective} overrides={overrides} onChange={saveSchedule} compact />
+                )}
               </section>
-            </>
+            </div>
+          )}
+
+          {brief && tab === 'profile' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div className="card" style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>{brand?.orgName}</div>
+                  <div style={{ fontSize: 12, color: 'var(--ink-subtle)', marginTop: 2 }}>
+                    {isClient ? 'Client account' : 'Your own account'} · {brand?.channels.length ?? 0} channels
+                  </div>
+                </div>
+
+                <div style={{ height: 1, background: 'var(--line)' }} />
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>Sign out</div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-subtle)', marginTop: 2 }}>
+                      {confirmOut
+                        ? 'This clears what is stored in this browser. You can start again any time.'
+                        : 'Ends this session and clears what is stored in this browser.'}
+                    </div>
+                  </div>
+                  {confirmOut ? (
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button className="btn-ghost" onClick={() => setConfirmOut(false)} style={small}>
+                        Keep
+                      </button>
+                      <button className="btn" onClick={signOut} style={small}>
+                        Sign out
+                      </button>
+                    </div>
+                  ) : (
+                    <button className="btn-ghost" onClick={() => setConfirmOut(true)} style={small}>
+                      Sign out
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
         </div>
-      </div>
+      </section>
     </main>
   )
 }
 
-function LinkRow({ href, title, detail }: { href: string; title: string; detail: string }) {
-  return (
-    <a
-      href={href}
-      className="post-row"
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 12,
-        background: 'var(--surface)',
-        borderRadius: 12,
-        padding: '14px 16px',
-        color: 'var(--ink)',
-      }}
-    >
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13.5, fontWeight: 600 }}>{title}</div>
-        <div style={{ fontSize: 12, color: 'var(--ink-subtle)', marginTop: 2 }}>{detail}</div>
-      </div>
-      <span style={{ color: 'var(--ink-subtle)', fontSize: 15 }}>›</span>
-    </a>
-  )
-}
+const h2: React.CSSProperties = { fontSize: 18, fontWeight: 600, letterSpacing: '-0.02em' }
+const small: React.CSSProperties = { fontSize: 12.5, padding: '7px 14px' }
