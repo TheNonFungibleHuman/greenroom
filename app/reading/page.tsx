@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -325,11 +325,7 @@ export default function Reading() {
                 </a>
               </div>
 
-              <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>
-                {state.brand.mode === 'demo'
-                  ? 'Sample account — nothing here touched a Buffer account.'
-                  : `Read from ${state.brand.orgName} just now. This brief goes into every post Greenroom writes for you.`}
-              </p>
+
             </>
           )}
         </div>
