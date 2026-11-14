@@ -21,6 +21,10 @@
     {
       "tool": "design_set",
       "at": 1794565718513
+    },
+    {
+      "tool": "design_move",
+      "at": 1794626702117
     }
   ],
   "canvasMountedAt": 1794565720896,
@@ -462,6 +466,10 @@
     {
       "tool": "skill",
       "at": 1794617484996
+    },
+    {
+      "tool": "design_move",
+      "at": 1794626702117
     }
   ]
 }
