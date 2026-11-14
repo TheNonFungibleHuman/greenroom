@@ -121,7 +121,11 @@ export async function GET(req: Request) {
   const accountType = session.accountType ?? existing?.accountType
   if (accountType) {
     await patchSession({ accountType })
-    return NextResponse.redirect(new URL('/reading', url.origin))
+    // A returning account lands on the calendar. It has already read its own
+    // description, chosen its pillars and set its schedule, so sending it back through
+    // /reading and /voice would be asking it to do all of that again. A new sign up
+    // still gets the read-through, because it has never seen its account described.
+    return NextResponse.redirect(new URL(existing ? '/week' : '/reading', url.origin))
   }
 
   return NextResponse.redirect(new URL('/who', url.origin))

@@ -23,7 +23,7 @@ function readBrief() {
 }
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 import { platform } from '@/lib/platforms'
-import { readBrand, mixOf } from '@/lib/client-store'
+import { readBrand, saveBrand, mixOf } from '@/lib/client-store'
 import type { Brand } from '@/lib/data'
 
 
@@ -91,12 +91,32 @@ export default function Week() {
   ])
 
   useEffect(() => {
-    const b = readBrand()
-    if (!b) {
-      router.replace('/reading')
-      return
+    const cached = readBrand()
+    if (cached) {
+      setBrand(cached)
+    } else {
+      // A returning sign in lands here with a session but no cached brand, because the
+      // cache lives in sessionStorage and this is a fresh tab. Fetch it rather than
+      // bouncing a signed-in person back through setup.
+      fetch('/api/brand', { cache: 'no-store' })
+        .then((r) => {
+          if (r.status === 401) {
+            router.replace('/signin')
+            return null
+          }
+          if (r.status === 403) {
+            router.replace('/signup')
+            return null
+          }
+          return r.ok ? r.json() : null
+        })
+        .then((fresh: Brand | null) => {
+          if (!fresh) return
+          saveBrand(fresh)
+          setBrand(fresh)
+        })
+        .catch(() => router.replace('/reading'))
     }
-    setBrand(b)
 
     // Reaching the week is what ends setup. The voice and pillars screens read this
     // to decide whether to wear step chrome or the workspace rail.
