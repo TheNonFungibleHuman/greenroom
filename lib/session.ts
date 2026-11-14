@@ -7,6 +7,8 @@ const MAX_AGE = 60 * 60 * 24 * 30
 export type Session = {
   mode?: 'demo' | 'real'
   accountType?: 'personal' | 'client'
+  /** Whether the person arrived through sign up or sign in. */
+  intent?: 'signup' | 'signin'
   oauth?: { verifier: string; state: string }
   tokens?: { access: string; refresh?: string; expiresAt: number }
   orgId?: string

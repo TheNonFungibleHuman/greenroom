@@ -1,5 +1,7 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { getSession, patchSession } from '@/lib/session'
+import { readAccount, rememberAccount } from '@/lib/accounts'
+import { loadBrand } from '@/lib/data'
 
 export const runtime = 'nodejs'
 
@@ -86,6 +88,41 @@ export async function GET(req: Request) {
       expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000 - 60_000,
     },
   })
+
+  // Who did we just connect? The organisation is only knowable now, which is why the
+  // "you have been here before" check happens on the way back rather than before the
+  // redirect.
+  let orgId = session.orgId
+  let orgName = session.orgName
+  try {
+    const brand = await loadBrand()
+    orgId = brand.orgId
+    orgName = brand.orgName
+  } catch {
+    /* the account read can fail without stopping the connection */
+  }
+
+  const existing = orgId ? await readAccount(orgId) : null
+
+  if (session.intent === 'signup' && existing) {
+    // Signing up twice is not an error worth a dead end: send them where they meant to go.
+    return NextResponse.redirect(new URL('/signin?error=already', url.origin))
+  }
+
+  if (orgId) {
+    const accountType = session.accountType ?? existing?.accountType
+    if (accountType) {
+      await rememberAccount({ orgId, orgName: orgName ?? '', accountType })
+    }
+  }
+
+  // Sign in restores the account type from the record, so a returning person is not
+  // asked a question they already answered.
+  const accountType = session.accountType ?? existing?.accountType
+  if (accountType) {
+    await patchSession({ accountType })
+    return NextResponse.redirect(new URL('/reading', url.origin))
+  }
 
   return NextResponse.redirect(new URL('/who', url.origin))
 }

@@ -11,6 +11,10 @@
     {
       "name": "better-writing",
       "at": 1794565735952
+    },
+    {
+      "name": "unslop",
+      "at": 1794617484996
     }
   ],
   "composed": [
@@ -454,6 +458,10 @@
     {
       "tool": "mcp__doop__set_tokens",
       "at": 1794580661022
+    },
+    {
+      "tool": "skill",
+      "at": 1794617484996
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'crypto'
+﻿import { createHmac, randomBytes } from 'crypto'
 import type { SharePayload } from './review'
 
 const TOKEN = () => process.env.BLOB_READ_WRITE_TOKEN
@@ -35,7 +35,7 @@ export function isShareId(value: string): boolean {
   return /^[A-Za-z0-9_-]{14,24}$/.test(value)
 }
 
-async function putJson(pathname: string, data: unknown, maxAge = 30): Promise<boolean> {
+export async function putJson(pathname: string, data: unknown, maxAge = 30): Promise<boolean> {
   const token = TOKEN()
   if (!token) return false
   const res = await fetch(`${BASE}/${pathname}`, {
@@ -52,7 +52,7 @@ async function putJson(pathname: string, data: unknown, maxAge = 30): Promise<bo
   return res.ok
 }
 
-async function getJson<T>(pathname: string): Promise<T | null> {
+export async function getJson<T>(pathname: string): Promise<T | null> {
   const token = TOKEN()
   if (!token) return null
   try {
