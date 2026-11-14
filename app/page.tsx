@@ -23,6 +23,11 @@ export default function Landing() {
           -webkit-font-smoothing: antialiased;
         }
         .lp a { color: inherit; text-decoration: none; }
+        /* .lp a is class+element, so it outranks a single-class button rule and every
+           button inherited the body ink. On a green accent that is dark on dark. These
+           selectors are deliberately more specific than .lp a. */
+        .lp a.lp-btn-primary { color: var(--accent-ink); }
+        .lp a.lp-btn-ghost { color: var(--ink); }
         .lp-wrap { max-width: 1180px; margin: 0 auto; padding: 0 40px; }
 
         .lp-nav { display: flex; align-items: center; gap: 12px; padding: 26px 0; }

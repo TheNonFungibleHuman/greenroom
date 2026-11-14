@@ -24,6 +24,9 @@ export default function SignUp() {
           padding: 26px 34px 60px; box-sizing: border-box;
         }
         .auth a { color: inherit; text-decoration: none; }
+        /* Same specificity trap: .auth a would beat .a-go and .a-choice. */
+        .auth a.a-go { color: #faf7f1; }
+        .auth a.a-choice { color: var(--a-ink); }
         .a-head { display: flex; align-items: center; gap: 11px; max-width: 900px; margin: 0 auto; }
         .a-head .t { font-size: 17px; font-weight: 600; letter-spacing: -.02em; }
         .a-head .s { margin-left: auto; font-size: 13px; color: var(--a-muted); }
