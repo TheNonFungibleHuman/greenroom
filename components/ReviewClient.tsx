@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PlatformIcon from '@/components/PlatformIcon'
@@ -16,6 +16,7 @@ type SharedPost = {
   limit: number
   chars: number
   contentItemId?: string
+  imageUrl?: string
 }
 
 type Note = { id: string; text: string; authorName: string; createdAt: string }
@@ -372,6 +373,7 @@ export default function ReviewClient({ token }: { token: string }) {
                 service={post.service}
                 channelName={post.channelName}
                 text={post.text}
+                imageUrl={post.imageUrl}
                 dueAt={post.dueAt}
               />
 

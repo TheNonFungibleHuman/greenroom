@@ -12,6 +12,8 @@ export type SharedPost = {
   limit: number
   chars: number
   contentItemId?: string
+  /** The attached image travels with the share, or the client sees a post without it. */
+  imageUrl?: string
 }
 
 export type SharePayload = {

@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -70,6 +70,9 @@ export default function Week() {
   const [items, setItems] = useState<Record<string, string>>({})
   const [shareLink, setShareLink] = useState<string | null>(null)
   const [shareId, setShareId] = useState<string | null>(null)
+  /** A short confirmation at the edge of the screen. The agent panel is too far away
+   *  to be the only place a copied link is confirmed. */
+  const [toast, setToast] = useState<string | null>(null)
   /** The agent panel is a drawer: closed until there is something to say. */
   const [agentOpen, setAgentOpen] = useState(false)
   /** The rail collapses so the calendar and the week can use the width. */
@@ -244,17 +247,27 @@ export default function Week() {
     ]
     if (!brand) return out
     const chans = applySchedule(brand.channels, readSchedule())
+    const now = Date.now()
+    const todayIdx = (new Date().getDay() + 6) % 7
+
     for (const c of chans) {
       for (const rule of (c.postingSchedule ?? []) as DayRule[]) {
         if (rule.paused) continue
         const idx = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].indexOf(rule.day)
         if (idx < 0) continue
-        for (const t of rule.times) out[idx].push({ channelId: c.id, service: c.service, time: t })
+        for (const t of rule.times) {
+          const [h, m] = t.split(':').map(Number)
+          // A slot that has already gone is not a slot you can write into, so the
+          // list only offers times still ahead of now.
+          const at = zonedSlot(c.timezone ?? 'UTC', offset * 7 + idx - todayIdx, h ?? 9, m ?? 0)
+          if (at.getTime() <= now) continue
+          out[idx].push({ channelId: c.id, service: c.service, time: t })
+        }
       }
     }
     for (const d of out) d.sort((a, b) => a.time.localeCompare(b.time))
     return out
-  }, [brand])
+  }, [brand, offset])
 
   /** The date for a day index in the week on screen. */
   function dayDate(i: number): Date {
@@ -465,6 +478,11 @@ export default function Week() {
     }
   }
 
+  const flash = useCallback((message: string, ms = 3200) => {
+    setToast(message)
+    window.setTimeout(() => setToast(null), ms)
+  }, [])
+
   async function share() {
     if (!brand) return
     const say = (text: string) =>
@@ -479,6 +497,8 @@ export default function Week() {
       say('Plan or write something first — the link carries the calendar, and there is nothing on it yet.')
       return
     }
+
+    flash('Creating the link…', 8000)
 
     try {
       const res = await fetch('/api/share', {
@@ -501,11 +521,14 @@ export default function Week() {
       }
       try {
         await navigator.clipboard.writeText(url)
+        flash('Link copied to your clipboard')
         say(`Link copied. ${posts.length} ${posts.length === 1 ? 'post' : 'posts'} on it. Your client approves in the browser — no Buffer account, and they never see how the drafts were made.`)
       } catch {
+        flash('Link ready — copy it from the agent panel')
         say(`Link ready below. ${posts.length} on it.`)
       }
     } catch (e) {
+      flash((e as Error).message)
       say((e as Error).message)
     }
   }
@@ -572,6 +595,32 @@ export default function Week() {
       }}
     >
       <Curtain />
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            bottom: 26,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            background: 'var(--ink)',
+            color: 'var(--ground)',
+            padding: '11px 20px',
+            borderRadius: 100,
+            fontSize: 13,
+            fontWeight: 500,
+            zIndex: 120,
+            boxShadow: '0 12px 34px rgba(0,0,0,.3)',
+            animation: 'pop 200ms ease both',
+            pointerEvents: 'none',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {toast}
+        </div>
+      )}
       {/* rail */}
       <Rail brand={brand} collapsed={!railOpen} onToggle={() => setRailOpen((o) => !o)} />
 
@@ -905,6 +954,15 @@ export default function Week() {
                 >
                   <span className="lamp lamp-ok" />
                   <PlatformIcon service={d.service} size={13} />
+                  {d.imageUrl && (
+                    <img
+                      src={d.imageUrl}
+                      alt=""
+                      width={26}
+                      height={26}
+                      style={{ borderRadius: 5, objectFit: 'cover', flex: '0 0 auto' }}
+                    />
+                  )}
                   <span
                     className="prose"
                     style={{

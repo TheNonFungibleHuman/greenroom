@@ -204,6 +204,12 @@ export default function Preflight({
         style={{
           width: 'min(1320px, 97vw)',
           maxHeight: '92svh',
+          // This dialog is a grid item of the overlay, and a grid item's min-height is
+          // `auto`, which resolves to its content. In CSS a resolved min-height BEATS
+          // max-height, so the dialog grew to the height of everything inside it and
+          // hung off both edges of the screen. min-height: 0 lets max-height win.
+          minHeight: 0,
+          minWidth: 0,
           background: 'var(--surface)',
           borderRadius: 18,
           display: 'grid',

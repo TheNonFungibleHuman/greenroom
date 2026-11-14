@@ -71,7 +71,11 @@ export async function POST(req: Request) {
         : read.channels,
     }
 
-    // Every open slot across every channel, flattened and ordered by time.
+    // Every open slot across every channel, flattened and ordered by time. Slots
+    // that have already gone are dropped: planning "Monday 09:00" on a Thursday
+    // produces a draft due in the past, which Buffer refuses and the calendar draws
+    // in a day that has already happened.
+    const now = Date.now()
     const allSlots = brand.channels
       .flatMap((c) =>
         slotsForWeek(c, weekOffset).map((at) => ({
@@ -79,6 +83,7 @@ export async function POST(req: Request) {
           at,
         })),
       )
+      .filter((s) => s.at.getTime() > now)
       .sort((a, b) => a.at.getTime() - b.at.getTime())
 
     // Planning "the week" means spreading across the week, not filling the first
