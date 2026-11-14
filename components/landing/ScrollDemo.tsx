@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useRef, useState } from 'react'
 
@@ -15,26 +15,26 @@ const STEPS = [
   {
     id: 'read',
     kicker: 'Step one',
-    title: 'It starts with the account',
-    body: 'Twenty four posts, four channels, the posting schedule each one keeps and its timezone. That is the brief, and you did not have to write it.',
+    title: 'Connect the account you already run',
+    body: 'Twenty four posts, four channels, the posting schedule each one keeps and its timezone. Greenroom reads all of it, so the week starts from the account rather than from a blank page.',
   },
   {
     id: 'brief',
     kicker: 'Step two',
-    title: 'You get a description you can argue with',
-    body: 'What the account is, who it is for, what it is about, what it never does. Every draft after this is written against those lines, so the posts sound like one account and not like a model.',
+    title: 'Write the week, or let it draft',
+    body: 'Open the empty slots and write into them yourself, or ask for a first draft in the account voice. Either way you edit before anything leaves, and either way the rest of this works the same.',
   },
   {
     id: 'week',
     kicker: 'Step three',
-    title: 'Each post is checked before you see it',
-    body: 'The character limit for that channel, a slot in that channel timezone, and a flag when a post will look thin without an image.',
+    title: 'Every post is checked against its channel',
+    body: 'The character limit for that network, a slot in that channel timezone, and a flag when a post will look thin without an image. You see the problem here, not after it publishes.',
   },
   {
     id: 'client',
     kicker: 'Step four',
-    title: 'Nothing publishes without your client',
-    body: 'Everything goes to Buffer as a draft. Your client reads the calendar from one link, comments on the post they mean, and approves. It lands back in Buffer.',
+    title: 'Your client works on the same calendar',
+    body: 'One link, no Buffer account needed. They open the month, comment on the post they mean, and approve it. You get the note in your week, and nothing schedules in Buffer until they say yes.',
   },
 ] as const
 
