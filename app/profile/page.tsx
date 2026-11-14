@@ -81,29 +81,21 @@ export default function Profile() {
   }
 
   function signOut() {
-    clearBrand()
+    // Clear every key this app writes, not a list that goes stale as the app grows.
     try {
-      for (const k of [
-        'gr-brief',
-        'gr-voice',
-        'gr-schedule',
-        'gr-share-id',
-        'gr-week-drafts',
-        'gr-week-sent',
-        'gr-week-items',
-      ]) {
-        localStorage.removeItem(k)
-      }
       for (const k of Object.keys(localStorage)) {
-        if (k.startsWith('gr-week-')) localStorage.removeItem(k)
+        if (k.startsWith('gr-')) localStorage.removeItem(k)
       }
-      sessionStorage.removeItem('gr-curtain')
+      for (const k of Object.keys(sessionStorage)) {
+        if (k.startsWith('gr-')) sessionStorage.removeItem(k)
+      }
     } catch {
-      /* storage may be blocked; leaving still works */
+      /* storage may be blocked; the server side still clears */
     }
-    router.replace('/')
+    clearBrand()
+    // The server clears the session cookie and the "connected before" record.
+    window.location.href = '/api/auth/signout'
   }
-
   const isClient = brand?.accountType === 'client'
   const effective = brand ? applySchedule(brand.channels, overrides) : []
 

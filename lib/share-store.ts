@@ -52,6 +52,20 @@ export async function putJson(pathname: string, data: unknown, maxAge = 30): Pro
   return res.ok
 }
 
+/** Remove an object. Best effort: a read-only or suspended store just leaves it. */
+export async function deleteJson(pathname: string): Promise<boolean> {
+  const token = TOKEN()
+  if (!token) return false
+  try {
+    const res = await fetch(`${BASE}/${pathname}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${token}`, 'x-api-version': '7' },
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
 export async function getJson<T>(pathname: string): Promise<T | null> {
   const token = TOKEN()
   if (!token) return null

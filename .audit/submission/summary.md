@@ -1,34 +1,28 @@
-# Greenroom — submission summary (~300 words)
+# Project summary
 
-**The problem.** A freelancer running social for four or five clients has to keep
-every calendar full, in each client's voice, and get each post approved. Generic AI
-makes that worse: it writes posts that could belong to anyone, ignores what the
-account has actually been saying, and does not know which days the channel posts on.
-So the freelancer still writes everything by hand and uses AI as a thesaurus.
+**The problem.** Getting a client to approve the work is the part that breaks. A freelancer writes
+six posts, then sends them out for sign-off across email, a group chat, a voice note and a call.
+Nobody is sure which version is current. By the time the client replies, the slot has passed and the
+week is half written.
 
-**Who it is for.** Freelancers and small agencies managing social for client
-accounts — and solo creators who want a week planned without writing it from zero.
+**Who it is for.** Freelancers, social media managers and small studios running content for client
+accounts, and solo creators planning their own.
 
-**What it does.** Greenroom reads the account's real Buffer history and posting
-schedule, then writes a description of the account: what it is, who it is for, what
-it is about, what it never does. That brief goes into every draft, so a travel agency
-gets posts about pacing a trip and a finance creator gets posts about a pension
-question — not the same motivational filler.
+**What it does.** Greenroom gives the freelancer and the client one shared content calendar. The
+freelancer plans a week into the account's real Buffer posting schedule, which Greenroom reads along
+with the account's post history. They can write the posts themselves, or ask for a first draft,
+which is written from that history and a short description of what the account is for and how it
+sounds. Every post is checked against its channel's character limit and timezone before it goes
+anywhere. Then they share one link. The client opens the calendar, leaves a note on any post, and
+approves it. That note appears in the freelancer's week and as a note in Buffer. Nothing is scheduled
+until the client approves. The calendar, the notes and the approval work the same with or without the
+AI, so the AI decides only who writes the first draft.
 
-It plans a week into the real posting schedule, one post per slot, rotating the
-account's subjects so six posts cannot say one thing six times. Each post is
-previewed on that platform's own chrome, at that channel's limit, in that channel's
-timezone. One post can be adapted across channels. Sending to review creates a real
-draft in Buffer, so nothing publishes without a human.
+**Parts of the Buffer API.** Channels and their posting schedules, including timezone. Content item
+drafts, and promotion of a draft into a scheduled post. Collaboration notes, so a client's comment
+lands in Buffer and not only in our own database. Threads through `metadata.twitter.thread`, and
+organization members for attribution.
 
-The client gets a link to the shared calendar, not a single post. They open any post,
-leave a note, and approve. The note reaches the owner in their week view and in
-Buffer as a mention.
-
-**Buffer API.** Channels and posting schedules (with timezone), post creation with
-scheduling and X threads via `metadata.twitter.thread`, draft content items, and
-notes with mention annotations.
-
-**What is next.** Completing OAuth for a live account, syncing published history back
-into the calendar, and using engagement to suggest the pillar mix instead of only
-inferring it.
+**What I would build next.** A live two-way sync of published history, so the calendar shows what
+actually went out and not only what was planned, and reading engagement back so the next week's mix
+is suggested by what worked rather than inferred from what was written.

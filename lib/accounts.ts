@@ -1,4 +1,4 @@
-import { getJson, putJson } from './share-store'
+﻿import { deleteJson, getJson, putJson } from './share-store'
 
 /**
  * Who has connected a Buffer account before.
@@ -40,4 +40,16 @@ export async function rememberAccount(record: Omit<AccountRecord, 'firstConnecte
   }
   await putJson(keyFor(record.orgId), next, 0)
   return next
+}
+
+/**
+ * Remove the record, so this Buffer account looks like it has never connected.
+ *
+ * Sign out is the only caller. Without it, signing up again with the same account is
+ * treated as a returning account and pushed to sign in, which is confusing the first
+ * time somebody wants a clean start.
+ */
+export async function forgetAccount(orgId: string): Promise<boolean> {
+  if (!orgId) return false
+  return deleteJson(keyFor(orgId))
 }

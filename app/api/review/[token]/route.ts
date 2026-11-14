@@ -1,13 +1,49 @@
-﻿import { NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { readShareToken, type SharedPost } from '@/lib/review'
 import { isShareId, appendNote, readNotes, readShare } from '@/lib/share-store'
-import { addNote, listMembers, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
+import { addNote, createDraftItem, listMembers, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
+import { getSession } from '@/lib/session'
+import { randomBytes } from 'crypto'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 type Ctx = { params: Promise<{ token: string }> }
+
+/** Deterministic, so a retried approve reuses the item instead of making a second one. */
+function stableUuid(seed: string): string {
+  let h = 0x811c9dc5
+  const out: number[] = []
+  for (let i = 0; i < seed.length; i++) h = ((h ^ seed.charCodeAt(i)) * 0x01000193) >>> 0
+  for (let i = 0; i < 4; i++) {
+    h = (h * 0x01000193) >>> 0
+    out.push((h >>> 24) & 0xff, (h >>> 16) & 0xff, (h >>> 8) & 0xff, h & 0xff)
+  }
+  const b = Buffer.from(out.slice(0, 16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const hex = b.toString('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+}
+
+/**
+ * Whether this request can write to Buffer at all.
+ *
+ * The link carries a `demo` flag from the moment it was minted, but that is a fact about
+ * the link, not about the session reading it. A person who connected a real account and
+ * then shared a link must get real writes, so the decision comes from the live session.
+ */
+async function liveOrg(): Promise<string | null> {
+  try {
+    const session = await getSession()
+    if (session.mode !== 'real' || !session.tokens?.access) return null
+    return session.orgId ?? null
+  } catch {
+    return null
+  }
+}
+
 
 /**
  * The client's view of a shared week.
@@ -117,57 +153,86 @@ export async function POST(req: Request, { params }: Ctx) {
   const post = share.posts.find((p) => p.id === body.postId)
   if (!post) return NextResponse.json({ error: 'That post is not part of this link.' }, { status: 404 })
 
+  /** Create the Buffer content item for a shared post that has never been sent. */
+  async function ensureItem(orgId: string, item: SharedPost): Promise<string | null> {
+    if (item.contentItemId) return item.contentItemId
+    const made = await createDraftItem({
+      organizationId: orgId,
+      text: item.text,
+      title: item.pillar ? `${item.pillar} planned` : undefined,
+      targetDate: item.dueAt,
+      imageUrl: item.imageUrl,
+      correlationId: stableUuid(`${token}:${item.id}`),
+    })
+    return made.ok ? made.value.id : null
+  }
+
   if (body.action === 'comment') {
     const text = (body.text ?? '').trim()
     if (!text) return NextResponse.json({ error: 'Write something first.' }, { status: 400 })
 
     const label = body.clientName?.trim() || 'Client'
 
-    // Store it first: the owner's week reads this to show that a note is waiting,
-    // and in the demo it is the only copy.
+    // Store it first: the owner's week reads this to show that a note is waiting, and
+    // it is the record of the conversation if Buffer is unreachable.
     if (isShareId(token)) {
       await appendNote(token, { postId: post.id, authorName: label, text })
     }
 
-    if (share.demo || !post.contentItemId) {
-      return NextResponse.json({ ok: true, simulated: true, mentioned: share.orgName })
+    const orgId = await liveOrg()
+    if (!orgId) {
+      return NextResponse.json({ ok: true, simulated: true, stored: true, mentioned: share.orgName })
     }
 
-    // The note goes to Buffer as the client wrote it — no @mention, no "Client:"
-    // prefix. Both were our invention; Buffer needs neither to attach the note to the
-    // content item, and they made the same comment look like two different notes when
-    // it came back from Buffer and from our own store.
-    const res = await addNote({
-      contentItemId: post.contentItemId,
-      text,
-    })
+    const itemId = await ensureItem(orgId, post)
+    if (!itemId) {
+      return NextResponse.json(
+        { ok: true, stored: true, simulated: false, message: 'Saved here, but Buffer would not take a draft for it.' },
+        { status: 200 },
+      )
+    }
 
+    const res = await addNote({ contentItemId: itemId, text })
     return NextResponse.json(
       {
         ok: res.ok,
-        ...(res.ok ? { noteId: res.value.id } : { message: res.message }),
+        stored: true,
+        simulated: false,
+        ...(res.ok ? { noteId: res.value.id, contentItemId: itemId } : { message: res.message }),
       },
       { status: res.ok ? 200 : 400 },
     )
   }
 
   if (body.action === 'approve') {
-    if (share.demo || !post.contentItemId) {
+    const orgId = await liveOrg()
+    if (!orgId) {
       return NextResponse.json({ ok: true, simulated: true, scheduled: true })
     }
+
+    const itemId = await ensureItem(orgId, post)
+    if (!itemId) {
+      return NextResponse.json(
+        { ok: false, message: 'Buffer would not take a draft for this post.' },
+        { status: 400 },
+      )
+    }
+
     const res = await promoteDraft({
-      contentItemId: post.contentItemId,
+      contentItemId: itemId,
       posts: [{ channelId: post.channelId, text: post.text, dueAt: post.dueAt }],
     })
+
     return NextResponse.json(
       {
         ok: res.ok,
+        simulated: false,
         scheduled: res.ok,
+        contentItemId: itemId,
         ...(res.ok ? { postId: res.value[0]?.id } : { message: res.message }),
       },
       { status: res.ok ? 200 : 400 },
     )
   }
-
   return NextResponse.json({ error: 'Unknown action.' }, { status: 400 })
 }

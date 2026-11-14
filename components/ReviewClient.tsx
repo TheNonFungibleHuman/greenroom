@@ -57,7 +57,18 @@ export default function ReviewClient({ token }: { token: string }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [approved, setApproved] = useState<Set<string>>(new Set())
+  // Approvals live in Buffer, but the page has no way to ask Buffer which posts are
+  // already scheduled, so the client's own view remembers what it approved. Without
+  // this a reload put every post back to "waiting on you".
+  const approvedKey = `gr-approved-${token}`
+  const [approved, setApproved] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(approvedKey)
+      return new Set(raw ? (JSON.parse(raw) as string[]) : [])
+    } catch {
+      return new Set()
+    }
+  })
   const [flash, setFlash] = useState<string | null>(null)
   const [cursor, setCursor] = useState(() => new Date())
   const [mentionOpen, setMentionOpen] = useState(false)
