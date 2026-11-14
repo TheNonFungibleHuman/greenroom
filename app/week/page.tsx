@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -1154,8 +1154,20 @@ export default function Week() {
           queued={queued}
           atLimit={atLimit}
           notes={clientNotes[preflight.id] ?? []}
-          onClose={() => setPreflight(null)}
+          onClose={() => {
+            setPreflight(null)
+            setFocusId(null)
+          }}
           onSend={sendToReview}
+          onUpdate={(patch) =>
+            setDrafts((list) =>
+              list.map((x) =>
+                x.id === preflight.id
+                  ? { ...x, ...patch, chars: (patch.text ?? x.text).length }
+                  : x,
+              ),
+            )
+          }
         />
       )}
 

@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import PostPreview from './PostPreview'
@@ -41,6 +41,7 @@ export default function Preflight({
   notes,
   onClose,
   onSend,
+  onUpdate,
 }: {
   draft: Draft
   channels: Channel[]
@@ -50,6 +51,9 @@ export default function Preflight({
   notes?: Array<{ id: string; authorName: string; text: string; createdAt: string }>
   onClose: () => void
   onSend: (draft: Draft) => void
+  /** Writes an edit back to the week as it happens, so closing the dialog does not
+   *  throw the edit away. Adding an image used to be lost the moment you left. */
+  onUpdate?: (patch: Partial<Draft>) => void
 }) {
   const [text, setText] = useState(draft.text)
   const [imageUrl, setImageUrl] = useState(draft.imageUrl ?? '')
@@ -176,6 +180,7 @@ export default function Preflight({
         return
       }
       setImageUrl(body.url)
+      onUpdate?.({ imageUrl: body.url })
     } catch {
       setUploadNote('That upload did not work.')
     } finally {
@@ -398,7 +403,10 @@ export default function Preflight({
 
           <textarea
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value)
+              onUpdate?.({ text: e.target.value, chars: e.target.value.length })
+            }}
             rows={7}
             aria-label="Post text"
             style={{
@@ -500,7 +508,10 @@ export default function Preflight({
                 value={urlDraft}
                 onChange={(e) => setUrlDraft(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && urlDraft.trim()) setImageUrl(urlDraft.trim())
+                  if (e.key === 'Enter' && urlDraft.trim()) {
+                  setImageUrl(urlDraft.trim())
+                  onUpdate?.({ imageUrl: urlDraft.trim() })
+                }
                 }}
                 placeholder="or paste an image URL"
                 style={{
@@ -522,6 +533,7 @@ export default function Preflight({
                 onClick={() => {
                   setImageUrl('')
                   setMedia(null)
+                  onUpdate?.({ imageUrl: undefined })
                 }}
                 style={{
                   alignSelf: 'flex-start',
