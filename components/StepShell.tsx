@@ -1,8 +1,9 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import Logo from '@/components/Logo'
 import Rail from '@/components/Rail'
+import ThemeSwitcher from '@/components/ThemeSwitcher'
 import { readBrand } from '@/lib/client-store'
 import type { Brand } from '@/lib/data'
 
@@ -63,7 +64,10 @@ export default function StepShell({
     <main style={shell}>
       <header style={head}>
         <Logo withWordmark size={24} wordmarkSize={19} />
-        <span style={stepStyle}>{step}</span>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
+          <ThemeSwitcher compact />
+          <span style={stepStyle}>{step}</span>
+        </div>
       </header>
       <div style={center}>
         <div style={{ width, display: 'flex', flexDirection: 'column', gap: 20 }}>{children}</div>

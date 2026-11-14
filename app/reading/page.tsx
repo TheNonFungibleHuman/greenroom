@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import PlatformIcon from '@/components/PlatformIcon'
+import ThemeSwitcher from '@/components/ThemeSwitcher'
 import BrandBriefEditor from '@/components/BrandBriefEditor'
 import { platform } from '@/lib/platforms'
 import { saveBrand } from '@/lib/client-store'
@@ -137,9 +138,12 @@ export default function Reading() {
     >
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Logo withWordmark size={24} wordmarkSize={19} />
-        <span style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>
-          {state.kind === 'ready' ? 'Read' : state.kind === 'error' ? 'Something stopped' : 'Reading your history'}
-        </span>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
+          <ThemeSwitcher compact />
+          <span style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>
+            {state.kind === 'ready' ? 'Read' : state.kind === 'error' ? 'Something stopped' : 'Reading your history'}
+          </span>
+        </div>
       </header>
 
       <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>

@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 
@@ -15,6 +15,9 @@ export default function ThemeSwitcher({ compact = false }: { compact?: boolean }
   useEffect(() => {
     const stored = localStorage.getItem('gr-theme') || 'stage'
     setTheme(stored)
+    // The layout's bootstrap sets this before paint; re-applying is harmless and covers
+    // any entry point that rendered outside it.
+    document.documentElement.setAttribute('data-theme', stored)
   }, [])
 
   function pick(id: string) {

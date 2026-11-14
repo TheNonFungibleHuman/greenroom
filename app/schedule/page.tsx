@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
+import ThemeSwitcher from '@/components/ThemeSwitcher'
 import ScheduleEditor from '@/components/ScheduleEditor'
 import { readBrand } from '@/lib/client-store'
 import { readSchedule, saveSchedule, type ScheduleOverride } from '@/lib/schedule'
@@ -39,7 +40,10 @@ export default function Schedule() {
     <main style={shell}>
       <header style={head}>
         <Logo withWordmark size={24} wordmarkSize={19} />
-        <span style={step}>Step 3 of 3</span>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
+          <ThemeSwitcher compact />
+          <span style={step}>Step 3 of 3</span>
+        </div>
       </header>
 
       <div style={center}>
