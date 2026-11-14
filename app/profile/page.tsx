@@ -80,8 +80,13 @@ export default function Profile() {
     flash()
   }
 
+  /** End the session. The account, the connected-before record and the local setup stay. */
   function signOut() {
-    // Clear every key this app writes, not a list that goes stale as the app grows.
+    window.location.href = '/api/auth/signout'
+  }
+
+  /** The destructive one. Only this makes the account new again. */
+  async function deleteAccount() {
     try {
       for (const k of Object.keys(localStorage)) {
         if (k.startsWith('gr-')) localStorage.removeItem(k)
@@ -93,8 +98,13 @@ export default function Profile() {
       /* storage may be blocked; the server side still clears */
     }
     clearBrand()
-    // The server clears the session cookie and the "connected before" record.
-    window.location.href = '/api/auth/signout'
+    try {
+      const res = await fetch('/api/auth/delete', { method: 'POST' })
+      const body = await res.json()
+      window.location.href = body?.redirect ?? '/'
+    } catch {
+      window.location.href = '/'
+    }
   }
   const isClient = brand?.accountType === 'client'
   const effective = brand ? applySchedule(brand.channels, overrides) : []
@@ -193,9 +203,24 @@ export default function Profile() {
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 13.5, fontWeight: 600 }}>Sign out</div>
                     <div style={{ fontSize: 12, color: 'var(--ink-subtle)', marginTop: 2 }}>
+                      Ends this session. Your account, its setup and your Buffer drafts stay exactly
+                      where they are.
+                    </div>
+                  </div>
+                  <button className="btn-ghost" onClick={signOut} style={small}>
+                    Sign out
+                  </button>
+                </div>
+
+                <div style={{ height: 1, background: 'var(--line)' }} />
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>Delete account</div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-subtle)', marginTop: 2 }}>
                       {confirmOut
-                        ? 'This clears what is stored in this browser. You can start again any time.'
-                        : 'Ends this session and clears what is stored in this browser.'}
+                        ? 'Removes the account and its setup from Greenroom. Your drafts and posts stay in Buffer.'
+                        : 'Makes this account new again. Your drafts and posts stay in Buffer.'}
                     </div>
                   </div>
                   {confirmOut ? (
@@ -203,13 +228,13 @@ export default function Profile() {
                       <button className="btn-ghost" onClick={() => setConfirmOut(false)} style={small}>
                         Keep
                       </button>
-                      <button className="btn" onClick={signOut} style={small}>
-                        Sign out
+                      <button className="btn" onClick={deleteAccount} style={small}>
+                        Delete
                       </button>
                     </div>
                   ) : (
                     <button className="btn-ghost" onClick={() => setConfirmOut(true)} style={small}>
-                      Sign out
+                      Delete account
                     </button>
                   )}
                 </div>

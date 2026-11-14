@@ -1,28 +1,19 @@
 import { NextResponse } from 'next/server'
-import { clearSession, getSession } from '@/lib/session'
-import { forgetAccount } from '@/lib/accounts'
+import { clearSession } from '@/lib/session'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 /**
- * Sign out, completely.
+ * Sign out, and nothing else.
  *
- * Three things make a person "connected": the session cookie holding the Buffer tokens,
- * the record that this organisation has connected before, and the setup cached in the
- * browser. All three are cleared here, so signing up again after this starts a genuinely
- * new account rather than being pushed to sign in as a returning one.
+ * Ending the session is not the same as removing the account. The record that this
+ * organisation has connected before stays, so signing in again is recognised as
+ * returning rather than treated as a stranger. Deleting the account is a separate
+ * action with its own route and its own warning.
  */
 export async function GET(req: Request) {
   const url = new URL(req.url)
-
-  try {
-    const session = await getSession()
-    if (session.orgId) await forgetAccount(session.orgId)
-  } catch {
-    /* no session, or the store is unreachable: the cookie still gets cleared */
-  }
-
   await clearSession()
   return NextResponse.redirect(new URL('/', url.origin))
 }
