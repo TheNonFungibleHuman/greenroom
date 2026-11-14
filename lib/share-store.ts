@@ -1,5 +1,6 @@
 ﻿import { createHmac, randomBytes } from 'crypto'
 import type { SharePayload } from './review'
+import { kvEnabled, kvGetJson, kvHGetAll, kvHSet, kvSetJson } from './kv'
 
 const TOKEN = () => process.env.BLOB_READ_WRITE_TOKEN
 const BASE = 'https://blob.vercel-storage.com'
@@ -107,12 +108,20 @@ export async function getJson<T>(pathname: string): Promise<T | null> {
  */
 export async function saveShare(payload: SharePayload): Promise<string | null> {
   const id = shareIdFor(payload.orgName, payload.weekOffset)
+  if (kvEnabled()) {
+    const ok = await kvSetJson(`shares:${id}`, payload)
+    return ok ? id : null
+  }
   const ok = await putJson(`shares/${id}.json`, payload)
   return ok ? id : null
 }
 
 export async function readShare(id: string): Promise<SharePayload | null> {
   if (!isShareId(id)) return null
+  if (kvEnabled()) {
+    const hit = await kvGetJson<SharePayload>(`shares:${id}`)
+    if (hit) return hit
+  }
   return getJson<SharePayload>(`shares/${id}.json`)
 }
 
@@ -132,6 +141,24 @@ export async function readNotes(id: string): Promise<NotesByPost> {
   const token = TOKEN()
   if (!token) return {}
 
+  if (kvEnabled()) {
+    // One field per note, so a HGETALL is the whole conversation and no write can
+    // clobber another.
+    const flat = await kvHGetAll(`notes:${id}`)
+    const byPost: NotesByPost = {}
+    for (const raw of Object.values(flat)) {
+      try {
+        const n = JSON.parse(raw) as StoredNote
+        if (n?.postId) (byPost[n.postId] ??= []).push(n)
+      } catch {
+        /* a corrupt field should not hide the rest */
+      }
+    }
+    for (const key of Object.keys(byPost)) {
+      byPost[key].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    }
+    return byPost
+  }
   const byPost: NotesByPost = {}
 
   const collect = (list: StoredNote[]) => {
@@ -198,6 +225,11 @@ export async function appendNote(
     authorName: note.authorName,
     text: note.text,
     createdAt: new Date().toISOString(),
+  }
+
+  if (kvEnabled()) {
+    const ok = await kvHSet(`notes:${id}`, stored.id, JSON.stringify(stored))
+    return ok ? stored : null
   }
 
   // One object per note: a write can never overwrite another note.

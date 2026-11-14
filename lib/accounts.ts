@@ -1,4 +1,5 @@
-﻿import { deleteJson, getJson, putJson } from './share-store'
+import { deleteJson, getJson, putJson } from './share-store'
+import { kvDel, kvEnabled, kvGetJson, kvSetJson } from './kv'
 
 /**
  * Who has connected a Buffer account before.
@@ -22,9 +23,14 @@ export type AccountRecord = {
 }
 
 const keyFor = (orgId: string) => `accounts/${encodeURIComponent(orgId)}.json`
+const kvKey = (orgId: string) => `accounts:${orgId}`
 
 export async function readAccount(orgId: string): Promise<AccountRecord | null> {
   if (!orgId) return null
+  if (kvEnabled()) {
+    const hit = await kvGetJson<AccountRecord>(kvKey(orgId))
+    if (hit) return hit
+  }
   return getJson<AccountRecord>(keyFor(orgId))
 }
 
@@ -38,18 +44,25 @@ export async function rememberAccount(record: Omit<AccountRecord, 'firstConnecte
     firstConnectedAt: existing?.firstConnectedAt ?? now,
     lastSeenAt: now,
   }
-  await putJson(keyFor(record.orgId), next, 0)
+  if (kvEnabled()) {
+    await kvSetJson(kvKey(record.orgId), next)
+  } else {
+    await putJson(keyFor(record.orgId), next, 0)
+  }
   return next
 }
 
 /**
  * Remove the record, so this Buffer account looks like it has never connected.
  *
- * Sign out is the only caller. Without it, signing up again with the same account is
- * treated as a returning account and pushed to sign in, which is confusing the first
- * time somebody wants a clean start.
+ * Only "delete account" calls this. Sign out deliberately keeps the record, so signing
+ * back in is recognised as a returning account rather than a stranger.
  */
 export async function forgetAccount(orgId: string): Promise<boolean> {
   if (!orgId) return false
+  if (kvEnabled()) {
+    const done = await kvDel(kvKey(orgId))
+    if (done) return true
+  }
   return deleteJson(keyFor(orgId))
 }
