@@ -1,4 +1,4 @@
-import { BufferError, getAllPosts, getAccount, getChannels, type Channel, type Post } from './buffer'
+﻿import { BufferError, getAllPosts, getAccount, getChannels, type Channel, type Post } from './buffer'
 import { getSession } from './session'
 import { seedFor, seedPosts, seedChannels, type AccountBrief, type Pillar } from './seed'
 import { classifyPillars, describeAccount, heuristicPillar } from './ai'
@@ -43,7 +43,7 @@ const UNREAD_BRIEF: AccountBrief = {
  * from spending three requests on data that did not change in ten seconds.
  */
 const cache = new Map<string, { at: number; value: Brand }>()
-const TTL = 60_000
+const TTL = 10 * 60_000
 
 function cacheKey(parts: Array<string | undefined>) {
   return parts.filter(Boolean).join(':')
@@ -86,42 +86,50 @@ export async function loadBrand(): Promise<Brand> {
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < TTL) return hit.value
 
-  const account = await getAccount()
-  const org = account.organizations[0]
-  if (!org) {
-    throw new BufferError('This Buffer account has no organization yet.', 'NO_ORGANIZATION')
+  try {
+    const account = await getAccount()
+    const org = account.organizations[0]
+    if (!org) {
+      throw new BufferError('This Buffer account has no organization yet.', 'NO_ORGANIZATION')
+    }
+
+    const channels = await getChannels(org.id)
+    const raw = await getAllPosts(org.id, 3)
+
+    // Two reads of the same history: what it is about, and how it sounds.
+    const [pillars, brief] = await Promise.all([
+      classifyPillars(raw.map((p) => p.text)),
+      describeAccount(raw.map((p) => p.text)),
+    ])
+
+    const posts: BrandPost[] = raw.map((p, i) => ({
+      ...p,
+      pillar: pillars?.[i] ?? heuristicPillar(p.text),
+    }))
+
+    const value: Brand = {
+      mode: 'real',
+      accountType: session.accountType ?? 'personal',
+      orgId: org.id,
+      orgName: org.name,
+      // The person running the account is not the brand. Buffer tells us the org; the
+      // sharer's own name is filled in from the channel members when we have it.
+      ownerName: org.name,
+      brief: brief ?? UNREAD_BRIEF,
+      channels,
+      posts,
+      classified: pillars !== null,
+      readAt: new Date().toISOString(),
+    }
+    cache.set(key, { at: Date.now(), value })
+    return value
+  } catch (err) {
+    // A throttled Buffer should not blank the workspace. If this account has been
+    // read before, the last known week is far more useful than an error screen, and
+    // it costs zero API calls to serve. Writes still fail loudly.
+    if (hit) return hit.value
+    throw err
   }
-
-  const channels = await getChannels(org.id)
-  const raw = await getAllPosts(org.id, 3)
-
-  // Two reads of the same history: what it is about, and how it sounds.
-  const [pillars, brief] = await Promise.all([
-    classifyPillars(raw.map((p) => p.text)),
-    describeAccount(raw.map((p) => p.text)),
-  ])
-
-  const posts: BrandPost[] = raw.map((p, i) => ({
-    ...p,
-    pillar: pillars?.[i] ?? heuristicPillar(p.text),
-  }))
-
-  const value: Brand = {
-    mode: 'real',
-    accountType: session.accountType ?? 'personal',
-    orgId: org.id,
-    orgName: org.name,
-    // The person running the account is not the brand. Buffer tells us the org; the
-    // sharer's own name is filled in from the channel members when we have it.
-    ownerName: org.name,
-    brief: brief ?? UNREAD_BRIEF,
-    channels,
-    posts,
-    classified: pillars !== null,
-    readAt: new Date().toISOString(),
-  }
-  cache.set(key, { at: Date.now(), value })
-  return value
 }
 
 export function channelMap(channels: Channel[]) {

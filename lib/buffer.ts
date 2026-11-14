@@ -79,8 +79,20 @@ export async function gql<T>(
 
   if (res.status === 429) {
     const retry = Number(res.headers.get('retry-after') ?? 0)
+    // A quota that is hours away is a different problem from a burst limit, and
+    // "try again in 22669 seconds" tells nobody anything. Say the clock time.
+    const long = retry > 600
+    const when = retry
+      ? new Date(Date.now() + retry * 1000).toLocaleTimeString('en-GB', {
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'UTC',
+        })
+      : null
     throw new BufferError(
-      `Buffer is rate limiting this app. Try again in ${retry || 'a few'} seconds.`,
+      long && when
+        ? `Buffer's API quota for this app is used up. It frees up around ${when} UTC. The demo uses no Buffer calls.`
+        : `Buffer is rate limiting this app. Try again in ${when ?? 'a few minutes'}.`,
       'RATE_LIMIT_EXCEEDED',
       429,
     )
