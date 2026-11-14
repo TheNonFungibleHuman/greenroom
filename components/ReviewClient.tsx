@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PlatformIcon from '@/components/PlatformIcon'
 import Logo from '@/components/Logo'
 import PostPreview from '@/components/PostPreview'
+import ThemeSwitcher from '@/components/ThemeSwitcher'
 import { platform } from '@/lib/platforms'
 
 type SharedPost = {
@@ -127,8 +128,9 @@ export default function ReviewClient({ token }: { token: string }) {
 
   function onNoteChange(value: string, caret: number) {
     setNote(value)
-    // "@" at the caret, or mid-word, opens the picker — the way it works in a group chat.
-    setMentionOpen(/@[A-Za-z0-9_-]*$/.test(value.slice(0, caret)))
+    // Buffer needs no mention to attach a note to the item, and an @ the client did not
+    // ask for is clutter in their own comment.
+    setMentionOpen(false)
   }
 
   function insertMention(name: string) {
@@ -246,9 +248,12 @@ export default function ReviewClient({ token }: { token: string }) {
               : `shared ${data.orgName}'s content calendar with you`}
           </div>
         </div>
-        <span style={{ marginLeft: 'auto', fontSize: 12.5, color: pending === 0 ? 'var(--ok)' : 'var(--ink-muted)' }}>
-          {pending === 0 ? 'Everything approved' : `${pending} waiting on you`}
-        </span>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
+          <span style={{ fontSize: 12.5, color: pending === 0 ? 'var(--ok)' : 'var(--ink-muted)' }}>
+            {pending === 0 ? 'Everything approved' : `${pending} waiting on you`}
+          </span>
+          <ThemeSwitcher compact />
+        </div>
       </header>
 
       <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 400px', overflow: 'hidden' }}>
@@ -404,11 +409,11 @@ export default function ReviewClient({ token }: { token: string }) {
                 <textarea
                   ref={noteRef}
                   value={note}
-                  onChange={(e) => onNoteChange(e.target.value, e.target.selectionStart ?? 0)}
+                  onChange={(e) => setNote(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Escape') setMentionOpen(false)
                   }}
-                  placeholder={`Leave a note — type @ to address ${data.owner}`}
+                  placeholder="Leave a note"
                   rows={3}
                   aria-label="Leave a note"
                   style={{

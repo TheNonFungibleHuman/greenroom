@@ -58,19 +58,36 @@ export async function GET(_req: Request, { params }: Ctx) {
   // Notes left through this link are stored as well as pushed to Buffer, so they
   // survive in the demo and give the owner's week a way to know a note exists
   // without polling Buffer once per post.
+  //
+  // In live mode that means the same note comes back twice — once from Buffer, once
+  // from the store — so the stored copy is dropped when Buffer already has it. Buffer
+  // prefixes a note with its author, so a suffix match is what lines the two up.
   if (isShareId(token)) {
     const stored = await readNotes(token)
+    const norm = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/^[^:]{1,40}:\s*/, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+
     for (const [postId, list] of Object.entries(stored)) {
-      threads[postId] = [
-        ...(threads[postId] ?? []),
-        ...list.map((n) => ({
+      const already = new Set((threads[postId] ?? []).map((n) => norm(n.text)))
+      const fresh = list
+        .filter((n) => !already.has(norm(n.text)))
+        .map((n) => ({
           id: n.id,
           text: n.text,
           authorName: n.authorName,
           createdAt: n.createdAt,
-        })),
-      ]
+        }))
+      threads[postId] = [...(threads[postId] ?? []), ...fresh]
     }
+  }
+
+  // Oldest first, so a conversation reads in the order it happened.
+  for (const key of Object.keys(threads)) {
+    threads[key].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
   }
 
   return NextResponse.json({
@@ -116,27 +133,18 @@ export async function POST(req: Request, { params }: Ctx) {
       return NextResponse.json({ ok: true, simulated: true, mentioned: share.orgName })
     }
 
-    // Mention the owner so Buffer raises a real notification for them. The name is
-    // theirs, from Buffer, not something the client types.
-    let mention: { urn: string; name: string } | undefined
-    try {
-      const members = await listMembers({ contentItemId: post.contentItemId })
-      const owner = members.find((m) => m.name) ?? members[0]
-      if (owner?.urn) mention = { urn: owner.urn, name: owner.name }
-    } catch {
-      /* the comment still matters more than the mention */
-    }
-
+    // The note goes to Buffer as the client wrote it — no @mention, no "Client:"
+    // prefix. Both were our invention; Buffer needs neither to attach the note to the
+    // content item, and they made the same comment look like two different notes when
+    // it came back from Buffer and from our own store.
     const res = await addNote({
       contentItemId: post.contentItemId,
-      text: label ? `${label}: ${text}` : text,
-      mention,
+      text,
     })
 
     return NextResponse.json(
       {
         ok: res.ok,
-        mentioned: mention?.name,
         ...(res.ok ? { noteId: res.value.id } : { message: res.message }),
       },
       { status: res.ok ? 200 : 400 },
