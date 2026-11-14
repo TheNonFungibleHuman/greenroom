@@ -1,4 +1,4 @@
-import Logo from '@/components/Logo'
+﻿import Logo from '@/components/Logo'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 import ScrollDemo from '@/components/landing/ScrollDemo'
 import HeroWindow from '@/components/landing/HeroWindow'
@@ -112,8 +112,8 @@ export default function Landing() {
               One calendar you and your <em>client</em> both work on.
             </h1>
             <p className="lp-sub">
-              You plan the week. Your client opens the same calendar, comments on the post they mean,
-              and approves it. Nothing reaches Buffer until they do. No screenshots in a thread, no
+              You plan the week. Your client opens the same calendar, leaves a note on any post, and
+              approves it. Nothing reaches Buffer until they do. No screenshots in a thread, no
               chasing, no wondering whether it was signed off.
             </p>
             <div className="lp-cta-row">
@@ -188,7 +188,7 @@ export default function Landing() {
           <section className="lp-section">
             <h2 className="lp-h2">Use the AI or skip it</h2>
             <p className="lp-lede">
-              The shared calendar, the notes and the approval gate work either way. The AI only
+              The shared calendar, the notes and the approval all work the same way. The AI only
               decides who writes the first draft.
             </p>
             <div className="lp-modes">
@@ -196,7 +196,7 @@ export default function Landing() {
                 <span className="tag">With AI</span>
                 <h3>Let it plan the week</h3>
                 <p>
-                  Greenroom reads the account, writes down what it is for and how it sounds, then
+                  Greenroom reads the account, describes what it is for and how it sounds, then
                   fills the schedule it already keeps. You edit every draft before it leaves.
                 </p>
               </div>
@@ -218,10 +218,10 @@ export default function Landing() {
           <h2 className="lp-h2">What it will not do</h2>
           <div className="lp-cols">
             <div className="lp-col">
-              <h3>It will not publish past your client</h3>
+              <h3>It will not publish without your client</h3>
               <p>
-                Every post is created in Buffer as a draft, and scheduling waits for an approval
-                from the shared calendar.
+                Every post is created in Buffer as a draft. It only gets scheduled once your client
+                approves it on the shared calendar.
               </p>
             </div>
             <div className="lp-col">
@@ -234,8 +234,8 @@ export default function Landing() {
             <div className="lp-col">
               <h3>It will not write the week six times</h3>
               <p>
-                Each slot gets a different subject from the account&apos;s list, and drafts already
-                written go back into the next prompt.
+                Each slot gets a different subject from the account&apos;s list, so a week of posts
+                cannot all make the same point.
               </p>
             </div>
           </div>

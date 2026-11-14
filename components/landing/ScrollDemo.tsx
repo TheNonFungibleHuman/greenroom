@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useRef, useState } from 'react'
 
@@ -34,7 +34,7 @@ const STEPS = [
     id: 'client',
     kicker: 'Step four',
     title: 'Your client works on the same calendar',
-    body: 'One link, no Buffer account needed. They open the month, comment on the post they mean, and approve it. You get the note in your week, and nothing schedules in Buffer until they say yes.',
+    body: 'One link, and they do not need a Buffer account. They open the month, leave a note on any post, and approve it. The note appears in your week, and nothing gets scheduled in Buffer until they approve.',
   },
 ] as const
 
