@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PlatformIcon from '@/components/PlatformIcon'
@@ -28,6 +28,8 @@ type Data = {
   demo: boolean
   posts: SharedPost[]
   threads: Record<string, Note[]>
+  /** Post ids already approved. The demo keeps these on the server. */
+  approved?: string[]
 }
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -83,6 +85,11 @@ export default function ReviewClient({ token }: { token: string }) {
     }
     setData(body as Data)
     setSelected((s) => s ?? (body as Data).posts[0]?.id ?? null)
+    // The demo keeps approvals on the server, so a reload can restore them.
+    if (Array.isArray((body as Data).approved)) {
+      const fromServer = new Set<string>((body as Data).approved)
+      setApproved((local) => new Set<string>([...local, ...fromServer]))
+    }
   }, [token])
 
   useEffect(() => {
@@ -184,7 +191,15 @@ export default function ReviewClient({ token }: { token: string }) {
         setFlash(body.simulated ? 'Note saved on this post.' : `Note sent — ${data?.owner ?? 'the studio'} has it.`)
         await load()
       } else {
-        setApproved((a) => new Set(a).add(post.id))
+        setApproved((a) => {
+          const next = new Set(a).add(post.id)
+          try {
+            localStorage.setItem(approvedKey, JSON.stringify([...next]))
+          } catch {
+            /* the page still shows it for this visit */
+          }
+          return next
+        })
         setFlash(
           body.simulated
             ? 'Approved. It goes into the schedule.'

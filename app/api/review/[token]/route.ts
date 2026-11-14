@@ -3,6 +3,7 @@ import { readShareToken, type SharedPost } from '@/lib/review'
 import { isShareId, appendNote, readNotes, readShare } from '@/lib/share-store'
 import { addNote, createDraftItem, listMembers, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
 import { getSession } from '@/lib/session'
+import { DEMO_SHARE_ID, addDemoNote, approveDemoPost, demoApproved, demoSharePayload, demoThreads } from '@/lib/demo-share'
 import { randomBytes } from 'crypto'
 
 export const runtime = 'nodejs'
@@ -58,6 +59,16 @@ async function liveOrg(): Promise<string | null> {
  */
 export async function GET(_req: Request, { params }: Ctx) {
   const { token } = await params
+
+  if (token === DEMO_SHARE_ID) {
+    return NextResponse.json({
+      ...demoSharePayload(),
+      owner: demoSharePayload().ownerName ?? demoSharePayload().orgName,
+      threads: demoThreads(),
+      approved: demoApproved(),
+    })
+  }
+
   const share = isShareId(token) ? await readShare(token) : readShareToken(token)
   if (!share) {
     return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
@@ -138,16 +149,34 @@ export async function GET(_req: Request, { params }: Ctx) {
 
 export async function POST(req: Request, { params }: Ctx) {
   const { token } = await params
-  const share = isShareId(token) ? await readShare(token) : readShareToken(token)
-  if (!share) {
-    return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
-  }
 
   const body = (await req.json().catch(() => ({}))) as {
     action?: 'comment' | 'approve'
     postId?: string
     text?: string
     clientName?: string
+  }
+
+  // The demo calendar has no stored payload to look up, so it is handled before the
+  // lookup rather than after it.
+  if (token === DEMO_SHARE_ID) {
+    const postId = body.postId ?? ''
+    if (body.action === 'comment') {
+      const text = (body.text ?? '').trim()
+      if (!text) return NextResponse.json({ error: 'Write something first.' }, { status: 400 })
+      const note = addDemoNote(postId, body.clientName?.trim() || 'Client', text)
+      return NextResponse.json({ ok: true, stored: true, simulated: true, noteId: note.id })
+    }
+    if (body.action === 'approve') {
+      approveDemoPost(postId)
+      return NextResponse.json({ ok: true, stored: true, simulated: true, scheduled: true })
+    }
+    return NextResponse.json({ error: 'Unknown action.' }, { status: 400 })
+  }
+
+  const share = isShareId(token) ? await readShare(token) : readShareToken(token)
+  if (!share) {
+    return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
   }
 
   const post = share.posts.find((p) => p.id === body.postId)

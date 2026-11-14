@@ -2,6 +2,7 @@
 import { loadBrand } from '@/lib/data'
 import { createShareToken, type SharePayload, type SharedPost } from '@/lib/review'
 import { saveShare } from '@/lib/share-store'
+import { DEMO_SHARE_ID } from '@/lib/demo-share'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -27,9 +28,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Nothing to share yet.' }, { status: 400 })
     }
 
+    // In the demo there is nothing to persist, so the link is a fixed short id and the
+    // payload is rebuilt from the seed when the client opens it.
+    if (brand.mode === 'demo') {
+      return NextResponse.json({ token: DEMO_SHARE_ID, path: `/r/${DEMO_SHARE_ID}`, stored: true })
+    }
+
     const payload: SharePayload = {
       v: 1,
-      demo: brand.mode === 'demo',
+      // Demo returned above, so anything reaching here is a real account.
+      demo: false,
       orgName: brand.orgName,
       ownerName: brand.ownerName,
       weekOffset: body.weekOffset ?? 0,
