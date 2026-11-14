@@ -1,5 +1,6 @@
 import { deleteJson, getJson, putJson } from './share-store'
 import { kvDel, kvEnabled, kvGetJson, kvSetJson } from './kv'
+import { r2Delete, r2Enabled, r2Get, r2Put } from './r2'
 
 /**
  * Who has connected a Buffer account before.
@@ -22,16 +23,30 @@ export type AccountRecord = {
   lastSeenAt: string
 }
 
-const keyFor = (orgId: string) => `accounts/${encodeURIComponent(orgId)}.json`
+const blobKey = (orgId: string) => `accounts/${encodeURIComponent(orgId)}.json`
+const r2Key = (orgId: string) => `accounts/${encodeURIComponent(orgId)}.json`
 const kvKey = (orgId: string) => `accounts:${orgId}`
 
 export async function readAccount(orgId: string): Promise<AccountRecord | null> {
   if (!orgId) return null
+
+  if (r2Enabled()) {
+    const raw = await r2Get(r2Key(orgId))
+    if (raw) {
+      try {
+        return JSON.parse(raw) as AccountRecord
+      } catch {
+        /* fall through */
+      }
+    }
+  }
+
   if (kvEnabled()) {
     const hit = await kvGetJson<AccountRecord>(kvKey(orgId))
     if (hit) return hit
   }
-  return getJson<AccountRecord>(keyFor(orgId))
+
+  return getJson<AccountRecord>(blobKey(orgId))
 }
 
 export async function rememberAccount(record: Omit<AccountRecord, 'firstConnectedAt' | 'lastSeenAt'>) {
@@ -44,11 +59,15 @@ export async function rememberAccount(record: Omit<AccountRecord, 'firstConnecte
     firstConnectedAt: existing?.firstConnectedAt ?? now,
     lastSeenAt: now,
   }
-  if (kvEnabled()) {
+
+  if (r2Enabled()) {
+    await r2Put(r2Key(record.orgId), JSON.stringify(next))
+  } else if (kvEnabled()) {
     await kvSetJson(kvKey(record.orgId), next)
   } else {
-    await putJson(keyFor(record.orgId), next, 0)
+    await putJson(blobKey(record.orgId), next, 0)
   }
+
   return next
 }
 
@@ -60,9 +79,15 @@ export async function rememberAccount(record: Omit<AccountRecord, 'firstConnecte
  */
 export async function forgetAccount(orgId: string): Promise<boolean> {
   if (!orgId) return false
+
+  if (r2Enabled()) {
+    const done = await r2Delete(r2Key(orgId))
+    if (done) return true
+  }
   if (kvEnabled()) {
     const done = await kvDel(kvKey(orgId))
     if (done) return true
   }
-  return deleteJson(keyFor(orgId))
+
+  return deleteJson(blobKey(orgId))
 }

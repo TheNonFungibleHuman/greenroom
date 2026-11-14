@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { r2Enabled, r2PublicUrl, r2Put } from '@/lib/r2'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -7,22 +8,25 @@ const MAX_BYTES = 8 * 1024 * 1024
 const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 
 /**
- * Buffer has no upload endpoint — it fetches media from a public URL when the post
- * publishes. So "upload" means: we store the file somewhere publicly reachable and
- * hand Buffer that URL.
+ * Buffer has no upload endpoint. It fetches media from a public URL when the post
+ * publishes, so "upload" means: store the file where anyone can read it and hand
+ * Buffer that URL.
  *
- * Vercel Blob is the storage. It is addressed over its REST API rather than the
- * SDK so this route stays dependency-free. If no store is attached, the route says
- * so plainly and the UI falls back to pasting a URL.
+ * Cloudflare R2 is preferred, because the same bucket also holds the shared weeks and
+ * notes: one provider, and images get a permanent public URL with no egress bill. The
+ * Vercel Blob path stays as a fallback for a project that has not moved yet. When
+ * neither is configured the route says so plainly and the UI falls back to pasting a
+ * URL, which always works.
  */
 export async function POST(req: Request) {
-  const token = process.env.BLOB_READ_WRITE_TOKEN
-  if (!token) {
+  const blobToken = process.env.BLOB_READ_WRITE_TOKEN
+
+  if (!r2Enabled() && !blobToken) {
     return NextResponse.json(
       {
         error: 'no_storage',
         message:
-          'Image upload is not configured yet. Add a Vercel Blob store to this project, or paste an image URL instead.',
+          'Image upload is not configured. Add Cloudflare R2 (or a Vercel Blob store), or paste an image URL instead.',
       },
       { status: 501 },
     )
@@ -48,17 +52,30 @@ export async function POST(req: Request) {
 
   const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-60)
   const path = `greenroom/${Date.now()}-${safe}`
+  const bytes = Buffer.from(await file.arrayBuffer())
+
+  if (r2Enabled()) {
+    const ok = await r2Put(path, bytes, file.type)
+    const url = r2PublicUrl(path)
+    if (!ok || !url) {
+      return NextResponse.json(
+        { error: 'store_failed', message: 'The image could not be stored. Try again, or paste a URL.' },
+        { status: 502 },
+      )
+    }
+    return NextResponse.json({ url })
+  }
 
   const res = await fetch(`https://blob.vercel-storage.com/${path}`, {
     method: 'PUT',
     headers: {
-      authorization: `Bearer ${token}`,
+      authorization: `Bearer ${blobToken}`,
       'x-content-type': file.type,
       'x-api-version': '7',
       // A random suffix means two files with the same name never collide.
       'x-add-random-suffix': '1',
     },
-    body: await file.arrayBuffer(),
+    body: bytes,
   })
 
   if (!res.ok) {

@@ -1,6 +1,7 @@
-﻿import { createHmac, randomBytes } from 'crypto'
+import { createHmac, randomBytes } from 'crypto'
 import type { SharePayload } from './review'
 import { kvEnabled, kvGetJson, kvHGetAll, kvHSet, kvSetJson } from './kv'
+import { r2Delete, r2Enabled, r2Get, r2List, r2Put } from './r2'
 
 const TOKEN = () => process.env.BLOB_READ_WRITE_TOKEN
 const BASE = 'https://blob.vercel-storage.com'
@@ -108,6 +109,10 @@ export async function getJson<T>(pathname: string): Promise<T | null> {
  */
 export async function saveShare(payload: SharePayload): Promise<string | null> {
   const id = shareIdFor(payload.orgName, payload.weekOffset)
+  if (r2Enabled()) {
+    const ok = await r2Put(`shares/${id}.json`, JSON.stringify(payload))
+    return ok ? id : null
+  }
   if (kvEnabled()) {
     const ok = await kvSetJson(`shares:${id}`, payload)
     return ok ? id : null
@@ -118,6 +123,16 @@ export async function saveShare(payload: SharePayload): Promise<string | null> {
 
 export async function readShare(id: string): Promise<SharePayload | null> {
   if (!isShareId(id)) return null
+  if (r2Enabled()) {
+    const raw = await r2Get(`shares/${id}.json`)
+    if (raw) {
+      try {
+        return JSON.parse(raw) as SharePayload
+      } catch {
+        /* fall through to the other backends */
+      }
+    }
+  }
   if (kvEnabled()) {
     const hit = await kvGetJson<SharePayload>(`shares:${id}`)
     if (hit) return hit
@@ -138,8 +153,25 @@ export type NotesByPost = Record<string, StoredNote[]>
  */
 export async function readNotes(id: string): Promise<NotesByPost> {
   if (!isShareId(id)) return {}
-  const token = TOKEN()
-  if (!token) return {}
+
+  if (r2Enabled()) {
+    const keys = await r2List(`notes/${id}/`)
+    const byPost: NotesByPost = {}
+    for (const key of keys) {
+      const raw = await r2Get(key)
+      if (!raw) continue
+      try {
+        const n = JSON.parse(raw) as StoredNote
+        if (n?.postId) (byPost[n.postId] ??= []).push(n)
+      } catch {
+        /* a corrupt object should not hide the rest */
+      }
+    }
+    for (const key of Object.keys(byPost)) {
+      byPost[key].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    }
+    return byPost
+  }
 
   if (kvEnabled()) {
     // One field per note, so a HGETALL is the whole conversation and no write can
@@ -159,6 +191,11 @@ export async function readNotes(id: string): Promise<NotesByPost> {
     }
     return byPost
   }
+
+  // The Vercel Blob path, which needs its token.
+  const token = TOKEN()
+  if (!token) return {}
+
   const byPost: NotesByPost = {}
 
   const collect = (list: StoredNote[]) => {
@@ -225,6 +262,12 @@ export async function appendNote(
     authorName: note.authorName,
     text: note.text,
     createdAt: new Date().toISOString(),
+  }
+
+  if (r2Enabled()) {
+    const key = `notes/${id}/${stored.id}.json`
+    const ok = await r2Put(key, JSON.stringify(stored))
+    return ok ? stored : null
   }
 
   if (kvEnabled()) {
