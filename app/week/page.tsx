@@ -468,8 +468,7 @@ export default function Week() {
    * with one button on it: every slot the schedule would fill, per day, ready to be
    * written into or filled by the agent.
    */
-  /** Every slot the schedule opens in a given week, per day index. */
-  const slotsAt = useCallback((off: number) => {
+  const emptySlots = useMemo(() => {
     const out: Array<Array<{ channelId: string; service: string; time: string }>> = [
       [],
       [],
@@ -493,7 +492,7 @@ export default function Week() {
           const [h, m] = t.split(':').map(Number)
           // A slot that has already gone is not a slot you can write into, so the
           // list only offers times still ahead of now.
-          const at = zonedSlot(c.timezone ?? 'UTC', off * 7 + idx - todayIdx, h ?? 9, m ?? 0)
+          const at = zonedSlot(c.timezone ?? 'UTC', offset * 7 + idx - todayIdx, h ?? 9, m ?? 0)
           if (at.getTime() <= now) continue
           out[idx].push({ channelId: c.id, service: c.service, time: t })
         }
@@ -501,43 +500,7 @@ export default function Week() {
     }
     for (const d of out) d.sort((a, b) => a.time.localeCompare(b.time))
     return out
-  }, [brand])
-
-  const emptySlots = useMemo(() => slotsAt(offset), [slotsAt, offset])
-
-  /**
-   * Open on a week you can actually write into.
-   *
-   * Opening on the current week is only right when the current week still has slots
-   * ahead of it. On a Sunday, or on any week whose days are all paused, that lands on a
-   * dead calendar that says "every slot has already passed" — which reads like the
-   * product is broken rather than like the week is over. Jump forward to the first week
-   * with work in it instead, once, and only when nobody asked for a specific week.
-   */
-  const autoJumped = useRef(false)
-  useEffect(() => {
-    if (!brand || autoJumped.current) return
-    autoJumped.current = true
-
-    const asked = Number(new URLSearchParams(window.location.search).get('w') ?? '0')
-    if (Number.isFinite(asked) && asked > 0) return
-
-    // A week with a plan on it stays where it is, even if its slots have passed.
-    try {
-      const saved = localStorage.getItem(`gr-week-drafts-${weekScope}-0`)
-      if (saved && (JSON.parse(saved) as Draft[]).length) return
-    } catch {
-      /* unreadable storage is not a reason to move them */
-    }
-
-    if (slotsAt(0).some((d) => d.length > 0)) return
-    for (let off = 1; off <= 8; off++) {
-      if (slotsAt(off).some((d) => d.length > 0)) {
-        setOffset(off)
-        return
-      }
-    }
-  }, [brand, slotsAt, setOffset, weekScope])
+  }, [brand, offset])
 
   /** The date for a day index in the week on screen. */
   function dayDate(i: number): Date {
