@@ -1,4 +1,4 @@
-import type { Channel, Post } from './buffer'
+﻿import type { Channel, Post } from './buffer'
 import { addDays, mondayIn, zonedInstant } from './tz'
 
 export type Pillar = 'Educational' | 'Product' | 'Personal' | 'Opinion'
@@ -74,8 +74,8 @@ const PERSONAL_CHANNELS: Channel[] = [
       { day: 'wed', paused: true, times: [] },
       { day: 'thu', paused: false, times: ['09:00'] },
       { day: 'fri', paused: true, times: [] },
-      { day: 'sat', paused: true, times: [] },
-      { day: 'sun', paused: true, times: [] },
+      { day: 'sat', paused: false, times: ['10:00'] },
+      { day: 'sun', paused: false, times: ['16:00'] },
     ],
   },
   {
@@ -91,8 +91,11 @@ const PERSONAL_CHANNELS: Channel[] = [
       { day: 'wed', paused: false, times: ['14:30'] },
       { day: 'thu', paused: false, times: ['14:30'] },
       { day: 'fri', paused: false, times: ['14:30'] },
-      { day: 'sat', paused: true, times: [] },
-      { day: 'sun', paused: true, times: [] },
+      // Weekends are open on this one channel. Every other channel pauses them,
+      // which is realistic, but it left the demo with nothing to plan at all on a
+      // Saturday — the rest of the week has passed and the weekend was closed.
+      { day: 'sat', paused: false, times: ['11:00'] },
+      { day: 'sun', paused: false, times: ['11:00'] },
     ],
   },
   {
@@ -108,8 +111,8 @@ const PERSONAL_CHANNELS: Channel[] = [
       { day: 'wed', paused: true, times: [] },
       { day: 'thu', paused: false, times: ['10:00'] },
       { day: 'fri', paused: true, times: [] },
-      { day: 'sat', paused: true, times: [] },
-      { day: 'sun', paused: true, times: [] },
+      { day: 'sat', paused: false, times: ['10:00'] },
+      { day: 'sun', paused: false, times: ['16:00'] },
     ],
   },
   {
@@ -125,8 +128,8 @@ const PERSONAL_CHANNELS: Channel[] = [
       { day: 'wed', paused: false, times: ['09:00'] },
       { day: 'thu', paused: true, times: [] },
       { day: 'fri', paused: false, times: ['09:00'] },
-      { day: 'sat', paused: true, times: [] },
-      { day: 'sun', paused: true, times: [] },
+      { day: 'sat', paused: false, times: ['10:00'] },
+      { day: 'sun', paused: false, times: ['16:00'] },
     ],
   },
 ]
@@ -185,8 +188,8 @@ const CLIENT_CHANNELS: Channel[] = [
       { day: 'wed', paused: true, times: [] },
       { day: 'thu', paused: false, times: ['09:00'] },
       { day: 'fri', paused: true, times: [] },
-      { day: 'sat', paused: true, times: [] },
-      { day: 'sun', paused: true, times: [] },
+      { day: 'sat', paused: false, times: ['10:00'] },
+      { day: 'sun', paused: false, times: ['16:00'] },
     ],
   },
   {
@@ -202,8 +205,11 @@ const CLIENT_CHANNELS: Channel[] = [
       { day: 'wed', paused: false, times: ['14:30'] },
       { day: 'thu', paused: false, times: ['14:30'] },
       { day: 'fri', paused: false, times: ['14:30'] },
-      { day: 'sat', paused: true, times: [] },
-      { day: 'sun', paused: true, times: [] },
+      // Weekends are open on this one channel. Every other channel pauses them,
+      // which is realistic, but it left the demo with nothing to plan at all on a
+      // Saturday — the rest of the week has passed and the weekend was closed.
+      { day: 'sat', paused: false, times: ['11:00'] },
+      { day: 'sun', paused: false, times: ['11:00'] },
     ],
   },
   {
@@ -219,8 +225,8 @@ const CLIENT_CHANNELS: Channel[] = [
       { day: 'wed', paused: true, times: [] },
       { day: 'thu', paused: false, times: ['10:00'] },
       { day: 'fri', paused: true, times: [] },
-      { day: 'sat', paused: true, times: [] },
-      { day: 'sun', paused: true, times: [] },
+      { day: 'sat', paused: false, times: ['10:00'] },
+      { day: 'sun', paused: false, times: ['16:00'] },
     ],
   },
   {
@@ -236,8 +242,8 @@ const CLIENT_CHANNELS: Channel[] = [
       { day: 'wed', paused: false, times: ['09:00'] },
       { day: 'thu', paused: true, times: [] },
       { day: 'fri', paused: false, times: ['09:00'] },
-      { day: 'sat', paused: true, times: [] },
-      { day: 'sun', paused: true, times: [] },
+      { day: 'sat', paused: false, times: ['10:00'] },
+      { day: 'sun', paused: false, times: ['16:00'] },
     ],
   },
 ]

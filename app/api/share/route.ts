@@ -1,7 +1,8 @@
-﻿import { NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
+import { randomBytes } from 'crypto'
 import { loadBrand } from '@/lib/data'
 import { createShareToken, type SharePayload, type SharedPost } from '@/lib/review'
-import { saveShare } from '@/lib/share-store'
+import { saveShare, saveShareAs } from '@/lib/share-store'
 import { DEMO_SHARE_ID } from '@/lib/demo-share'
 
 export const runtime = 'nodejs'
@@ -12,9 +13,13 @@ export const dynamic = 'force-dynamic'
  * posts and their content item ids, so the link is exactly what the owner is
  * looking at — no re-derivation, no drift.
  *
- * The payload goes to Blob and the link carries a short id, so the client's page can
+ * The payload goes to the store and the link carries a short id, so the client's page can
  * re-read it and stay current as the week changes. If no store is attached the
  * payload is signed into the link itself: longer, but sharing still works.
+ *
+ * The demo used to always answer with the same fixed id, which meant two different
+ * weeks produced the same address. It now gets its own id like any other share, and
+ * only falls back to the fixed one if the store refuses the write.
  */
 export async function POST(req: Request) {
   try {
@@ -28,21 +33,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Nothing to share yet.' }, { status: 400 })
     }
 
-    // In the demo there is nothing to persist, so the link is a fixed short id and the
-    // payload is rebuilt from the seed when the client opens it.
-    if (brand.mode === 'demo') {
-      return NextResponse.json({ token: DEMO_SHARE_ID, path: `/r/${DEMO_SHARE_ID}`, stored: true })
-    }
-
     const payload: SharePayload = {
       v: 1,
-      // Demo returned above, so anything reaching here is a real account.
-      demo: false,
+      demo: brand.mode === 'demo',
       orgName: brand.orgName,
       ownerName: brand.ownerName,
       weekOffset: body.weekOffset ?? 0,
       posts,
       ts: Date.now(),
+    }
+
+    if (payload.demo) {
+      const id = randomBytes(12).toString('base64url').slice(0, 16)
+      const stored = await saveShareAs(id, payload)
+      const chosen = stored ? id : DEMO_SHARE_ID
+      return NextResponse.json({ token: chosen, path: `/r/${chosen}`, stored })
     }
 
     const id = await saveShare(payload)

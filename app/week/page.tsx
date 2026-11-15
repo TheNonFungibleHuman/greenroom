@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -913,24 +913,35 @@ export default function Week() {
             ),
           )}
 
-          {byDay.some((d) => d.length === 0) && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
-              <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>
-                {byDay
-                  .map((d, i) => (d.length === 0 ? DAYS[i] : null))
-                  .filter(Boolean)
-                  .join(', ')}{' '}
-                {byDay.filter((d) => d.length === 0).length === 1 ? 'is empty' : 'are empty'}
-              </span>
-              <button
-                className="btn-ghost"
-                onClick={() => setComposing(defaultSlot())}
-                style={{ fontSize: 12, padding: '5px 11px' }}
-              >
-                Write one
-              </button>
-            </div>
-          )}
+          {(() => {
+            // Say what is actually true: which days still have a slot you can write into.
+            // The old line listed every day with no drafts and called it "empty", which
+            // was wrong for a paused day — there is nothing there to write into — and it
+            // repeated what the rows already show.
+            const open = emptySlots
+              .map((slots, i) => ({ i, n: slots.length }))
+              .filter((d) => d.n > 0)
+            if (open.length === 0) return null
+            const total = open.reduce((sum, d) => sum + d.n, 0)
+            const names = open.map((d) => DAYS[d.i])
+            const dayList =
+              names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+            return (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
+                <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>
+                  {total === 1 ? '1 open slot on ' : `${total} open slots on `}
+                  {dayList}
+                </span>
+                <button
+                  className="btn-ghost"
+                  onClick={() => setComposing(defaultSlot())}
+                  style={{ fontSize: 12, padding: '5px 11px' }}
+                >
+                  Write one
+                </button>
+              </div>
+            )
+          })()}
 
           {cleared.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>

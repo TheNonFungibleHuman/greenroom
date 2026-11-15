@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import PostPreview from './PostPreview'
@@ -526,6 +526,26 @@ export default function Preflight({
                   outline: 'none',
                 }}
               />
+              {/* Enter used to be the only way to commit a pasted URL, and nothing said
+                  so: you pasted, and the preview sat there unchanged. */}
+              <button
+                className="btn-ghost"
+                onClick={() => {
+                  const v = urlDraft.trim()
+                  if (!v) return
+                  setImageUrl(v)
+                  onUpdate?.({ imageUrl: v })
+                }}
+                disabled={!urlDraft.trim()}
+                style={{
+                  fontSize: 12,
+                  padding: '7px 13px',
+                  opacity: urlDraft.trim() ? 1 : 0.45,
+                  cursor: urlDraft.trim() ? 'pointer' : 'default',
+                }}
+              >
+                Add
+              </button>
             </div>
 
             {imageUrl && (

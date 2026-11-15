@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'crypto'
+﻿import { createHmac, randomBytes } from 'crypto'
 import type { SharePayload } from './review'
 import { kvEnabled, kvGetJson, kvHGetAll, kvHSet, kvSetJson } from './kv'
 import { r2Delete, r2Enabled, r2Get, r2List, r2Put } from './r2'
@@ -107,6 +107,19 @@ export async function getJson<T>(pathname: string): Promise<T | null> {
  * Returns null when no store is attached, and the caller falls back to a signed
  * token so sharing never simply stops working.
  */
+/**
+ * Save under an id the caller chose.
+ *
+ * `saveShare` derives the id from the organisation and week, so re-sharing a week
+ * overwrites the same object and an existing link keeps working. A demo has no such
+ * identity — every share should be its own address — so it passes its own id.
+ */
+export async function saveShareAs(id: string, payload: SharePayload): Promise<boolean> {
+  if (!isShareId(id)) return false
+  if (r2Enabled()) return r2Put(`shares/${id}.json`, JSON.stringify(payload))
+  if (kvEnabled()) return kvSetJson(`shares:${id}`, payload)
+  return putJson(`shares/${id}.json`, payload)
+}
 export async function saveShare(payload: SharePayload): Promise<string | null> {
   const id = shareIdFor(payload.orgName, payload.weekOffset)
   if (r2Enabled()) {
