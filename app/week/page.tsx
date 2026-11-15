@@ -273,6 +273,81 @@ export default function Week() {
     }
   }, [shareId])
 
+  /**
+   * When the client approves, the owner's own session does the promoting.
+   *
+   * The client has no Buffer account, so `/api/review` can record an approval but can
+   * never act on it. This is the other half of the loop: the week sees the approval,
+   * promotes the draft with the owner's credentials, and the post lands in their real
+   * Buffer schedule. Once per post — `gr-promoted` remembers what has been done.
+   */
+  const promotingRef = useRef(false)
+  const promotedRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('gr-promoted')
+      if (raw) promotedRef.current = new Set(JSON.parse(raw) as string[])
+    } catch {
+      /* storage may be blocked; the guard simply starts empty */
+    }
+  }, [])
+
+  useEffect(() => {
+    if (promotingRef.current || approved.size === 0) return
+    const rows = [...approved]
+      .filter((id) => !promotedRef.current.has(id) && items[id])
+      .map((id) => {
+        const d = drafts.find((x) => x.id === id)
+        return d
+          ? {
+              draftId: id,
+              contentItemId: items[id]!,
+              channelId: d.channelId,
+              text: d.text,
+              dueAt: d.dueAt,
+              ...(d.imageUrl ? { imageUrl: d.imageUrl } : {}),
+              ...(d.thread ? { thread: d.thread } : {}),
+              service: d.service,
+            }
+          : null
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+    if (rows.length === 0) return
+
+    promotingRef.current = true
+    ;(async () => {
+      try {
+        const res = await fetch('/api/schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'promote', items: rows }),
+        })
+        if (!res.ok) return
+        for (const r of rows) promotedRef.current.add(r.draftId)
+        try {
+          localStorage.setItem('gr-promoted', JSON.stringify([...promotedRef.current]))
+        } catch {
+          /* the next poll will try again */
+        }
+        setThread((t) => [
+          ...t,
+          {
+            kind: 'agent' as const,
+            id: `promote-${Date.now()}`,
+            text:
+              brand?.mode === 'real'
+                ? `Your client approved ${rows.length === 1 ? 'a post' : `${rows.length} posts`} — scheduled in Buffer.`
+                : `Your client approved ${rows.length === 1 ? 'a post' : `${rows.length} posts`}.`,
+          },
+        ])
+      } catch {
+        /* a failed promotion is retried on the next poll */
+      } finally {
+        promotingRef.current = false
+      }
+    })()
+  }, [approved, items, drafts, brand])
+
   const weekLabel = useMemo(() => {
     const d = new Date()
     const dow = (d.getDay() + 6) % 7
