@@ -79,6 +79,29 @@ export default function Week() {
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [planning, setPlanning] = useState(false)
   const [preflight, setPreflight] = useState<Draft | null>(null)
+
+  /**
+   * Arriving from a notification: `?post=<id>` opens that draft.
+   *
+   * The bell hands over the post id along with the week it belongs to, so a client's
+   * note is one click from the thing it is about rather than a sentence you have to go
+   * and find.
+   */
+  const openedFromNotice = useRef(false)
+  useEffect(() => {
+    if (openedFromNotice.current || drafts.length === 0) return
+    let wanted: string | null = null
+    try {
+      wanted = new URLSearchParams(window.location.search).get('post')
+    } catch {
+      return
+    }
+    if (!wanted) return
+    const target = drafts.find((d) => d.id === wanted)
+    if (!target) return
+    openedFromNotice.current = true
+    setPreflight(target)
+  }, [drafts])
   const [composing, setComposing] = useState<Date | null>(null)
 
   /**

@@ -4,6 +4,7 @@ import { isShareId, appendNote, approvePost, readApprovals, readNotes, readShare
 import { addNote, createDraftItem, listMembers, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
 import { getSession } from '@/lib/session'
 import { readOrg } from '@/lib/data'
+import { addNotice, fireWebhook, noticeLine, readNotifySettings } from '@/lib/notifs'
 import { DEMO_SHARE_ID, addDemoNote, approveDemoPost, demoApproved, demoSharePayload, demoThreads } from '@/lib/demo-share'
 import { randomBytes } from 'crypto'
 
@@ -228,24 +229,33 @@ export async function POST(req: Request, { params }: Ctx) {
       )
     }
 
-    // The owner is the person who has to act on this note, so they are who gets
-    // notified. Resolved per content item; a failure here only costs the notification.
-    let mentionOwner: { urn: string; name: string } | undefined
-    try {
-      const members = await listMembers({ contentItemId: itemId })
-      const owner = members.find((m) => m.name) ?? members[0]
-      if (owner?.urn) mentionOwner = { urn: owner.urn, name: owner.name }
-    } catch {
-      /* the comment must still land without a mention */
+    // Reported speech, because Buffer always shows the author as the owner. First
+    // person would read as the freelancer's own thought; this reads as what it is —
+    // the client's words, relayed. Their words stay verbatim; only the framing is ours.
+    const excerpt = (post.text ?? '').replace(/\s+/g, ' ').trim()
+    const clipped = excerpt.length > 62 ? `${excerpt.slice(0, 62)}…` : excerpt
+    const framed = `Client note · ${label} — “${text}”${clipped ? `\nRe: “${clipped}”` : ''}`
+
+    const res = await addNote({ contentItemId: itemId, text: framed })
+
+    if (res.ok) {
+      // The alert comes from Greenroom, not Buffer: the note is authored by the owner
+      // and mentions the owner, so Buffer has nobody to notify.
+      const notice = await addNotice(orgId, {
+        kind: 'note',
+        text,
+        author: label,
+        postId: post.id,
+        postText: post.text ?? '',
+        channelName: post.channelName || post.service || 'a post',
+        weekOffset: share.weekOffset ?? 0,
+      })
+      const settings = await readNotifySettings(orgId)
+      if (settings.enabled && settings.webhookUrl) {
+        await fireWebhook(settings.webhookUrl, noticeLine(notice))
+      }
     }
 
-    const res = await addNote({
-      contentItemId: itemId,
-      text,
-      // Without this the note lands silently. Buffer only notifies on a mention
-      // annotation carrying the member's URN — typing "@name" does nothing.
-      mention: mentionOwner,
-    })
     return NextResponse.json(
       {
         ok: res.ok,

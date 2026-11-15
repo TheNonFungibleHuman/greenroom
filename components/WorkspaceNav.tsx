@@ -1,6 +1,7 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
+import NotificationBell from './NotificationBell'
 
 /**
  * One navigation for every screen in the workspace.
@@ -22,45 +23,55 @@ export default function WorkspaceNav({ vertical = false }: { vertical?: boolean 
   const pathname = usePathname()
 
   return (
-    <nav
+    <div
       style={
         vertical
           ? { display: 'flex', flexDirection: 'column', gap: 2 }
-          : { display: 'flex', gap: 4, marginLeft: 20 }
+          : { display: 'flex', alignItems: 'center', gap: 12, marginLeft: 20 }
       }
-      aria-label="Workspace"
     >
-      {LINKS.map((n) => {
-        const current = pathname === n.href
-        return (
-          <a
-            key={n.href}
-            href={n.href}
-            aria-current={current ? 'page' : undefined}
-            style={
-              vertical
-                ? {
-                    fontSize: 14,
-                    fontWeight: 500,
-                    padding: '9px 12px',
-                    borderRadius: 6,
-                    color: current ? 'var(--ink)' : 'var(--ink-muted)',
-                    background: current ? 'var(--surface)' : 'transparent',
-                  }
-                : {
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    padding: '6px 12px',
-                    borderRadius: 100,
-                    color: current ? 'var(--accent-ink)' : 'var(--ink-muted)',
-                    background: current ? 'var(--accent)' : 'transparent',
-                  }
-            }
-          >
-            {n.label}
-          </a>
-        )
-      })}
-    </nav>
+      <nav
+        style={vertical ? { display: 'flex', flexDirection: 'column', gap: 2 } : { display: 'flex', gap: 4 }}
+        aria-label="Workspace"
+      >
+        {LINKS.map((n) => {
+          const current = pathname === n.href
+          return (
+            <a
+              key={n.href}
+              href={n.href}
+              aria-current={current ? 'page' : undefined}
+              style={
+                vertical
+                  ? {
+                      fontSize: 14,
+                      fontWeight: 500,
+                      padding: '9px 12px',
+                      borderRadius: 6,
+                      color: current ? 'var(--ink)' : 'var(--ink-muted)',
+                      background: current ? 'var(--surface)' : 'transparent',
+                    }
+                  : {
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      padding: '6px 12px',
+                      borderRadius: 100,
+                      color: current ? 'var(--accent-ink)' : 'var(--ink-muted)',
+                      background: current ? 'var(--accent)' : 'transparent',
+                    }
+              }
+            >
+              {n.label}
+            </a>
+          )
+        })}
+      </nav>
+
+      {/* The bell sits with the navigation because feedback is something you check,
+          not a page you visit. */}
+      <div style={{ marginTop: vertical ? 8 : 0, marginLeft: vertical ? 0 : 'auto' }}>
+        <NotificationBell vertical={vertical} />
+      </div>
+    </div>
   )
 }

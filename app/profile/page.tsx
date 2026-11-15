@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Rail from '@/components/Rail'
 import BrandBriefEditor from '@/components/BrandBriefEditor'
 import ScheduleEditor from '@/components/ScheduleEditor'
+import NotifySettings from '@/components/NotifySettings'
 import { clearBrand, readBrand } from '@/lib/client-store'
 import { applySchedule, readSchedule, saveSchedule as persistSchedule, type ScheduleOverride } from '@/lib/schedule'
 import type { Brand } from '@/lib/data'
@@ -198,6 +199,10 @@ export default function Profile() {
                     {isClient ? 'Client account' : 'Your own account'} · {brand?.channels.length ?? 0} channels
                   </div>
                 </div>
+
+                <div style={{ height: 1, background: 'var(--line)' }} />
+
+                <NotifySettings />
 
                 <div style={{ height: 1, background: 'var(--line)' }} />
 
