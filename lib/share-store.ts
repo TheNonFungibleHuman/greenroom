@@ -1,4 +1,4 @@
-﻿import { createHmac, randomBytes } from 'crypto'
+import { createHmac, randomBytes } from 'crypto'
 import type { SharePayload } from './review'
 import { kvEnabled, kvGetJson, kvHGetAll, kvHSet, kvSetJson } from './kv'
 import { r2Delete, r2Enabled, r2Get, r2List, r2Put } from './r2'
@@ -291,4 +291,80 @@ export async function appendNote(
   // One object per note: a write can never overwrite another note.
   const ok = await putJson(`shares/${id}/notes/${stored.id}.json`, stored, 0)
   return ok ? stored : null
+}
+
+/**
+ * Approvals.
+ *
+ * The client approving is the promise the whole product is built on, and it used to be
+ * answered with `simulated: true` and recorded nowhere — so the owner's week could never
+ * show that a post had been signed off. Keyed by post id, so approving twice overwrites
+ * rather than piling up.
+ */
+export type ApprovalRecord = { postId: string; approvedAt: string }
+
+export async function approvePost(id: string, postId: string): Promise<boolean> {
+  if (!isShareId(id) || !postId) return false
+  const record: ApprovalRecord = { postId, approvedAt: new Date().toISOString() }
+  const raw = JSON.stringify(record)
+
+  if (r2Enabled()) return r2Put(`approvals/${id}/${postId}.json`, raw)
+  if (kvEnabled()) return kvHSet(`approvals:${id}`, postId, raw)
+  return putJson(`shares/${id}/approvals/${postId}.json`, record, 0)
+}
+
+/** The post ids this client has approved. */
+export async function readApprovals(id: string): Promise<string[]> {
+  if (!isShareId(id)) return []
+
+  const collect = (values: string[]): string[] => {
+    const out = new Set<string>()
+    for (const raw of values) {
+      try {
+        const a = JSON.parse(raw) as ApprovalRecord
+        if (a?.postId) out.add(a.postId)
+      } catch {
+        /* a corrupt object should not hide the rest */
+      }
+    }
+    return [...out]
+  }
+
+  if (r2Enabled()) {
+    const keys = await r2List(`approvals/${id}/`)
+    const raws = await Promise.all(keys.map((k) => r2Get(k)))
+    return collect(raws.filter(Boolean) as string[])
+  }
+
+  if (kvEnabled()) {
+    const flat = await kvHGetAll(`approvals:${id}`)
+    return collect(Object.values(flat))
+  }
+
+  const token = TOKEN()
+  if (!token) return []
+  try {
+    const listed = await fetch(`${BASE}?prefix=shares/${id}/approvals/&limit=1000&ts=${Date.now()}`, {
+      headers: { authorization: `Bearer ${token}`, 'x-api-version': '7' },
+      cache: 'no-store',
+    })
+    if (!listed.ok) return []
+    const body = (await listed.json()) as { blobs?: Array<{ url?: string }> }
+    const urls = (body.blobs ?? []).map((b) => b.url).filter(Boolean) as string[]
+    const raws = await Promise.all(
+      urls.map(async (u) => {
+        try {
+          const r = await fetch(`${u}${u.includes('?') ? '&' : '?'}ts=${Date.now()}`, {
+            cache: 'no-store',
+          })
+          return r.ok ? await r.text() : null
+        } catch {
+          return null
+        }
+      }),
+    )
+    return collect(raws.filter(Boolean) as string[])
+  } catch {
+    return []
+  }
 }

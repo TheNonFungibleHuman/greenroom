@@ -102,6 +102,8 @@ export default function Week() {
   const [railOpen, setRailOpen] = useState(true)
   /** Notes the client left on this calendar, keyed by post id. */
   const [clientNotes, setClientNotes] = useState<Record<string, Array<{ id: string; authorName: string; text: string; createdAt: string }>>>({})
+  /** Post ids this client has signed off, so the owner sees the answer, not the silence. */
+  const [approved, setApproved] = useState<Set<string>>(new Set())
   const [chat, setChat] = useState('')
   const [thinking, setThinking] = useState(false)
   const [focusId, setFocusId] = useState<string | null>(null)
@@ -228,6 +230,7 @@ export default function Week() {
         if (!res.ok) return
         const body = await res.json()
         if (!cancelled && body?.threads) setClientNotes(body.threads)
+        if (!cancelled && Array.isArray(body?.approved)) setApproved(new Set(body.approved))
       } catch {
         /* a missed poll is not worth a message */
       }
@@ -927,6 +930,23 @@ export default function Week() {
                           </span>
                         )}
                         <span className="pill">{d.pillar}</span>
+                        {approved.has(d.id) && (
+                          <span
+                            title="Your client approved this one"
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              color: 'var(--ok-ink, var(--accent-ink))',
+                              background: 'var(--ok, var(--accent))',
+                              borderRadius: 100,
+                              padding: '3px 8px',
+                              whiteSpace: 'nowrap',
+                              flex: '0 0 auto',
+                            }}
+                          >
+                            Approved
+                          </span>
+                        )}
                         {(clientNotes[d.id]?.length ?? 0) > 0 && (
                           <span
                             title={`${clientNotes[d.id]!.length} note${clientNotes[d.id]!.length === 1 ? '' : 's'} from your client`}

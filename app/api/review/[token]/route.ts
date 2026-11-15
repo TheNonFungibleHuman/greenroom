@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { readShareToken, type SharedPost } from '@/lib/review'
-import { isShareId, appendNote, readNotes, readShare } from '@/lib/share-store'
+import { isShareId, appendNote, approvePost, readApprovals, readNotes, readShare } from '@/lib/share-store'
 import { addNote, createDraftItem, listMembers, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
 import { getSession } from '@/lib/session'
 import { DEMO_SHARE_ID, addDemoNote, approveDemoPost, demoApproved, demoSharePayload, demoThreads } from '@/lib/demo-share'
@@ -144,6 +144,8 @@ export async function GET(_req: Request, { params }: Ctx) {
     owner: owner ?? share.ownerName ?? share.orgName,
     posts: share.posts,
     threads,
+    // Without this the client's approval never reached the person waiting for it.
+    approved: isShareId(token) ? await readApprovals(token) : [],
   })
 }
 
@@ -234,6 +236,10 @@ export async function POST(req: Request, { params }: Ctx) {
   }
 
   if (body.action === 'approve') {
+    // Record it whatever else happens. With no live Buffer session the promotion is
+    // simulated, but the client still approved and the owner still has to be told.
+    if (isShareId(token)) await approvePost(token, post.id)
+
     const orgId = await liveOrg()
     if (!orgId) {
       return NextResponse.json({ ok: true, simulated: true, scheduled: true })
