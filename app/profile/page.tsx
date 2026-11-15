@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -6,7 +6,7 @@ import Rail from '@/components/Rail'
 import BrandBriefEditor from '@/components/BrandBriefEditor'
 import ScheduleEditor from '@/components/ScheduleEditor'
 import { clearBrand, readBrand } from '@/lib/client-store'
-import { applySchedule, readSchedule, saveSchedule, type ScheduleOverride } from '@/lib/schedule'
+import { applySchedule, readSchedule, saveSchedule as persistSchedule, type ScheduleOverride } from '@/lib/schedule'
 import type { Brand } from '@/lib/data'
 import type { AccountBrief } from '@/lib/seed'
 
@@ -76,7 +76,9 @@ export default function Profile() {
 
   function saveSchedule(next: ScheduleOverride) {
     setOverrides(next)
-    saveSchedule(next)
+    // The imported helper used to share this name, so this called itself and blew the
+    // stack — every schedule edit on this page was silently lost.
+    persistSchedule(next)
     flash()
   }
 
