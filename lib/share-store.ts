@@ -34,7 +34,7 @@ export function shareIdFor(orgName: string, weekOffset: number): string {
 }
 
 export function isShareId(value: string): boolean {
-  return /^[A-Za-z0-9_-]{14,24}$/.test(value)
+  return /^[A-Za-z0-9_-]{7,24}$/.test(value)
 }
 
 export async function putJson(pathname: string, data: unknown, maxAge = 30): Promise<boolean> {

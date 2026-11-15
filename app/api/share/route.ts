@@ -1,8 +1,8 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { randomBytes } from 'crypto'
 import { loadBrand } from '@/lib/data'
 import { createShareToken, type SharePayload, type SharedPost } from '@/lib/review'
-import { saveShare, saveShareAs } from '@/lib/share-store'
+import { readShare, saveShare, saveShareAs } from '@/lib/share-store'
 import { DEMO_SHARE_ID } from '@/lib/demo-share'
 
 export const runtime = 'nodejs'
@@ -44,7 +44,11 @@ export async function POST(req: Request) {
     }
 
     if (payload.demo) {
-      const id = randomBytes(12).toString('base64url').slice(0, 16)
+      // Seven characters at this scale: 42 bits, short enough to read out loud. The
+      // loop costs one read and stops a collision from silently overwriting a share.
+      const newId = () => randomBytes(6).toString('base64url').slice(0, 7)
+      let id = newId()
+      for (let attempt = 0; attempt < 5 && (await readShare(id)); attempt++) id = newId()
       const stored = await saveShareAs(id, payload)
       const chosen = stored ? id : DEMO_SHARE_ID
       return NextResponse.json({ token: chosen, path: `/r/${chosen}`, stored })
