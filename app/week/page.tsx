@@ -156,6 +156,14 @@ export default function Week() {
           saveBrand(fresh)
           setBrand(fresh)
           setBrandStale(false)
+          // Keep the account marker in step with who is actually signed in. It was left
+          // pointing at whichever account ran setup last, so a real sign-in still looked
+          // like the demo account to every screen that reads it.
+          try {
+            localStorage.setItem('gr-account', `${fresh.accountType}:${fresh.orgName}`)
+          } catch {
+            /* storage may be blocked; the brand itself is correct */
+          }
           return
         }
         // The request did not produce a brand. Showing what we last read beats a blank
