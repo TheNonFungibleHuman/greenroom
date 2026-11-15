@@ -85,7 +85,10 @@ export async function loadBrand(): Promise<Brand> {
     throw new BufferError('Greenroom is not connected to Buffer.', 'NOT_CONNECTED')
   }
 
-  const key = cacheKey(['brand', token.slice(-12)])
+  // The account type is part of the key. It is a choice the person makes, not a property
+  // of the token, so a brand cached as a client account must not be served to the same
+  // token after they switch to personal — the UI keys its client-only surfaces off it.
+  const key = cacheKey(['brand', token.slice(-12), session.accountType ?? 'personal'])
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < TTL) return hit.value
 
