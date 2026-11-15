@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useMemo, useState } from 'react'
 import PlatformIcon from './PlatformIcon'
@@ -42,6 +42,27 @@ export default function Composer({
   const [note, setNote] = useState<string | null>(null)
   const [when, setWhen] = useState(() => toLocalInput(defaultDate))
   const [adapted, setAdapted] = useState<Record<string, string>>({})
+
+  // The datetime field is the browser's wall clock, but the schedule is the channel's.
+  // A 09:00 London slot opens as 13:00 for someone in UTC+4, and without saying which
+  // clock it is, that reads as the wrong time — or worse, invites them to "fix" it.
+  const primaryChannel = channels.find((c) => picked.includes(c.id)) ?? channels[0]
+  const channelTz = primaryChannel?.timezone ?? 'UTC'
+  const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const channelClock = (() => {
+    const d = new Date(when)
+    if (Number.isNaN(d.getTime()) || channelTz === browserTz) return null
+    try {
+      return new Intl.DateTimeFormat('en-GB', {
+        timeZone: channelTz,
+        weekday: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(d)
+    } catch {
+      return null
+    }
+  })()
   // A post written by hand still does a job; the writer picks which. Hardcoding
   // Opinion labelled every manual post as an opinion, including the ones that taught.
   const pillarChoices = useMemo(() => {
@@ -452,6 +473,11 @@ export default function Composer({
                 colorScheme: 'dark',
               }}
             />
+            {channelClock && (
+              <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>
+                {channelClock} in {channelTz.replace(/_/g, ' ')}
+              </span>
+            )}
           </label>
         </div>
 
