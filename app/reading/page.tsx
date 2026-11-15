@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -92,6 +92,11 @@ export default function Reading() {
               if (k.startsWith('gr-week-')) localStorage.removeItem(k)
             }
           }
+          // Reaching this screen means setup is being done, whoever is doing it and
+          // whatever an earlier visit left behind. Without this the voice and pillars
+          // screens — which are part of signing up — wear the workspace rail, complete
+          // with Week / Calendar / Pillars, before the account has a week at all.
+          localStorage.removeItem('gr-onboarded')
           localStorage.setItem('gr-account', scope)
         } catch {
           /* storage may be blocked; the flow still runs with what it read */
