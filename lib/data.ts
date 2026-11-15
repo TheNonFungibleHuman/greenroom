@@ -1,4 +1,4 @@
-﻿import { BufferError, getAllPosts, getAccount, getChannels, getChannelsAndPosts, getPosts, type Channel, type Post } from './buffer'
+import { BufferError, getAllPosts, getAccount, getChannels, getChannelsAndPosts, getPosts, type Channel, type Post } from './buffer'
 import { getSession } from './session'
 import { seedFor, seedPosts, seedChannels, type AccountBrief, type Pillar } from './seed'
 import { classifyPillars, describeAccount, heuristicPillar } from './ai'
@@ -33,7 +33,7 @@ const UNREAD_BRIEF: AccountBrief = {
   subjects: ['the subjects of its recent posts'],
   avoids: [],
   summary: 'We could not read what this account is about, so the posts follow voice alone.',
-  goal: 'to be worth following.',
+  goal: 'to be read by the people it already reaches, until we can read it properly.',
   source: 'seeded',
 }
 

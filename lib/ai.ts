@@ -180,9 +180,9 @@ export async function describeAccount(texts: string[]): Promise<AccountBrief | n
         content: `You read a social account and describe what it is, from its posts alone.
 
 Reply with JSON only, shaped exactly:
-{"kind":"a <noun phrase>","audience":"<who it talks to, specific enough to argue with>","subjects":["<what it is actually about>"],"avoids":["<what it never does>"],"summary":"<one sentence the owner would recognise>"}
+{"kind":"a <noun phrase>","audience":"<who it talks to, specific enough to argue with>","subjects":["<what it is actually about>"],"avoids":["<what it never does>"],"summary":"<one sentence the owner would recognise>","goal":"<one complete sentence: who this is for and what changes for them>"}
 
-Rules: "kind" is a noun phrase with an article, like "a personal finance creator" or "a small travel agency". Subjects are topics, not adjectives. Avoids is the negative space that makes the account recognisable. No marketing adjectives anywhere. Never invent a name, a brand or a location that the posts do not contain.`,
+Rules: "kind" is a noun phrase with an article, like "a personal finance creator" or "a small travel agency". Subjects are topics, not adjectives. Avoids is the negative space that makes the account recognisable. No marketing adjectives anywhere. Never invent a name, a brand or a location that the posts do not contain. "goal" must be a whole sentence ending in a full stop that says what the account is FOR — a purpose somebody could disagree with, not a fragment or a slogan.`,
       },
       { role: 'user', content: texts.slice(0, 30).join('\n\n') },
     ],
@@ -194,13 +194,22 @@ Rules: "kind" is a noun phrase with an article, like "a personal finance creator
   try {
     const p = JSON.parse(raw) as Partial<AccountBrief>
     if (!p.kind || !p.audience || !Array.isArray(p.subjects) || p.subjects.length === 0) return null
+    const subjects = p.subjects.map(String).filter(Boolean).slice(0, 5)
+    // A purpose, not a fragment. The prompt never used to ask for one, so every account
+    // fell through to the same slogan and the heading promised something it never gave.
+    // A bare phrase still gets replaced with one built from what we do know.
+    const goalRaw = String(p.goal ?? '').trim()
+    const goal =
+      goalRaw.length >= 15 && /[.!?]$/.test(goalRaw)
+        ? goalRaw
+        : `to help ${p.audience} with ${subjects[0] ?? 'what it already posts about'}.`
     return {
       kind: String(p.kind).trim(),
       audience: String(p.audience).trim(),
-      subjects: p.subjects.map(String).filter(Boolean).slice(0, 5),
+      subjects,
       avoids: Array.isArray(p.avoids) ? p.avoids.map(String).filter(Boolean).slice(0, 5) : [],
       summary: String(p.summary ?? '').trim() || `${p.kind} for ${p.audience}.`,
-      goal: String(p.goal ?? '').trim() || 'to be worth following.',
+      goal,
       source: 'ai',
     }
   } catch {
