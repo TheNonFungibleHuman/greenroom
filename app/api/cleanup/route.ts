@@ -24,7 +24,9 @@ const PREFIXES = [
 async function matches() {
   const orgId = await sessionOrg()
   if (!orgId) return null
-  const page = await getPosts(orgId, { status: ['draft'], first: 100 })
+  // No status filter: the test drafts may be channel-less content items, which do not
+  // show up under `status: draft`, so look at everything and match on the text.
+  const page = await getPosts(orgId, { first: 100 })
   return page.edges
     .map((e) => e.node)
     .filter((p) => PREFIXES.some((prefix) => (p.text ?? '').startsWith(prefix)))
@@ -35,7 +37,7 @@ export async function GET() {
   if (!list) return NextResponse.json({ error: 'no session' }, { status: 401 })
   return NextResponse.json({
     count: list.length,
-    items: list.map((p) => ({ id: p.id, text: (p.text ?? '').slice(0, 50) })),
+    items: list.map((p) => ({ id: p.id, status: p.status, text: (p.text ?? '').slice(0, 50) })),
   })
 }
 
