@@ -180,3 +180,32 @@ export function countsByChannel(brand: Brand) {
     count: brand.posts.filter((p) => p.channelId === c.id).length,
   }))
 }
+
+/**
+ * Just who this token belongs to.
+ *
+ * The auth callback only needs the organisation, to decide whether this is a returning
+ * account. It used to call `loadBrand()`, which also reads channels, the whole post
+ * history and runs a model classification — so any one of those failing sent a
+ * returning person back through setup as if they had never been here. One light query
+ * answers the only question being asked, and costs one request instead of four.
+ */
+export async function readOrg(): Promise<{ orgId: string; orgName: string } | null> {
+  const session = await getSession()
+  const token = session.tokens?.access
+  if (!token) return null
+
+  const scope = token.slice(-12)
+  const hit = orgByToken.get(scope)
+  if (hit) return { orgId: hit.id, orgName: hit.name }
+
+  try {
+    const account = await getAccount()
+    const found = account.organizations[0]
+    if (!found) return null
+    orgByToken.set(scope, { id: found.id, name: found.name })
+    return { orgId: found.id, orgName: found.name }
+  } catch {
+    return null
+  }
+}

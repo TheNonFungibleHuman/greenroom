@@ -1,7 +1,7 @@
-﻿import { NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { getSession, patchSession } from '@/lib/session'
 import { readAccount, rememberAccount } from '@/lib/accounts'
-import { loadBrand } from '@/lib/data'
+import { readOrg } from '@/lib/data'
 
 export const runtime = 'nodejs'
 
@@ -92,14 +92,21 @@ export async function GET(req: Request) {
   // Who did we just connect? The organisation is only knowable now, which is why the
   // "you have been here before" check happens on the way back rather than before the
   // redirect.
+  //
+  // Ask for the organisation alone. Reading the whole brand here meant a failed channel
+  // or post read (or a throttled Buffer) left the org unknown, and a returning person
+  // was then sent through setup as though they had never connected. One retry covers a
+  // single dropped request without making the callback slow in the normal case.
   let orgId = session.orgId
   let orgName = session.orgName
-  try {
-    const brand = await loadBrand()
-    orgId = brand.orgId
-    orgName = brand.orgName
-  } catch {
-    /* the account read can fail without stopping the connection */
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const org = await readOrg()
+    if (org) {
+      orgId = org.orgId
+      orgName = org.orgName
+      break
+    }
+    if (attempt === 0) await new Promise((r) => setTimeout(r, 400))
   }
 
   const existing = orgId ? await readAccount(orgId) : null

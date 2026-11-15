@@ -206,45 +206,119 @@ export default function Week() {
    */
   const weekScope = (brand?.orgName ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'unscoped'
 
+  /**
+   * True once the server copy has been consulted. Saving is held back until then, so an
+   * early write from this browser cannot overwrite a newer plan stored for the account.
+   */
+  const hydratedRef = useRef(false)
+  const latestWeek = useRef({ drafts: [] as Draft[], sent: [] as string[], items: {} as Record<string, string> })
+
   useEffect(() => {
     if (!brand) return
-    try {
-      const saved = localStorage.getItem(`gr-week-drafts-${weekScope}-${offset}`)
-      const parsed = saved ? (JSON.parse(saved) as Draft[]) : []
-      setDrafts(Array.isArray(parsed) ? parsed : [])
+    let cancelled = false
+    hydratedRef.current = false
+    const k = (name: string) => `${name}-${weekScope}-${offset}`
 
-      const savedSent = localStorage.getItem(`gr-week-sent-${weekScope}-${offset}`)
-      const ids = savedSent ? (JSON.parse(savedSent) as string[]) : []
-      setSent(new Set(Array.isArray(ids) ? ids : []))
+    // The local copy first: it is what the last visit on this browser left behind and
+    // makes the page instant. The server copy is what travels between devices.
+    const local = (() => {
+      try {
+        const saved = localStorage.getItem(k('gr-week-drafts'))
+        const parsed = saved ? (JSON.parse(saved) as Draft[]) : []
+        const savedSent = localStorage.getItem(k('gr-week-sent'))
+        const ids = savedSent ? (JSON.parse(savedSent) as string[]) : []
+        const savedItems = localStorage.getItem(k('gr-week-items'))
+        const map = savedItems ? (JSON.parse(savedItems) as Record<string, string>) : {}
+        return {
+          drafts: Array.isArray(parsed) ? parsed : [],
+          sent: Array.isArray(ids) ? ids : [],
+          items: map && typeof map === 'object' ? map : {},
+          savedAt: localStorage.getItem(k('gr-week-saved')) ?? '',
+        }
+      } catch {
+        return { drafts: [] as Draft[], sent: [] as string[], items: {} as Record<string, string>, savedAt: '' }
+      }
+    })()
 
-      const savedItems = localStorage.getItem(`gr-week-items-${weekScope}-${offset}`)
-      const map = savedItems ? (JSON.parse(savedItems) as Record<string, string>) : {}
-      setItems(map && typeof map === 'object' ? map : {})
-    } catch {
-      setDrafts([])
-      setSent(new Set())
-      setItems({})
+    setDrafts(local.drafts)
+    setSent(new Set(local.sent))
+    setItems(local.items)
+
+    fetch(`/api/week?offset=${offset}`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body: { week: { drafts?: unknown[]; sent?: string[]; items?: Record<string, string>; savedAt?: string } | null } | null) => {
+        if (cancelled) return
+        const remote = body?.week
+        if (remote?.savedAt && remote.savedAt > (local.savedAt || '')) {
+          // The account has a more recent plan than this browser: it wins.
+          setDrafts(Array.isArray(remote.drafts) ? (remote.drafts as Draft[]) : [])
+          setSent(new Set(Array.isArray(remote.sent) ? remote.sent : []))
+          setItems(remote.items && typeof remote.items === 'object' ? remote.items : {})
+          try {
+            localStorage.setItem(k('gr-week-saved'), remote.savedAt)
+          } catch {
+            /* storage may be blocked */
+          }
+          return
+        }
+        // This browser is the newer copy (or the account has none yet), so hand it up.
+        if (local.drafts.length) pushWeek(local)
+      })
+      .catch(() => {
+        /* offline, or no store attached: the local copy still runs the week */
+      })
+      .finally(() => {
+        hydratedRef.current = true
+      })
+
+    return () => {
+      cancelled = true
     }
+    // pushWeek is stable enough for this use; it only reads its argument.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offset, brand, weekScope])
+
+  /** Write the week to the account's own copy. Failures are silent by design. */
+  function pushWeek(week: { drafts: Draft[]; sent: string[]; items: Record<string, string> }) {
+    fetch('/api/week', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ offset, drafts: week.drafts, sent: week.sent, items: week.items }),
+    }).catch(() => {
+      /* the local copy is still correct */
+    })
+  }
 
   // Persist after the state is declared, so cleared state and content item ids are
   // written with the drafts rather than being lost on the next visit.
   useEffect(() => {
     if (!brand) return
+    latestWeek.current = { drafts, sent: [...sent], items }
     try {
       const k = (name: string) => `${name}-${weekScope}-${offset}`
       if (drafts.length) {
         localStorage.setItem(k('gr-week-drafts'), JSON.stringify(drafts))
         localStorage.setItem(k('gr-week-sent'), JSON.stringify([...sent]))
         localStorage.setItem(k('gr-week-items'), JSON.stringify(items))
+        localStorage.setItem(k('gr-week-saved'), new Date().toISOString())
       } else {
         localStorage.removeItem(k('gr-week-drafts'))
         localStorage.removeItem(k('gr-week-sent'))
         localStorage.removeItem(k('gr-week-items'))
+        localStorage.removeItem(k('gr-week-saved'))
       }
     } catch {
       /* storage can be full or blocked; the week still works */
     }
+
+    // Held back until the server copy has been read, so a stale local week cannot
+    // overwrite the plan the account already holds.
+    if (!hydratedRef.current) return
+    const timer = window.setTimeout(() => {
+      pushWeek({ drafts: latestWeek.current.drafts, sent: latestWeek.current.sent, items: latestWeek.current.items })
+    }, 1200)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drafts, sent, items, offset, brand, weekScope])
 
   // A client's note has to reach the person who has to act on it. Once a calendar
