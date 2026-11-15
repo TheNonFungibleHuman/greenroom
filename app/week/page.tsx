@@ -796,7 +796,7 @@ export default function Week() {
                         onClick={() => {
                           const ch = brand?.channels.find((c) => c.id === s.channelId)
                           const [h, m] = s.time.split(':').map(Number)
-                          setPreflight(null); setComposing(zonedSlot(ch?.timezone ?? 'UTC', i - ((new Date().getDay() + 6) % 7), h, m))
+                          setPreflight(null); setComposing(zonedSlot(ch?.timezone ?? 'UTC', offset * 7 + i - ((new Date().getDay() + 6) % 7), h, m))
                         }}
                         style={{
                           display: 'flex',
