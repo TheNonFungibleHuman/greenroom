@@ -128,6 +128,11 @@ export async function GET(req: Request) {
   const accountType = session.accountType ?? existing?.accountType
   if (accountType) {
     await patchSession({ accountType })
+    // Record the organisation as well. Everything that writes to Buffer checks
+    // `session.orgId` to decide whether this request may touch the real account, and it
+    // was never being set — so a client's note or approval was quietly downgraded to
+    // "simulated" on an account that was fully connected.
+    if (orgId) await patchSession({ orgId })
     // A returning account lands on the calendar. It has already read its own
     // description, chosen its pillars and set its schedule, so sending it back through
     // /reading and /voice would be asking it to do all of that again. A new sign up

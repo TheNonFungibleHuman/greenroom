@@ -3,6 +3,7 @@ import { readShareToken, type SharedPost } from '@/lib/review'
 import { isShareId, appendNote, approvePost, readApprovals, readNotes, readShare } from '@/lib/share-store'
 import { addNote, createDraftItem, listMembers, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
 import { getSession } from '@/lib/session'
+import { readOrg } from '@/lib/data'
 import { DEMO_SHARE_ID, addDemoNote, approveDemoPost, demoApproved, demoSharePayload, demoThreads } from '@/lib/demo-share'
 import { randomBytes } from 'crypto'
 
@@ -39,7 +40,11 @@ async function liveOrg(): Promise<string | null> {
   try {
     const session = await getSession()
     if (session.mode !== 'real' || !session.tokens?.access) return null
-    return session.orgId ?? null
+    if (session.orgId) return session.orgId
+    // Sessions minted before the organisation was stored on the session still hold a
+    // valid token, so ask Buffer who they are rather than silently going read-only.
+    const org = await readOrg()
+    return org?.orgId ?? null
   } catch {
     return null
   }
