@@ -42,6 +42,7 @@ export default function Preflight({
   onClose,
   onSend,
   onUpdate,
+  onAddVariant,
 }: {
   draft: Draft
   channels: Channel[]
@@ -54,6 +55,10 @@ export default function Preflight({
   /** Writes an edit back to the week as it happens, so closing the dialog does not
    *  throw the edit away. Adding an image used to be lost the moment you left. */
   onUpdate?: (patch: Partial<Draft>) => void
+  /** Turns an adapted version into its own post, at the same day and time. Adapting
+   *  used to produce something you could only look at; the whole point is that the
+   *  other versions can join the week. */
+  onAddVariant?: (variant: Draft) => void
 }) {
   const [text, setText] = useState(draft.text)
   const [imageUrl, setImageUrl] = useState(draft.imageUrl ?? '')
@@ -73,6 +78,13 @@ export default function Preflight({
   const [adapted, setAdapted] = useState<Record<string, string> | null>(null)
   const [adapting, setAdapting] = useState(false)
   const [adaptNote, setAdaptNote] = useState<string | null>(null)
+  const [addedVariants, setAddedVariants] = useState<Record<string, boolean>>({})
+  const variantDay = useMemo(() => {
+    const d = new Date(draft.dueAt)
+    return Number.isNaN(d.getTime())
+      ? 'the week'
+      : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })
+  }, [draft.dueAt])
 
   async function adaptElsewhere() {
     if (otherChannels.length === 0) return
@@ -301,34 +313,69 @@ export default function Preflight({
 
               {!adapted && (
                 <p style={{ fontSize: 12, color: 'var(--ink-subtle)', lineHeight: 1.55, maxWidth: '52ch' }}>
-                  One post rarely fits another network. This rewrites it for each one — same idea, same
-                  facts, sentences that belong on that channel.
+                  One post rarely fits another network. This writes a version for each one — same idea,
+                  same facts, sentences that belong on that channel. Add the ones you want and they
+                  join the week at the same time, as their own posts.
                 </p>
               )}
 
               {adapted &&
-                otherChannels.map((c) => (
-                  <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div
-                      style={{
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        letterSpacing: '.08em',
-                        textTransform: 'uppercase',
-                        color: 'var(--ink-subtle)',
-                      }}
-                    >
-                      {platform(c.service).label} · {(adapted[c.id] ?? '').length} of {fallbackLimit(c.service)}
+                otherChannels.map((c) => {
+                  const variantText = adapted[c.id] ?? draft.text
+                  const added = !!addedVariants[c.id]
+                  return (
+                    <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: 700,
+                            letterSpacing: '.08em',
+                            textTransform: 'uppercase',
+                            color: 'var(--ink-subtle)',
+                          }}
+                        >
+                          {platform(c.service).label} · {variantText.length} of {fallbackLimit(c.service)}
+                        </span>
+                        <button
+                          className="btn-ghost"
+                          disabled={added || !onAddVariant}
+                          onClick={() => {
+                            if (!onAddVariant || added) return
+                            onAddVariant({
+                              id: `${draft.id}-${c.id}`,
+                              channelId: c.id,
+                              service: c.service,
+                              channelName: c.name,
+                              dueAt: draft.dueAt,
+                              text: variantText,
+                              pillar: draft.pillar,
+                              limit: fallbackLimit(c.service),
+                              chars: variantText.length,
+                              source: 'ai',
+                            })
+                            setAddedVariants((m) => ({ ...m, [c.id]: true }))
+                          }}
+                          style={{
+                            marginLeft: 'auto',
+                            fontSize: 11.5,
+                            padding: '4px 10px',
+                            opacity: added ? 0.55 : 1,
+                          }}
+                        >
+                          {added ? 'In the week' : `Add to ${variantDay}`}
+                        </button>
+                      </div>
+                      <PostPreview
+                        service={c.service}
+                        channelName={c.name}
+                        text={variantText}
+                        dueAt={draft.dueAt}
+                        timeZone={c.timezone}
+                      />
                     </div>
-                    <PostPreview
-                      service={c.service}
-                      channelName={c.name}
-                      text={adapted[c.id] ?? text}
-                      dueAt={draft.dueAt}
-                      timeZone={c.timezone}
-                    />
-                  </div>
-                ))}
+                  )
+                })}
             </div>
           )}
         </div>

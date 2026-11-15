@@ -1244,6 +1244,13 @@ export default function Week() {
               ),
             )
           }
+          onAddVariant={(variant) =>
+            // An adapted version becomes a post of its own, on the same day and time,
+            // so it gets its own row, its own comments and its own cleared state.
+            setDrafts((list) =>
+              list.some((x) => x.id === variant.id) ? list : [...list, variant],
+            )
+          }
         />
       )}
 
