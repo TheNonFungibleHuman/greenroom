@@ -143,7 +143,7 @@ export default function Week() {
           // setup — the same rule the setup screens apply when the account changes.
           if (cached && (cached.mode !== fresh.mode || cached.orgId !== fresh.orgId)) {
             try {
-              for (const k of ['gr-brief', 'gr-voice', 'gr-schedule', 'gr-pillars', 'gr-share-id']) {
+              for (const k of ['gr-brief', 'gr-voice', 'gr-schedule', 'gr-pillars', 'gr-share-id', 'gr-promoted']) {
                 localStorage.removeItem(k)
               }
               for (const k of Object.keys(localStorage)) {

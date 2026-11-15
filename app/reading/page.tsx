@@ -85,7 +85,7 @@ export default function Reading() {
           const scope = `${brand.accountType}:${brand.orgName}`
           const marker = localStorage.getItem('gr-account')
           if (marker && marker !== scope) {
-            for (const k of ['gr-brief', 'gr-voice', 'gr-schedule', 'gr-pillars', 'gr-share-id']) {
+            for (const k of ['gr-brief', 'gr-voice', 'gr-schedule', 'gr-pillars', 'gr-share-id', 'gr-promoted']) {
               localStorage.removeItem(k)
             }
             for (const k of Object.keys(localStorage)) {
