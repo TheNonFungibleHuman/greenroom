@@ -207,8 +207,7 @@ export async function listMembers(scope: {
   return data.selectableTeamMembers.edges.map((e) => e.node)
 }
 
-export type ReviewNote = {
-  id: string
+export type ReviewNote = {  id: string
   text: string
   authorName: string
   createdAt: string
@@ -300,4 +299,27 @@ export async function addNote(input: {
     return { ok: true, value: { id: res.edge.node.id } }
   }
   return { ok: false, message: ('message' in res && res.message) || 'Buffer rejected the note.' }
+}
+
+/**
+ * Delete one post. Buffer only allows this while a post is a draft, awaiting approval,
+ * scheduled or failed — a publishing or published post is refused, which is the correct
+ * safety net for a cleanup like this.
+ */
+export async function deletePostById(postId: string): Promise<WriteResult<{ id: string }>> {
+  const { data } = await gql<{
+    deletePost: { __typename: string; message?: string }
+  }>(
+    `mutation DeletePost($input: DeletePostInput!) {
+      deletePost(input: $input) {
+        __typename
+        ... on MutationError { message }
+      }
+    }`,
+    { input: { id: postId } },
+  )
+
+  const res = data.deletePost
+  if (!/error/i.test(res.__typename)) return { ok: true, value: { id: postId } }
+  return { ok: false, message: res.message ?? 'Buffer refused to delete it.' }
 }
