@@ -747,14 +747,36 @@ export default function Week() {
             </div>
           )}
 
-          {!planning && drafts.length === 0 && (
+          {!planning && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div style={{ fontSize: 15, fontWeight: 600 }}>Nothing planned this week</div>
+              {drafts.length === 0 && (
+                <>
+                  <div style={{ fontSize: 15, fontWeight: 600 }}>Nothing planned this week</div>
 
-              <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.55, maxWidth: '54ch' }}>
-                These are the slots your schedule opens. Write into any of them, or pick Plan with AI
-                and let Greenroom fill the week.
-              </p>
+                  {emptySlots.some((s) => s.length > 0) ? (
+                    <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.55, maxWidth: '54ch' }}>
+                      These are the slots your schedule opens. Write into any of them, or pick Plan with AI
+                      and let Greenroom fill the week.
+                    </p>
+                  ) : (
+                    <>
+                      {/* Late in the week there is nothing left to write into. Saying so
+                          beats an empty grid that looks broken — and the way out is one
+                          click, not hunting for the arrow. */}
+                      <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.55, maxWidth: '54ch' }}>
+                        Every slot in this week has already passed. The next one is empty and waiting.
+                      </p>
+                      <button
+                        className="btn-ghost"
+                        onClick={() => setOffset((o) => o + 1)}
+                        style={{ alignSelf: 'flex-start', fontSize: 12.5, padding: '7px 14px' }}
+                      >
+                        Plan next week
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
 
               {emptySlots.map((slots, i) => (
                 <div key={i} style={{ display: 'grid', gridTemplateColumns: '64px minmax(0, 1fr)', gap: 14 }}>
