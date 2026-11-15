@@ -187,6 +187,10 @@ export default function Profile() {
                   <ScheduleEditor channels={effective} overrides={overrides} onChange={saveSchedule} compact />
                 )}
               </section>
+
+              {/* Settings, not account destruction — so it lives with the other
+                  settings rather than behind the sign-out tab. */}
+              <NotifySettings />
             </div>
           )}
 
@@ -199,10 +203,6 @@ export default function Profile() {
                     {isClient ? 'Client account' : 'Your own account'} · {brand?.channels.length ?? 0} channels
                   </div>
                 </div>
-
-                <div style={{ height: 1, background: 'var(--line)' }} />
-
-                <NotifySettings />
 
                 <div style={{ height: 1, background: 'var(--line)' }} />
 
