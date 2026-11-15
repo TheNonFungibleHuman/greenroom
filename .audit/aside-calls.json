@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Clean personal session",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1500));\nawait p.goto(B + '/api/begin?as=personal');\nawait new Promise(r=>setTimeout(r,4000));\nawait p.evaluate(() => { sessionStorage.clear(); });\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,15000));\nconst d = await p.evaluate(async () => {\n  const b = await (await fetch('/api/brand',{cache:'no-store'})).json();\n  return {\n    brandType: b.accountType, brandOrg: b.orgName, mode: b.mode,\n    header: document.body.innerText.replace(/\\n+/g,' | ').slice(0,80),\n    bell: [...document.querySelectorAll('button')].some(x=>/^Notifications/.test(x.getAttribute('aria-label')||'')),\n    shareBtn: [...document.querySelectorAll('button')].some(x=>/Share with client/i.test(x.textContent||'')),\n    sendLabel: /Schedule it/i.test(document.body.innerText) ? 'Schedule it' : (/Send to review/i.test(document.body.innerText) ? 'Send to review' : 'unknown')\n  };\n});\nconsole.log('CLEAN PERSONAL:', JSON.stringify(d));"
+      "title": "Back to client",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1500));\nawait p.goto(B + '/api/begin?as=client');\nawait new Promise(r=>setTimeout(r,4000));\nawait p.evaluate(() => { sessionStorage.clear(); });\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,15000));\nconst d = await p.evaluate(async () => {\n  const b = await (await fetch('/api/brand',{cache:'no-store'})).json();\n  return {\n    brandType: b.accountType, org: b.orgName,\n    bell: [...document.querySelectorAll('button')].some(x=>/^Notifications/.test(x.getAttribute('aria-label')||'')),\n    shareBtn: [...document.querySelectorAll('button')].some(x=>/Share with client/i.test(x.textContent||'')),\n    unread: (await (await fetch('/api/notifications',{cache:'no-store'})).json()).unread\n  };\n});\nconsole.log('CLIENT AGAIN:', JSON.stringify(d));"
     },
     "timeoutMs": 180000
   }

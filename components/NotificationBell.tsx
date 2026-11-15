@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 
 export type Notice = {
@@ -42,10 +43,9 @@ function when(iso: string) {
 /**
  * The client's feedback, where the owner will see it.
  *
- * Buffer cannot raise this alert — the note is written with the owner's own token and
- * mentions the owner's own member, so every trigger it has points back at the author.
- * The count is therefore Greenroom's, and the webhook in settings is what carries it
- * out of the app.
+ * The panel is rendered into `document.body` and positioned from the button's rectangle,
+ * not nested beside the button. Nested, it inherited the rail's clipping and its left
+ * edge was cut off — a popup that cannot show its own text is worse than no popup.
  */
 export default function NotificationBell({ vertical = false }: { vertical?: boolean }) {
   const router = useRouter()
@@ -53,7 +53,10 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
   const [notices, setNotices] = useState<Notice[]>([])
   const [unread, setUnread] = useState(0)
   const [isClient, setIsClient] = useState<boolean | null>(null)
-  const wrap = useRef<HTMLDivElement>(null)
+  const [rect, setRect] = useState<{ top: number; right: number; maxHeight: number } | null>(null)
+
+  const button = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
     try {
@@ -74,13 +77,51 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
     return () => window.clearInterval(id)
   }, [load])
 
+  /** Keep the panel glued to the button, and inside the viewport, while it is open. */
+  const place = useCallback(() => {
+    const el = button.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const gap = 8
+    const top = r.bottom + gap
+    const width = Math.min(320, window.innerWidth - 24)
+    setRect({
+      top,
+      // Anchored to the button's right edge, but never allowed past either viewport edge.
+      right: Math.max(12, Math.min(window.innerWidth - r.right, window.innerWidth - width - 12)),
+      maxHeight: Math.max(180, Math.min(380, window.innerHeight - top - 16)),
+    })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    place()
+    const onResize = () => place()
+    window.addEventListener('resize', onResize)
+    window.addEventListener('scroll', onResize, true)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('scroll', onResize, true)
+    }
+  }, [open, place])
+
+  // Click anywhere outside the panel or the button, and it closes.
   useEffect(() => {
     if (!open) return
     const away = (e: MouseEvent) => {
-      if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false)
+      const t = e.target as Node
+      if (panel.current?.contains(t) || button.current?.contains(t)) return
+      setOpen(false)
+    }
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
     }
     document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      document.removeEventListener('keydown', esc)
+    }
   }, [open])
 
   async function openNotice(n: Notice) {
@@ -116,12 +157,14 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
   if (isClient !== true) return null
 
   return (
-    <div ref={wrap} style={{ position: 'relative', display: 'inline-flex' }}>
+    <>
       <button
+        ref={button}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
         aria-expanded={open}
+        aria-haspopup="dialog"
         style={{
           position: 'relative',
           display: 'inline-flex',
@@ -158,93 +201,145 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
         )}
       </button>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-label="Unread notes"
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 8px)',
-            right: 0,
-            zIndex: 60,
-            width: 320,
-            maxHeight: 380,
-            overflowY: 'auto',
-            background: 'var(--ground)',
-            border: '1px solid var(--line)',
-            borderRadius: 10,
-            boxShadow: '0 12px 32px rgba(0,0,0,.18)',
-            padding: 8,
-          }}
-        >
+      {open &&
+        rect &&
+        createPortal(
           <div
+            ref={panel}
+            role="dialog"
+            aria-label="Unread notes"
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '4px 6px 8px',
+              position: 'fixed',
+              top: rect.top,
+              right: rect.right,
+              zIndex: 200,
+              width: 'min(320px, calc(100vw - 24px))',
+              maxHeight: rect.maxHeight,
+              overflowY: 'auto',
+              background: 'var(--ground)',
+              border: '1px solid var(--line)',
+              borderRadius: 10,
+              boxShadow: '0 12px 32px rgba(0,0,0,.18)',
+              padding: 8,
             }}
           >
-            <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-muted)' }}>
-              Notes
-            </span>
-            {unread > 0 && (
-              <button
-                type="button"
-                onClick={markAll}
-                style={{ border: 0, background: 'transparent', color: 'var(--ink-muted)', fontSize: 11.5, cursor: 'pointer' }}
-              >
-                Mark all read
-              </button>
-            )}
-          </div>
-
-          {notices.length === 0 && (
-            <p style={{ margin: 0, padding: '10px 6px', fontSize: 13, color: 'var(--ink-muted)' }}>
-              Nothing yet. When a client leaves a note on a shared post, it lands here.
-            </p>
-          )}
-
-          {notices.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              onClick={() => openNotice(n)}
+            <div
               style={{
-                display: 'block',
-                width: '100%',
-                textAlign: 'left',
-                border: 0,
-                borderRadius: 8,
-                background: n.read ? 'transparent' : 'var(--surface)',
-                padding: '9px 8px',
-                cursor: 'pointer',
-                color: 'var(--ink)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '2px 4px 8px',
               }}
             >
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                <strong style={{ color: 'var(--ink)', fontWeight: 700 }}>{n.author}</strong>
-                <span>· {n.channelName}</span>
-                <span style={{ marginLeft: 'auto' }}>{when(n.at)}</span>
-                {!n.read && (
-                  <span
-                    aria-label="unread"
-                    style={{ width: 6, height: 6, borderRadius: 100, background: 'var(--accent)' }}
-                  />
-                )}
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  letterSpacing: '.04em',
+                  textTransform: 'uppercase',
+                  color: 'var(--ink-muted)',
+                }}
+              >
+                Notes
               </span>
-              <span style={{ display: 'block', fontSize: 13, lineHeight: 1.4, marginTop: 3 }}>
-                {n.kind === 'approved' ? 'Approved this post.' : `“${n.text}”`}
-              </span>
-              {n.postText && (
-                <span style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>
-                  on “{n.postText.slice(0, 48)}{n.postText.length > 48 ? '…' : ''}”
-                </span>
+              {unread > 0 && (
+                <button
+                  type="button"
+                  onClick={markAll}
+                  style={{
+                    marginLeft: 'auto',
+                    border: 0,
+                    background: 'transparent',
+                    color: 'var(--ink-muted)',
+                    fontSize: 11.5,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  Mark all read
+                </button>
               )}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close notifications"
+                style={{
+                  marginLeft: unread > 0 ? 6 : 'auto',
+                  width: 24,
+                  height: 24,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  border: 0,
+                  borderRadius: 6,
+                  background: 'transparent',
+                  color: 'var(--ink-muted)',
+                  cursor: 'pointer',
+                }}
+              >
+                <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </button>
+            </div>
+
+            {notices.length === 0 && (
+              <p style={{ margin: 0, padding: '10px 6px', fontSize: 13, color: 'var(--ink-muted)' }}>
+                Nothing yet. When a client leaves a note on a shared post, it lands here.
+              </p>
+            )}
+
+            {notices.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => openNotice(n)}
+                style={{
+                  display: 'block',
+                  width: '100%',
+                  textAlign: 'left',
+                  border: 0,
+                  borderRadius: 8,
+                  background: n.read ? 'transparent' : 'var(--surface)',
+                  padding: '9px 8px',
+                  cursor: 'pointer',
+                  color: 'var(--ink)',
+                }}
+              >
+                <span
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    gap: 6,
+                    fontSize: 11.5,
+                    color: 'var(--ink-muted)',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <strong style={{ color: 'var(--ink)', fontWeight: 700 }}>{n.author}</strong>
+                  <span>· {n.channelName}</span>
+                  <span style={{ marginLeft: 'auto' }}>{when(n.at)}</span>
+                  {!n.read && (
+                    <span
+                      aria-label="unread"
+                      style={{ width: 6, height: 6, borderRadius: 100, background: 'var(--accent)', alignSelf: 'center' }}
+                    />
+                  )}
+                </span>
+                <span style={{ display: 'block', fontSize: 13, lineHeight: 1.4, marginTop: 3 }}>
+                  {n.kind === 'approved' ? 'Approved this post.' : `“${n.text}”`}
+                </span>
+                {n.postText && (
+                  <span style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+                    on “{n.postText.slice(0, 48)}
+                    {n.postText.length > 48 ? '…' : ''}”
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </>
   )
 }

@@ -773,6 +773,90 @@ export default function Week() {
     }
   }
 
+  /**
+   * Send the whole week at once.
+   *
+   * Opening six posts and sending each one is the client workflow — every post needs its
+   * own look before someone else approves it. A personal account has already decided; it
+   * reads the week and wants it in the schedule. Same writes, one action.
+   */
+  const [schedulingWeek, setSchedulingWeek] = useState(false)
+  async function scheduleWeek() {
+    if (!brand || schedulingWeek) return
+    const todo = drafts.filter((d) => !sent.has(d.id))
+    if (todo.length === 0) return
+
+    const say = (text: string) =>
+      setThread((t) => [...t, { kind: 'agent' as const, id: `sw-${Date.now()}-${Math.random()}`, text }])
+
+    setSchedulingWeek(true)
+    say(`Scheduling ${todo.length} ${todo.length === 1 ? 'post' : 'posts'} — this goes straight to your Buffer schedule.`)
+
+    let done = 0
+    const failed: string[] = []
+
+    for (const d of todo) {
+      try {
+        const draftRes = await fetch('/api/schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'draft',
+            drafts: [{ id: d.id, channelId: d.channelId, text: d.text, dueAt: d.dueAt, pillar: d.pillar, imageUrl: d.imageUrl }],
+          }),
+        })
+        if (draftRes.status === 401) {
+          setSchedulingWeek(false)
+          return router.replace('/api/auth/refresh?next=/week')
+        }
+        const draftBody = await draftRes.json()
+        const item = draftBody.results?.[0]
+        if (!item?.contentItemId) {
+          failed.push(d.text.slice(0, 24))
+          continue
+        }
+
+        const promoteRes = await fetch('/api/schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'promote',
+            items: [
+              {
+                draftId: d.id,
+                contentItemId: item.contentItemId,
+                channelId: d.channelId,
+                text: d.text,
+                dueAt: d.dueAt,
+                imageUrl: d.imageUrl,
+                thread: d.thread,
+                service: d.service,
+              },
+            ],
+          }),
+        })
+        const promoteBody = await promoteRes.json()
+        if (!promoteBody.results?.[0]?.scheduled) {
+          failed.push(d.text.slice(0, 24))
+          continue
+        }
+
+        done += 1
+        setSent((s) => new Set(s).add(d.id))
+        setItems((m) => ({ ...m, [d.id]: item.contentItemId }))
+      } catch {
+        failed.push(d.text.slice(0, 24))
+      }
+    }
+
+    setSchedulingWeek(false)
+    say(
+      failed.length === 0
+        ? `${done} scheduled. They are in your Buffer schedule — nothing else to do.`
+        : `${done} scheduled, ${failed.length} did not go through. Open one to try again.`,
+    )
+  }
+
   const flash = useCallback((message: string, ms = 3200) => {
     setToast(message)
     window.setTimeout(() => setToast(null), ms)
@@ -997,6 +1081,17 @@ export default function Week() {
                 style={{ padding: '8px 12px' }}
               >
                 Write one
+              </button>
+            )}
+            {brand && brand.accountType !== 'client' && drafts.some((d) => !sent.has(d.id)) && (
+              <button
+                className="btn"
+                onClick={scheduleWeek}
+                disabled={schedulingWeek}
+                title="Put every post in this week into your Buffer schedule"
+                style={{ padding: '8px 12px', opacity: schedulingWeek ? 0.6 : 1 }}
+              >
+                {schedulingWeek ? 'Scheduling…' : 'Schedule the week'}
               </button>
             )}
             {brand?.accountType === 'client' && (
