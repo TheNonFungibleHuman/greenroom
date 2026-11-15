@@ -1,5 +1,6 @@
 import { loadJson, storeJson } from './share-store'
 import { readOrg } from './data'
+import { getSession } from './session'
 
 /**
  * Notes the client left, kept where the owner can find them.
@@ -77,6 +78,22 @@ export async function saveNotifySettings(orgId: string, next: NotifySettings) {
 export async function sessionOrg(): Promise<string | null> {
   const found = await readOrg()
   return found?.orgId ?? null
+}
+
+/**
+ * Whether this account has a client at all.
+ *
+ * Notifications exist because a client can leave a note and there is nobody in Buffer to
+ * raise it. A personal account writes its own posts and schedules them, so it has no one
+ * to hear from — and showing it a bell that never rings is worse than showing nothing.
+ */
+export async function sessionIsClient(): Promise<boolean> {
+  try {
+    const session = await getSession()
+    return session.accountType === 'client'
+  } catch {
+    return false
+  }
 }
 
 /**

@@ -628,7 +628,9 @@ export default function Week() {
             kind: 'agent',
             id: `done-${Date.now()}`,
             text: got.length
-              ? `Planned ${got.length} posts. Open one to check it, add an image, or send it to review.`
+              ? brand?.accountType === 'client'
+                ? `Planned ${got.length} posts. Open one to check it, add an image, or send it to review.`
+                : `Planned ${got.length} posts. Open one to check it, add an image, or schedule it.`
               : 'No open slots — every channel is paused or already scheduled this week.',
           },
           ...(got.length
@@ -1551,6 +1553,7 @@ export default function Week() {
             setFocusId(null)
           }}
           onSend={sendToReview}
+        sendLabel={brand?.accountType === 'client' ? 'Send to review' : 'Schedule it'}
           onUpdate={(patch) =>
             setDrafts((list) =>
               list.map((x) =>

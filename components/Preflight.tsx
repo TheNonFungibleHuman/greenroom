@@ -41,6 +41,7 @@ export default function Preflight({
   notes,
   onClose,
   onSend,
+  sendLabel = 'Send to review',
   onUpdate,
   onAddVariant,
 }: {
@@ -52,6 +53,8 @@ export default function Preflight({
   notes?: Array<{ id: string; authorName: string; text: string; createdAt: string }>
   onClose: () => void
   onSend: (draft: Draft) => void
+  /** What the send button says. A personal account schedules; a client account sends for review. */
+  sendLabel?: string
   /** Writes an edit back to the week as it happens, so closing the dialog does not
    *  throw the edit away. Adding an image used to be lost the moment you left. */
   onUpdate?: (patch: Partial<Draft>) => void
@@ -657,9 +660,8 @@ export default function Preflight({
               onClick={() => onSend({ ...draft, text, chars: text.length, imageUrl: imageUrl || undefined })}
               style={{ width: '100%', opacity: blocked ? 0.45 : 1, cursor: blocked ? 'not-allowed' : 'pointer' }}
             >
-              Send to review
-            </button>
-            {needsImage && (
+              {sendLabel}
+            </button>            {needsImage && (
               <button
                 onClick={() => setSkipImage(true)}
                 style={{

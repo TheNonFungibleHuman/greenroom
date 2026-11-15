@@ -52,13 +52,15 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
   const [open, setOpen] = useState(false)
   const [notices, setNotices] = useState<Notice[]>([])
   const [unread, setUnread] = useState(0)
+  const [isClient, setIsClient] = useState<boolean | null>(null)
   const wrap = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
     try {
       const res = await fetch('/api/notifications', { cache: 'no-store' })
       if (!res.ok) return
-      const body = (await res.json()) as { notices?: Notice[]; unread?: number }
+      const body = (await res.json()) as { notices?: Notice[]; unread?: number; client?: boolean }
+      setIsClient(body.client !== false)
       setNotices(Array.isArray(body.notices) ? body.notices : [])
       setUnread(body.unread ?? 0)
     } catch {
@@ -109,6 +111,9 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
       /* nothing to say */
     }
   }
+
+  // A personal account has nobody to hear from, so it gets no bell at all.
+  if (isClient !== true) return null
 
   return (
     <div ref={wrap} style={{ position: 'relative', display: 'inline-flex' }}>

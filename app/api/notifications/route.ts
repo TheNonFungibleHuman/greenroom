@@ -1,15 +1,19 @@
 import { NextResponse } from 'next/server'
-import { markNoticeRead, readNotices, sessionOrg } from '@/lib/notifs'
+import { markNoticeRead, readNotices, sessionIsClient, sessionOrg } from '@/lib/notifs'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 /** The owner's own notes inbox. Nothing is returned without a real session. */
 export async function GET() {
+  // A personal account has no client, so it has nothing to be notified about and the
+  // bell renders nothing.
+  if (!(await sessionIsClient())) return NextResponse.json({ notices: [], unread: 0, client: false })
+
   const orgId = await sessionOrg()
-  if (!orgId) return NextResponse.json({ notices: [], unread: 0 })
+  if (!orgId) return NextResponse.json({ notices: [], unread: 0, client: true })
   const notices = await readNotices(orgId)
-  return NextResponse.json({ notices, unread: notices.filter((n) => !n.read).length })
+  return NextResponse.json({ notices, unread: notices.filter((n) => !n.read).length, client: true })
 }
 
 export async function POST(req: Request) {

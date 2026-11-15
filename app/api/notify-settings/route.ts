@@ -1,13 +1,17 @@
 import { NextResponse } from 'next/server'
-import { fireWebhook, readNotifySettings, saveNotifySettings, sessionOrg } from '@/lib/notifs'
+import { fireWebhook, readNotifySettings, saveNotifySettings, sessionIsClient, sessionOrg } from '@/lib/notifs'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
+  // Only a client account ever receives a note, so only a client account is offered a
+  // webhook to receive it on.
+  if (!(await sessionIsClient())) return NextResponse.json({ webhookUrl: '', enabled: false, client: false })
+
   const orgId = await sessionOrg()
-  if (!orgId) return NextResponse.json({ webhookUrl: '', enabled: false })
-  return NextResponse.json(await readNotifySettings(orgId))
+  if (!orgId) return NextResponse.json({ webhookUrl: '', enabled: false, client: true })
+  return NextResponse.json({ ...(await readNotifySettings(orgId)), client: true })
 }
 
 export async function POST(req: Request) {

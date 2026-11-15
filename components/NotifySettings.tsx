@@ -14,6 +14,7 @@ type Saved = { webhookUrl: string; enabled: boolean }
  */
 export default function NotifySettings() {
   const [saved, setSaved] = useState<Saved>({ webhookUrl: '', enabled: false })
+  const [isClient, setIsClient] = useState<boolean | null>(null)
   const [open, setOpen] = useState(false)
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
@@ -23,8 +24,9 @@ export default function NotifySettings() {
   useEffect(() => {
     fetch('/api/notify-settings', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((b: Saved | null) => {
+      .then((b: (Saved & { client?: boolean }) | null) => {
         if (b) {
+          setIsClient(b.client !== false)
           setSaved(b)
           setUrl(b.webhookUrl ?? '')
         }
@@ -78,6 +80,10 @@ export default function NotifySettings() {
   }
 
   const connected = !!saved.webhookUrl && saved.enabled
+
+  // Personal accounts schedule their own posts and hear from nobody, so there is no
+  // webhook to offer them.
+  if (isClient !== true) return null
 
   return (
     <>
