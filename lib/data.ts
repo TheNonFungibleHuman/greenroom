@@ -1,4 +1,4 @@
-﻿import { BufferError, getAllPosts, getAccount, getChannels, type Channel, type Post } from './buffer'
+﻿import { BufferError, getAllPosts, getAccount, getChannels, getChannelsAndPosts, getPosts, type Channel, type Post } from './buffer'
 import { getSession } from './session'
 import { seedFor, seedPosts, seedChannels, type AccountBrief, type Pillar } from './seed'
 import { classifyPillars, describeAccount, heuristicPillar } from './ai'
@@ -45,6 +45,9 @@ const UNREAD_BRIEF: AccountBrief = {
 const cache = new Map<string, { at: number; value: Brand }>()
 const TTL = 10 * 60_000
 
+/** Organization id per access token. Buffer tells us once; asking every refresh costs a request. */
+const orgByToken = new Map<string, { id: string; name: string }>()
+
 function cacheKey(parts: Array<string | undefined>) {
   return parts.filter(Boolean).join(':')
 }
@@ -87,14 +90,48 @@ export async function loadBrand(): Promise<Brand> {
   if (hit && Date.now() - hit.at < TTL) return hit.value
 
   try {
-    const account = await getAccount()
-    const org = account.organizations[0]
+    // One request instead of three: the org id is remembered per token, and channels
+    // and the first page of posts come back together. Extra pages are fetched only
+    // when the first one says there are more.
+    const scope = token.slice(-12)
+    let org = orgByToken.get(scope)
     if (!org) {
-      throw new BufferError('This Buffer account has no organization yet.', 'NO_ORGANIZATION')
+      const account = await getAccount()
+      const found = account.organizations[0]
+      if (!found) {
+        throw new BufferError('This Buffer account has no organization yet.', 'NO_ORGANIZATION')
+      }
+      // The name is cached with the id, so it never costs a second call.
+      org = { id: found.id, name: found.name }
+      orgByToken.set(scope, org)
     }
+    const orgId = org.id
 
-    const channels = await getChannels(org.id)
-    const raw = await getAllPosts(org.id, 3)
+    let channels: Channel[]
+    const raw: Post[] = []
+
+    try {
+      const first = await getChannelsAndPosts(orgId)
+      channels = first.channels
+      raw.push(...first.posts.edges.map((e) => e.node))
+
+      let after = first.posts.pageInfo.endCursor
+      let more = first.posts.pageInfo.hasNextPage
+      for (let page = 1; more && page < 3; page++) {
+        const next = await getPosts(orgId, { after, first: 100 })
+        raw.push(...next.edges.map((e) => e.node))
+        more = next.pageInfo.hasNextPage
+        after = next.pageInfo.endCursor
+      }
+    } catch (err) {
+      // The combined query is the fast path, not the only path. If Buffer ever rejects
+      // it, fall back to the two calls that were known to work rather than blanking the
+      // workspace — and rethrow a real connection problem so it is not hidden.
+      if (err instanceof BufferError && err.code !== 'GRAPHQL_ERROR') throw err
+      channels = await getChannels(orgId)
+      raw.length = 0
+      raw.push(...(await getAllPosts(orgId, 3)))
+    }
 
     // Two reads of the same history: what it is about, and how it sounds.
     const [pillars, brief] = await Promise.all([

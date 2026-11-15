@@ -1,4 +1,4 @@
-import { getSession } from './session'
+﻿import { getSession } from './session'
 
 const ENDPOINT = 'https://api.buffer.com'
 
@@ -175,6 +175,12 @@ export type Post = {
   createdAt: string
 }
 
+/** The page shape on its own, so a combined query can name it. */
+export type PostsPageInner = {
+  edges: Array<{ node: Post }>
+  pageInfo: { hasNextPage: boolean; endCursor: string | null }
+}
+
 type PostsPage = {
   posts: {
     edges: Array<{ node: Post }>
@@ -201,6 +207,36 @@ export async function getPosts(
     { orgId, first: opts.first ?? 100, after: opts.after ?? null },
   )
   return data.posts
+}
+
+/**
+ * Channels and the first page of posts in ONE request.
+ *
+ * Buffer's efficiency guide is explicit: top-level fields resolve independently, so
+ * asking for both in a single query costs one request instead of two. Extra pages are
+ * fetched separately and only when the first page says there are more, which for most
+ * accounts is never.
+ */
+export async function getChannelsAndPosts(orgId: string, first = 100) {
+  const { data } = await gql<{ channels: Channel[]; posts: PostsPageInner }>(
+    `query Bootstrap($orgId: OrganizationId!, $first: Int!) {
+      channels(input: { organizationId: $orgId }) {
+        id
+        name
+        service
+        descriptor
+        isQueuePaused
+        timezone
+        postingSchedule { day paused times }
+      }
+      posts(first: $first, input: { organizationId: $orgId, sort: { field: dueAt, direction: desc } }) {
+        edges { node { id text status dueAt channelId createdAt } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`,
+    { orgId, first },
+  )
+  return { channels: data.channels, posts: data.posts }
 }
 
 /** Walks every page, with a hard ceiling so a bad cursor cannot spin forever. */
