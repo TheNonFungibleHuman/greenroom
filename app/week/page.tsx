@@ -50,7 +50,30 @@ function fmtTime(iso: string, tz: string | undefined) {
 export default function Week() {
   const router = useRouter()
   const [brand, setBrand] = useState<Brand | null>(null)
-  const [offset, setOffset] = useState(0)
+  const [offset, setOffsetState] = useState(0)
+
+  // The week you are looking at belongs in the address, not in component state.
+  // Without this, a reload — or any link back into /week — silently snapped to the
+  // current week and lost your place. `w` is the offset in weeks from this one.
+  useEffect(() => {
+    const w = Number(new URLSearchParams(window.location.search).get('w') ?? '0')
+    if (Number.isFinite(w) && w > 0) setOffsetState(w)
+  }, [])
+
+  const setOffset = useCallback((next: number | ((o: number) => number)) => {
+    setOffsetState((prev) => {
+      const value = typeof next === 'function' ? next(prev) : next
+      try {
+        const url = new URL(window.location.href)
+        if (value === 0) url.searchParams.delete('w')
+        else url.searchParams.set('w', String(value))
+        window.history.replaceState(null, '', url.toString())
+      } catch {
+        /* a blocked history API only costs the deep link */
+      }
+      return value
+    })
+  }, [])
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [planning, setPlanning] = useState(false)
   const [preflight, setPreflight] = useState<Draft | null>(null)

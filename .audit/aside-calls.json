@@ -1,0 +1,10 @@
+[
+  {
+    "name": "repl",
+    "arguments": {
+      "title": "Week deep-link check",
+      "code": "const base = 'http://localhost:3100';\nconst p = await openTab(base + '/demo');\nawait p.waitForLoadState('domcontentloaded').catch(()=>{});\nawait new Promise(r=>setTimeout(r,1500));\nawait p.goto(base + '/api/begin?as=client');\nawait new Promise(r=>setTimeout(r,1500));\nawait p.evaluate(() => localStorage.setItem('gr-onboarded','1'));\nawait p.goto(base + '/week');\nawait new Promise(r=>setTimeout(r,5000));\nconst heading = () => p.evaluate(() => (document.querySelector('h1')||{}).textContent || '');\nconst tryClick = async (label) => p.evaluate((l) => { const b=[...document.querySelectorAll('button')].find(x=>(x.getAttribute('aria-label')||'')===l); if(!b) return false; b.click(); return true; }, label);\nconsole.log('start url:', p.url());\nconsole.log('start heading:', await heading());\nawait tryClick('Next week');\nawait new Promise(r=>setTimeout(r,1200));\nawait tryClick('Next week');\nawait new Promise(r=>setTimeout(r,1500));\nconsole.log('after 2x next, url:', p.url());\nconsole.log('after 2x next, heading:', await heading());\nawait p.reload();\nawait new Promise(r=>setTimeout(r,5000));\nconsole.log('AFTER RELOAD, url:', p.url());\nconsole.log('AFTER RELOAD, heading:', await heading());"
+    },
+    "timeoutMs": 120000
+  }
+]
