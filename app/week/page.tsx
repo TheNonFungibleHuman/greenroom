@@ -50,6 +50,8 @@ function fmtTime(iso: string, tz: string | undefined) {
 export default function Week() {
   const router = useRouter()
   const [brand, setBrand] = useState<Brand | null>(null)
+  /** True when the brand on screen came from the local cache because the server would not answer. */
+  const [brandStale, setBrandStale] = useState(false)
   const [offset, setOffsetState] = useState(0)
 
   // The week you are looking at belongs in the address, not in component state.
@@ -116,32 +118,60 @@ export default function Week() {
   ])
 
   useEffect(() => {
+    let cancelled = false
     const cached = readBrand()
-    if (cached) {
-      setBrand(cached)
-    } else {
-      // A returning sign in lands here with a session but no cached brand, because the
-      // cache lives in sessionStorage and this is a fresh tab. Fetch it rather than
-      // bouncing a signed-in person back through setup.
-      fetch('/api/brand', { cache: 'no-store' })
-        .then((r) => {
-          if (r.status === 401) {
-            router.replace('/signin')
-            return null
+
+    // The cache is an optimisation, never the source of truth. It used to be consulted
+    // instead of the server, so a brand read in demo mode survived a real sign-in and
+    // the owner kept seeing the demo agency. Identity is not something to guess at.
+    fetch('/api/brand', { cache: 'no-store' })
+      .then((r) => {
+        if (r.status === 401) {
+          router.replace('/signin')
+          return null
+        }
+        if (r.status === 403) {
+          router.replace('/signup')
+          return null
+        }
+        return r.ok ? r.json() : null
+      })
+      .then((fresh: Brand | null) => {
+        if (cancelled) return
+        if (fresh) {
+          // A different account behind the same tab must not inherit the last one's
+          // setup — the same rule the setup screens apply when the account changes.
+          if (cached && (cached.mode !== fresh.mode || cached.orgId !== fresh.orgId)) {
+            try {
+              for (const k of ['gr-brief', 'gr-voice', 'gr-schedule', 'gr-pillars', 'gr-share-id']) {
+                localStorage.removeItem(k)
+              }
+              for (const k of Object.keys(localStorage)) {
+                if (k.startsWith('gr-week-')) localStorage.removeItem(k)
+              }
+            } catch {
+              /* storage may be blocked; the fresh brand still renders */
+            }
           }
-          if (r.status === 403) {
-            router.replace('/signup')
-            return null
-          }
-          return r.ok ? r.json() : null
-        })
-        .then((fresh: Brand | null) => {
-          if (!fresh) return
           saveBrand(fresh)
           setBrand(fresh)
-        })
-        .catch(() => router.replace('/reading'))
-    }
+          setBrandStale(false)
+          return
+        }
+        // The request did not produce a brand. Showing what we last read beats a blank
+        // screen, but it must say so rather than pretend it is current.
+        if (cached) {
+          setBrand(cached)
+          setBrandStale(true)
+        }
+      })
+      .catch(() => {
+        if (cancelled) return
+        if (cached) {
+          setBrand(cached)
+          setBrandStale(true)
+        }
+      })
 
     // Reaching the week is what ends setup. The voice and pillars screens read this
     // to decide whether to wear step chrome or the workspace rail.
@@ -688,6 +718,20 @@ export default function Week() {
                 ? 'Nothing planned yet.'
                 : `${drafts.length} planned · ${sent.size} cleared`}
             </p>
+            {brandStale && (
+              <p
+                style={{
+                  fontSize: 12,
+                  color: 'var(--lamp-wait, var(--ink-subtle))',
+                  marginTop: 6,
+                  maxWidth: '56ch',
+                  lineHeight: 1.5,
+                }}
+              >
+                Showing what was last read — Greenroom could not reach your Buffer account just now.
+                Reload to try again.
+              </p>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <button className="btn-ghost" style={navBtn} onClick={() => setOffset((o) => Math.max(0, o - 1))} aria-label="Previous week">
@@ -724,6 +768,18 @@ export default function Week() {
                 Agent
               </button>
             )}
+            {/* A planned week should read as a plan. The free-slot list is only the empty
+                state; once there are posts the way to add another is one button. */}
+            {drafts.length > 0 && (
+              <button
+                className="btn-ghost"
+                onClick={() => setComposing(defaultSlot())}
+                title="Write a post into the next open slot"
+                style={{ padding: '8px 12px' }}
+              >
+                Write one
+              </button>
+            )}
             {brand?.accountType === 'client' && (
               <button className="btn-ghost" onClick={share} title={Object.keys(items).length === 0 ? 'Send a post to review first — the link carries what is already a draft in Buffer.' : 'Copy a review link for your client'}>
                 Share with client
@@ -756,7 +812,7 @@ export default function Week() {
             </div>
           )}
 
-          {!planning && (
+          {!planning && drafts.length === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {drafts.length === 0 && (
                 <>

@@ -246,7 +246,10 @@ export default function Preflight({
             background: 'var(--ground)',
             display: 'flex',
             flexDirection: 'column',
-            justifyContent: 'center',
+            // Centring a column that can overflow is a trap: past the fold the top is
+            // pushed out of reach and no scrollbar appears. The inner block centres
+            // itself with `margin: auto` instead, which does nothing once it overflows.
+            justifyContent: 'flex-start',
             gap: 12,
             overflowY: 'auto',
             // A grid item's min-height is auto, which means it grows to its content
@@ -268,7 +271,7 @@ export default function Preflight({
             </span>
           </div>
 
-          <div style={{ maxWidth: 560, width: '100%', margin: '0 auto' }}>
+          <div style={{ maxWidth: 560, width: '100%', margin: 'auto' }}>
             <PostPreview
               service={draft.service}
               channelName={draft.channelName}
@@ -353,6 +356,8 @@ export default function Preflight({
                               limit: fallbackLimit(c.service),
                               chars: variantText.length,
                               source: 'ai',
+                              // The image belongs to the post, not to one network's version of it.
+                              ...(imageUrl ? { imageUrl } : {}),
                             })
                             setAddedVariants((m) => ({ ...m, [c.id]: true }))
                           }}
@@ -370,6 +375,7 @@ export default function Preflight({
                         service={c.service}
                         channelName={c.name}
                         text={variantText}
+                        imageUrl={imageUrl || undefined}
                         dueAt={draft.dueAt}
                         timeZone={c.timezone}
                       />

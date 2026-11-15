@@ -4,6 +4,8 @@ import type { Brand } from './data'
 import { pillarsFor } from './seed'
 
 const KEY = 'gr-brand'
+/** A cached brand is a convenience, not an identity. Past this, ask the server again. */
+const MAX_AGE_MS = 10 * 60 * 1000
 
 /**
  * The brand is stashed in sessionStorage so moving between screens does not spend
@@ -12,7 +14,7 @@ const KEY = 'gr-brand'
  */
 export function saveBrand(brand: Brand) {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(brand))
+    sessionStorage.setItem(KEY, JSON.stringify({ brand, at: Date.now() }))
   } catch {
     /* private mode or quota — the screens fall back to refetching */
   }
@@ -22,9 +24,14 @@ export function readBrand(): Brand | null {
   try {
     const raw = sessionStorage.getItem(KEY)
     if (!raw) return null
-    const parsed = JSON.parse(raw) as Brand
-    if (!parsed?.channels?.length) return null
-    return parsed
+    const parsed = JSON.parse(raw) as { brand?: Brand; at?: number } | Brand
+    // Older entries were stored as the brand itself.
+    const brand = 'brand' in parsed && parsed.brand ? parsed.brand : (parsed as Brand)
+    const at = 'at' in parsed && typeof parsed.at === 'number' ? parsed.at : 0
+    if (!brand?.channels?.length) return null
+    // An entry with no timestamp predates this check, so its age is unknown: refuse it.
+    if (!at || Date.now() - at > MAX_AGE_MS) return null
+    return brand
   } catch {
     return null
   }
