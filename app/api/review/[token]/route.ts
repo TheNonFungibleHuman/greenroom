@@ -223,7 +223,24 @@ export async function POST(req: Request, { params }: Ctx) {
       )
     }
 
-    const res = await addNote({ contentItemId: itemId, text })
+    // The owner is the person who has to act on this note, so they are who gets
+    // notified. Resolved per content item; a failure here only costs the notification.
+    let mentionOwner: { urn: string; name: string } | undefined
+    try {
+      const members = await listMembers({ contentItemId: itemId })
+      const owner = members.find((m) => m.name) ?? members[0]
+      if (owner?.urn) mentionOwner = { urn: owner.urn, name: owner.name }
+    } catch {
+      /* the comment must still land without a mention */
+    }
+
+    const res = await addNote({
+      contentItemId: itemId,
+      text,
+      // Without this the note lands silently. Buffer only notifies on a mention
+      // annotation carrying the member's URN — typing "@name" does nothing.
+      mention: mentionOwner,
+    })
     return NextResponse.json(
       {
         ok: res.ok,
