@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getJson, putJson } from '@/lib/share-store'
+import { loadJson, storeJson } from '@/lib/share-store'
 import { readOrg } from '@/lib/data'
 
 export const runtime = 'nodejs'
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
   // treats this as "no copy yet" rather than as an error.
   if (!orgId) return NextResponse.json({ week: null })
 
-  const week = await getJson<SavedWeek>(key(orgId, offset))
+  const week = await loadJson<SavedWeek>(key(orgId, offset))
   return NextResponse.json({ week: week ?? null })
 }
 
@@ -73,6 +73,6 @@ export async function POST(req: Request) {
     savedAt: new Date().toISOString(),
   }
 
-  const saved = await putJson(key(orgId, offset), week, 0)
+  const saved = await storeJson(key(orgId, offset), week)
   return NextResponse.json({ saved, savedAt: week.savedAt })
 }

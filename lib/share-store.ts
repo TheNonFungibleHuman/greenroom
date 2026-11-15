@@ -54,8 +54,7 @@ export async function putJson(pathname: string, data: unknown, maxAge = 30): Pro
   return res.ok
 }
 
-/** Remove an object. Best effort: a read-only or suspended store just leaves it. */
-export async function deleteJson(pathname: string): Promise<boolean> {
+/** Remove an object. Best effort: a read-only or suspended store just leaves it. */export async function deleteJson(pathname: string): Promise<boolean> {
   const token = TOKEN()
   if (!token) return false
   try {
@@ -68,8 +67,7 @@ export async function deleteJson(pathname: string): Promise<boolean> {
     return false
   }
 }
-export async function getJson<T>(pathname: string): Promise<T | null> {
-  const token = TOKEN()
+export async function getJson<T>(pathname: string): Promise<T | null> {  const token = TOKEN()
   if (!token) return null
   try {
     // The store is public, so the object can be read by URL — but the host is only
@@ -367,4 +365,36 @@ export async function readApprovals(id: string): Promise<string[]> {
   } catch {
     return []
   }
+}
+
+/**
+ * Any JSON object, on whichever store this deployment actually has.
+ *
+ * `putJson`/`getJson` speak to Vercel Blob only. That is fine where Blob is the store,
+ * but a deployment wired to R2 or KV silently fails every write through them — which is
+ * how the first version of the week store returned `saved: false` and lost the plan.
+ * These follow the same order as `lib/accounts.ts`, so one path works everywhere.
+ */
+export async function storeJson(pathname: string, data: unknown): Promise<boolean> {
+  if (r2Enabled()) return r2Put(pathname, JSON.stringify(data))
+  if (kvEnabled()) return kvSetJson(pathname.replace(/\//g, ':'), data)
+  return putJson(pathname, data, 0)
+}
+
+export async function loadJson<T>(pathname: string): Promise<T | null> {
+  if (r2Enabled()) {
+    const raw = await r2Get(pathname)
+    if (raw) {
+      try {
+        return JSON.parse(raw) as T
+      } catch {
+        /* fall through to the other backends */
+      }
+    }
+  }
+  if (kvEnabled()) {
+    const hit = await kvGetJson<T>(pathname.replace(/\//g, ':'))
+    if (hit) return hit
+  }
+  return getJson<T>(pathname)
 }

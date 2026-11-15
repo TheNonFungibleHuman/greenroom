@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Confirm deletion",
-      "code": "const p = await openTab('https://publish.buffer.com/schedule/calendar/week');\nawait new Promise(r=>setTimeout(r,10000));\nconst res = await p.evaluate(() => ({ placeholder: /Placeholder for the review loop/i.test(document.body.innerText), counts: (document.body.innerText.match(/\\d+\\s*scheduled posts/gi)||[]).slice(0,4), total: (document.body.innerText.match(/Publish\\s*(\\d+)\\s*posts/)||[''])[0] }));\nconsole.log('BUFFER NOW:', JSON.stringify(res));"
+      "title": "Why no server save",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab(B + '/week?w=1');\nawait new Promise(r=>setTimeout(r,10000));\nconst res = await p.evaluate(async () => {\n  const post = await fetch('/api/week', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ offset: 1, drafts: [{ id:'probe', text:'x' }], sent: [], items: {} }) });\n  const postBody = await post.text();\n  const get = await fetch('/api/week?offset=1', { cache:'no-store' });\n  const getBody = await get.text();\n  return { postStatus: post.status, postBody: postBody.slice(0,200), getStatus: get.status, getBody: getBody.slice(0,200) };\n});\nconsole.log('PROBE:', JSON.stringify(res, null, 1));"
     },
     "timeoutMs": 120000
   }
