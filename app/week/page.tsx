@@ -537,6 +537,9 @@ export default function Week() {
     const posts = drafts.map((d) => ({ ...d, contentItemId: items[d.id] }))
 
     if (posts.length === 0) {
+      // The agent drawer is closed by default, so a message only it receives is a
+      // click that appears to do nothing. Say it where the button is.
+      flash('Nothing to share yet — plan or write a post first.')
       say('Plan or write something first — the link carries the calendar, and there is nothing on it yet.')
       return
     }
@@ -568,6 +571,9 @@ export default function Week() {
         say(`Link copied. ${posts.length} ${posts.length === 1 ? 'post' : 'posts'} on it. Your client approves in the browser — no Buffer account, and they never see how the drafts were made.`)
       } catch {
         flash('Link ready — copy it from the agent panel')
+        // The panel is a closed drawer; opening it is the difference between "the link
+        // is over there" and the link actually being reachable.
+        setAgentOpen(true)
         say(`Link ready below. ${posts.length} on it.`)
       }
     } catch (e) {
