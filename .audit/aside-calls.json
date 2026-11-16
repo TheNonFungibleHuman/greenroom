@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Is the client week intact",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,14000));\nconst d = await p.evaluate(async () => {\n  const out = {};\n  for (const off of [0,1]) { const w = await (await fetch('/api/week?offset='+off,{cache:'no-store'})).json(); out['w'+off] = { d: w?.week?.drafts?.length ?? null, s: w?.week?.sent?.length ?? null }; }\n  return { url: location.pathname + location.search, rows: document.querySelectorAll('.post-row').length, counts: (document.body.innerText.match(/\\d+ planned · \\d+ cleared/)||[''])[0], week: (document.body.innerText.match(/Week of [^|\\n]+/)||[''])[0].trim().slice(0,36), weeks: out };\n});\nconsole.log('CLIENT WEEK:', JSON.stringify(d));"
+      "title": "Which week got the plan",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,15000));\nconst d = await p.evaluate(async () => {\n  const out = {};\n  for (const off of [0,1,2,3]) { const w = await (await fetch('/api/week?offset='+off,{cache:'no-store'})).json(); out['w'+off] = w?.week ? `${w.week.drafts.length}d/${w.week.sent.length}s` : null; }\n  return { url: location.pathname + location.search, rows: document.querySelectorAll('.post-row').length, counts: (document.body.innerText.match(/\\d+ planned · \\d+ cleared/)||[''])[0], week: (document.body.innerText.match(/Week of [^|\\n]+/)||[''])[0].trim().slice(0,34), server: out, local: Object.keys(localStorage).filter(k=>k.startsWith('gr-week-drafts')).map(k=>k+'='+JSON.parse(localStorage.getItem(k)||'[]').length) };\n});\nconsole.log('STATE:', JSON.stringify(d));"
     },
     "timeoutMs": 180000
   }

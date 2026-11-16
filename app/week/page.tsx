@@ -400,7 +400,12 @@ export default function Week() {
     if (local.drafts.length || local.sent.length) setWeekReady(true)
 
     fetch(`/api/week?offset=${offset}`, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        // A refused read is not a read. Returning null here would have marked the week as
+        // consulted and let an empty state be written over the stored copy.
+        if (!r.ok) throw new Error('week read failed')
+        return r.json()
+      })
       .then((body: { week: { drafts?: unknown[]; sent?: string[]; items?: Record<string, string>; savedAt?: string } | null } | null) => {
         if (cancelled) return
         serverReadOk.current = true
