@@ -351,12 +351,21 @@ export default function Week() {
    * state have been proved to belong to the key being written.
    */
   const loadedKey = useRef<string | null>(null)
+  /**
+   * Whether this week's server copy was actually read.
+   *
+   * Saving is blocked until it has been. A failed read used to leave the state empty and
+   * still schedule a push, so a dropped `/api/week` request wrote an empty week over the
+   * stored one — the plan vanished on the next load.
+   */
+  const serverReadOk = useRef(false)
   const latestWeek = useRef({ drafts: [] as Draft[], sent: [] as string[], items: {} as Record<string, string> })
 
   useEffect(() => {
     if (!brand) return
     let cancelled = false
     hydratedRef.current = false
+    serverReadOk.current = false
     setWeekReady(false)
     const k = (name: string) => `${name}-${weekScope}-${offset}`
 
@@ -394,6 +403,7 @@ export default function Week() {
       .then((r) => (r.ok ? r.json() : null))
       .then((body: { week: { drafts?: unknown[]; sent?: string[]; items?: Record<string, string>; savedAt?: string } | null } | null) => {
         if (cancelled) return
+        serverReadOk.current = true
         const remote = body?.week
         if (remote?.savedAt && remote.savedAt > (local.savedAt || '')) {
           // The account has a more recent plan than this browser: it wins.
@@ -463,6 +473,7 @@ export default function Week() {
     // known to belong to this week — otherwise a week change writes the wrong posts here.
     if (!hydratedRef.current) return
     if (loadedKey.current !== `${weekScope}-${offset}`) return
+    if (!serverReadOk.current) return
     const timer = window.setTimeout(() => {
       pushWeek({ drafts: latestWeek.current.drafts, sent: latestWeek.current.sent, items: latestWeek.current.items })
     }, 1200)

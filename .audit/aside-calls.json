@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Session alive?",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,13000));\nconst s = await p.evaluate(async () => {\n  const r = await fetch('/api/brand',{cache:'no-store'});\n  const j = await r.json().catch(()=>({}));\n  return { weekUrl: location.pathname, brandStatus: r.status, mode: j.mode, org: j.orgName, err: j.error };\n});\nconsole.log('SESSION:', JSON.stringify(s));\nawait p.goto(B + '/');\nawait new Promise(r=>setTimeout(r,10000));\nconsole.log('ROOT AFTER WEEK:', JSON.stringify(await p.evaluate(() => ({ url: location.pathname, landing: /One calendar you and your client/i.test(document.body.innerText) }))));"
+      "title": "Is the client week intact",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,14000));\nconst d = await p.evaluate(async () => {\n  const out = {};\n  for (const off of [0,1]) { const w = await (await fetch('/api/week?offset='+off,{cache:'no-store'})).json(); out['w'+off] = { d: w?.week?.drafts?.length ?? null, s: w?.week?.sent?.length ?? null }; }\n  return { url: location.pathname + location.search, rows: document.querySelectorAll('.post-row').length, counts: (document.body.innerText.match(/\\d+ planned · \\d+ cleared/)||[''])[0], week: (document.body.innerText.match(/Week of [^|\\n]+/)||[''])[0].trim().slice(0,36), weeks: out };\n});\nconsole.log('CLIENT WEEK:', JSON.stringify(d));"
     },
     "timeoutMs": 180000
   }
