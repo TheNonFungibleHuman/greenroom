@@ -52,6 +52,14 @@ export default function Week() {
   const [brand, setBrand] = useState<Brand | null>(null)
   /** True when the brand on screen came from the local cache because the server would not answer. */
   const [brandStale, setBrandStale] = useState(false)
+  /**
+   * Why the account could not be read, when it could not be read at all.
+   *
+   * A failed read used to leave `brand` null and the week waiting forever — a skeleton
+   * that never resolves. When Buffer is rate limited or down there is nothing to wait
+   * for, so the page says what happened and offers a retry.
+   */
+  const [brandFailed, setBrandFailed] = useState<string | null>(null)
   const [offset, setOffsetState] = useState(0)
 
   // The week you are looking at belongs in the address, not in component state.
@@ -207,7 +215,7 @@ export default function Week() {
     // instead of the server, so a brand read in demo mode survived a real sign-in and
     // the owner kept seeing the demo agency. Identity is not something to guess at.
     fetch('/api/brand', { cache: 'no-store' })
-      .then((r) => {
+      .then(async (r) => {
         if (r.status === 401) {
           router.replace('/signin')
           return null
@@ -216,7 +224,11 @@ export default function Week() {
           router.replace('/signup')
           return null
         }
-        return r.ok ? r.json() : null
+        if (r.ok) return (await r.json()) as Brand
+        // Carry the server's explanation through: "Buffer's API quota is used up" is
+        // something a person can act on, and "something went wrong" is not.
+        const body = (await r.json().catch(() => null)) as { message?: string } | null
+        throw new Error(body?.message ?? 'Greenroom could not read your account.')
       })
       .then((fresh: Brand | null) => {
         if (cancelled) return
@@ -253,13 +265,17 @@ export default function Week() {
         if (cached) {
           setBrand(cached)
           setBrandStale(true)
+        } else {
+          setBrandFailed('Greenroom could not read your account.')
         }
       })
-      .catch(() => {
+      .catch((e: unknown) => {
         if (cancelled) return
         if (cached) {
           setBrand(cached)
           setBrandStale(true)
+        } else {
+          setBrandFailed((e as Error)?.message ?? 'Greenroom could not read your account.')
         }
       })
 
@@ -948,6 +964,34 @@ export default function Week() {
     window.setTimeout(() => setToast(null), ms)
   }, [])
 
+  /**
+   * Keep an existing review link current.
+   *
+   * The link's id is derived from the organisation and the week, so re-saving it updates
+   * the same address rather than minting a second one. Without this, a link created
+   * before a post was sent kept whatever it was minted with — including drafts that were
+   * never meant to leave the room. Now the link follows the week: as posts are sent, the
+   * client's copy gains them, and unsent work never appears at all.
+   */
+  useEffect(() => {
+    if (!brand || brand.accountType !== 'client' || !shareId) return
+    const posts = drafts
+      .filter((d) => items[d.id])
+      .map((d) => ({ ...d, contentItemId: items[d.id] }))
+    if (posts.length === 0) return
+
+    const timer = window.setTimeout(() => {
+      fetch('/api/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ weekOffset: offset, posts }),
+      }).catch(() => {
+        /* the link keeps its last good copy */
+      })
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [shareId, drafts, items, offset, brand])
+
   async function share() {
     if (!brand) return
     const say = (text: string) =>
@@ -1201,7 +1245,32 @@ export default function Week() {
         </header>
 
         <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {(!weekReady || (planning && drafts.length === 0)) && (
+          {brandFailed && !brand && (
+            <div
+              role="alert"
+              style={{
+                border: '1px solid var(--line)',
+                borderRadius: 12,
+                padding: '16px 18px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 14,
+                maxWidth: 560,
+              }}
+            >
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>Could not reach your account</div>
+                <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
+                  {brandFailed} Your plan is safe — this is the read, not the work.
+                </p>
+              </div>
+              <button className="btn-ghost" onClick={() => window.location.reload()} style={{ padding: '8px 12px' }}>
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!brandFailed && (!weekReady || (planning && drafts.length === 0)) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-hidden>
               {[0, 1, 2, 3, 4, 5].map((i) => (
                 <div
