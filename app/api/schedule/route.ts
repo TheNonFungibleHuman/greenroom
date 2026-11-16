@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { BufferError } from '@/lib/buffer'
-import { loadBrand } from '@/lib/data'
+import { loadBrand, invalidateBrand } from '@/lib/data'
 import { addNote, createDraftItem, createPostDirect, listMembers, promoteDraft } from '@/lib/writes'
 
 export const runtime = 'nodejs'
@@ -86,6 +86,10 @@ export async function POST(req: Request) {
     }
 
     if (action === 'draft') {
+      // Anything that changes what Buffer holds makes the stored account read wrong.
+      // Marking it stale here costs nothing and means the next load re-reads rather than
+      // showing a history that predates the post it just created.
+      if (brand.mode === 'real') await invalidateBrand(brand.orgId, brand.accountType)
       const drafts = body.drafts ?? []
       const results: Result[] = []
 
@@ -114,6 +118,7 @@ export async function POST(req: Request) {
     }
 
     // promote
+    if (brand.mode === 'real') await invalidateBrand(brand.orgId, brand.accountType)
     const items = body.items ?? []
     const results: Result[] = []
 

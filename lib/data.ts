@@ -2,6 +2,7 @@ import { BufferError, getAllPosts, getAccount, getChannels, getChannelsAndPosts,
 import { getSession } from './session'
 import { seedFor, seedPosts, seedChannels, type AccountBrief, type Pillar } from './seed'
 import { classifyPillars, describeAccount, heuristicPillar } from './ai'
+import { loadJson, storeJson } from './share-store'
 
 export type BrandPost = Post & { pillar: Pillar }
 
@@ -48,6 +49,36 @@ const TTL = 10 * 60_000
 /** Organization id per access token. Buffer tells us once; asking every refresh costs a request. */
 const orgByToken = new Map<string, { id: string; name: string }>()
 
+/**
+ * How long a stored account read is served before Buffer is asked again.
+ *
+ * The in-process cache above dies with the instance, which on Vercel means almost every
+ * request. That made a full read — account, channels, two pages of posts — the price of a
+ * page load, and a 500-a-day quota is roughly 160 page loads. The stored copy is what
+ * actually protects the quota; fifteen minutes is short enough that a new post shows up in
+ * the history almost immediately, and writes bust it outright.
+ */
+const BRAND_TTL = Number(process.env.BRAND_TTL_MS ?? 15 * 60_000)
+
+type StoredBrand = { savedAt: number; brand: Brand }
+
+const brandStoreKey = (orgId: string, accountType: string) =>
+  `brands/${encodeURIComponent(orgId)}-${accountType}.json`
+
+/**
+ * Drop the stored read for this account, so the next load re-reads Buffer.
+ *
+ * Called after anything that changes what Buffer holds. Without it the week would keep
+ * showing a history that predates the post it just scheduled.
+ */
+export async function invalidateBrand(orgId: string, accountType: string) {
+  try {
+    await storeJson(brandStoreKey(orgId, accountType), { savedAt: 0 })
+  } catch {
+    /* the copy expires on its own */
+  }
+}
+
 function cacheKey(parts: Array<string | undefined>) {
   return parts.filter(Boolean).join(':')
 }
@@ -92,24 +123,36 @@ export async function loadBrand(): Promise<Brand> {
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < TTL) return hit.value
 
-  try {
-    // One request instead of three: the org id is remembered per token, and channels
-    // and the first page of posts come back together. Extra pages are fetched only
-    // when the first one says there are more.
-    const scope = token.slice(-12)
-    let org = orgByToken.get(scope)
-    if (!org) {
-      const account = await getAccount()
-      const found = account.organizations[0]
-      if (!found) {
-        throw new BufferError('This Buffer account has no organization yet.', 'NO_ORGANIZATION')
-      }
-      // The name is cached with the id, so it never costs a second call.
-      org = { id: found.id, name: found.name }
-      orgByToken.set(scope, org)
-    }
-    const orgId = org.id
+  const type = session.accountType ?? 'personal'
+  const scope = token.slice(-12)
 
+  // Who owns this token. A sign-in records the organisation on the session, so most
+  // requests already know and spend nothing here; the rest cost one request, remembered.
+  let org = orgByToken.get(scope)
+  if (!org && session.orgId) org = { id: session.orgId, name: session.orgName ?? '' }
+  if (!org) {
+    const account = await getAccount()
+    const found = account.organizations[0]
+    if (!found) {
+      throw new BufferError('This Buffer account has no organization yet.', 'NO_ORGANIZATION')
+    }
+    org = { id: found.id, name: found.name }
+  }
+  orgByToken.set(scope, org)
+
+  const orgId = org.id
+  const storeKey = brandStoreKey(orgId, type)
+  const stored = await loadJson<StoredBrand>(storeKey).catch(() => null)
+
+  // A fresh stored read costs nothing and answers the whole page.
+  if (stored?.savedAt && Date.now() - stored.savedAt < BRAND_TTL) {
+    cache.set(key, { at: Date.now(), value: stored.brand })
+    return stored.brand
+  }
+
+  try {
+    // One request instead of three: channels and the first page of posts come back
+    // together. Extra pages are fetched only when the first one says there are more.
     let channels: Channel[]
     const raw: Post[] = []
 
@@ -162,11 +205,16 @@ export async function loadBrand(): Promise<Brand> {
       readAt: new Date().toISOString(),
     }
     cache.set(key, { at: Date.now(), value })
+    // Keep the copy that makes the next page load free.
+    storeJson(storeKey, { savedAt: Date.now(), brand: value } satisfies StoredBrand).catch(() => {
+      /* a store that refuses only costs the optimisation */
+    })
     return value
   } catch (err) {
     // A throttled Buffer should not blank the workspace. If this account has been
     // read before, the last known week is far more useful than an error screen, and
     // it costs zero API calls to serve. Writes still fail loudly.
+    if (stored?.brand) return stored.brand
     if (hit) return hit.value
     throw err
   }
