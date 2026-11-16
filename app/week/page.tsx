@@ -57,14 +57,33 @@ export default function Week() {
   // The week you are looking at belongs in the address, not in component state.
   // Without this, a reload — or any link back into /week — silently snapped to the
   // current week and lost your place. `w` is the offset in weeks from this one.
+  //
+  // The rail's "Week" link is just `/week`, so the address alone was not enough: moving
+  // to Calendar and back threw you to the current week. The last week you looked at is
+  // remembered locally and restored when the address does not name one.
   useEffect(() => {
-    const w = Number(new URLSearchParams(window.location.search).get('w') ?? '0')
-    if (Number.isFinite(w) && w > 0) setOffsetState(w)
+    const fromUrl = new URLSearchParams(window.location.search).get('w')
+    if (fromUrl !== null) {
+      const w = Number(fromUrl)
+      if (Number.isFinite(w) && w >= 0) setOffsetState(w)
+      return
+    }
+    try {
+      const remembered = Number(localStorage.getItem('gr-week-offset') ?? '0')
+      if (Number.isFinite(remembered) && remembered > 0) setOffsetState(remembered)
+    } catch {
+      /* storage may be blocked; the current week is a fine default */
+    }
   }, [])
 
   const setOffset = useCallback((next: number | ((o: number) => number)) => {
     setOffsetState((prev) => {
       const value = typeof next === 'function' ? next(prev) : next
+      try {
+        localStorage.setItem('gr-week-offset', String(value))
+      } catch {
+        /* storage may be blocked; the week still works */
+      }
       try {
         const url = new URL(window.location.href)
         if (value === 0) url.searchParams.delete('w')
@@ -265,6 +284,16 @@ export default function Week() {
    * early write from this browser cannot overwrite a newer plan stored for the account.
    */
   const hydratedRef = useRef(false)
+  /**
+   * Which week the drafts currently in state belong to.
+   *
+   * The save effect fires on every offset change, and at that moment `drafts` may still
+   * be the previous week's — or empty while the new week loads. Pushing then wrote the
+   * wrong week's posts into this week's slot, and on the next load that empty copy looked
+   * authoritative because its timestamp was newer. Nothing is written until the drafts in
+   * state have been proved to belong to the key being written.
+   */
+  const loadedKey = useRef<string | null>(null)
   const latestWeek = useRef({ drafts: [] as Draft[], sent: [] as string[], items: {} as Record<string, string> })
 
   useEffect(() => {
@@ -324,6 +353,7 @@ export default function Week() {
       })
       .finally(() => {
         hydratedRef.current = true
+        loadedKey.current = `${weekScope}-${offset}`
         if (!cancelled) setWeekReady(true)
       })
 
@@ -367,9 +397,10 @@ export default function Week() {
       /* storage can be full or blocked; the week still works */
     }
 
-    // Held back until the server copy has been read, so a stale local week cannot
-    // overwrite the plan the account already holds.
+    // Held back until the server copy has been read, and until the drafts in state are
+    // known to belong to this week — otherwise a week change writes the wrong posts here.
     if (!hydratedRef.current) return
+    if (loadedKey.current !== `${weekScope}-${offset}`) return
     const timer = window.setTimeout(() => {
       pushWeek({ drafts: latestWeek.current.drafts, sent: latestWeek.current.sent, items: latestWeek.current.items })
     }, 1200)
