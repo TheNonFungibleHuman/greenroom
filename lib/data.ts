@@ -72,6 +72,12 @@ const brandStoreKey = (orgId: string, accountType: string) =>
  * showing a history that predates the post it just scheduled.
  */
 export async function invalidateBrand(orgId: string, accountType: string) {
+  // The in-process copy first. Marking only the stored copy stale left the instance that
+  // performed the write serving its own old read for up to ten more minutes, which is
+  // exactly the window in which a person looks for the post they just scheduled.
+  for (const [k, v] of cache) {
+    if (v.value.orgId === orgId) cache.delete(k)
+  }
   try {
     await storeJson(brandStoreKey(orgId, accountType), { savedAt: 0 })
   } catch {
