@@ -136,6 +136,17 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
       /* opening the post matters more than clearing the dot */
     }
     setUnread((u) => Math.max(0, u - (n.read ? 0 : 1)))
+
+    // Tell the week to open this post, then go there. The event is what makes it work
+    // when the week is already open — a router.push alone changes the URL and nothing
+    // else, because the page has already mounted with its drafts.
+    try {
+      window.dispatchEvent(
+        new CustomEvent('gr:open-post', { detail: { id: n.postId, week: n.weekOffset } }),
+      )
+    } catch {
+      /* the URL below still carries it for a fresh load */
+    }
     router.push(`/week?w=${n.weekOffset}&post=${encodeURIComponent(n.postId)}`)
   }
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
+import Link from 'next/link'
 import NotificationBell from './NotificationBell'
 
 /**
@@ -37,9 +38,14 @@ export default function WorkspaceNav({ vertical = false }: { vertical?: boolean 
         {LINKS.map((n) => {
           const current = pathname === n.href
           return (
-            <a
+            <Link
               key={n.href}
               href={n.href}
+              // A plain <a> throws the whole document away, so every trip between Week
+              // and Calendar re-downloaded the app and re-read the brand. Link keeps the
+              // shell mounted and swaps only what changed, which is the difference
+              // between changing screens and changing gears.
+              prefetch
               aria-current={current ? 'page' : undefined}
               style={
                 vertical
@@ -62,7 +68,7 @@ export default function WorkspaceNav({ vertical = false }: { vertical?: boolean 
               }
             >
               {n.label}
-            </a>
+            </Link>
           )
         })}
       </nav>

@@ -78,30 +78,61 @@ export default function Week() {
   }, [])
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [planning, setPlanning] = useState(false)
+  /**
+   * False until the brand and this week's saved copy have both landed.
+   *
+   * Without it the week renders its empty state first — every day "paused", no slots —
+   * and then fills in. That flash reads as "my plan is gone" for the half second before
+   * the data arrives, which is worse than a moment of skeleton.
+   */
+  const [weekReady, setWeekReady] = useState(false)
   const [preflight, setPreflight] = useState<Draft | null>(null)
 
   /**
-   * Arriving from a notification: `?post=<id>` opens that draft.
+   * Opening a post from somewhere else — the notification bell, today.
    *
-   * The bell hands over the post id along with the week it belongs to, so a client's
-   * note is one click from the thing it is about rather than a sentence you have to go
-   * and find.
+   * This used to read `?post=` inside an effect that depended on `drafts`. Clicking a
+   * notification while already on the week changed the URL and nothing else: the drafts
+   * array had not changed, so the effect never re-ran and no post opened. The bell now
+   * announces the post, the week remembers it, and it opens as soon as that week's drafts
+   * are in — whether or not the page was already mounted. `?post=` is still read on a
+   * fresh load, so the link remains usable.
    */
-  const openedFromNotice = useRef(false)
-  useEffect(() => {
-    if (openedFromNotice.current || drafts.length === 0) return
-    let wanted: string | null = null
-    try {
-      wanted = new URLSearchParams(window.location.search).get('post')
-    } catch {
-      return
-    }
-    if (!wanted) return
-    const target = drafts.find((d) => d.id === wanted)
+  const pendingPost = useRef<string | null>(null)
+
+  const setPreflightFromPending = useCallback(() => {
+    const id = pendingPost.current
+    if (!id) return
+    const target = drafts.find((d) => d.id === id)
     if (!target) return
-    openedFromNotice.current = true
+    pendingPost.current = null
     setPreflight(target)
   }, [drafts])
+
+  useEffect(() => {
+    try {
+      const fromUrl = new URLSearchParams(window.location.search).get('post')
+      if (fromUrl) pendingPost.current = fromUrl
+    } catch {
+      /* no search string is not a reason to fail */
+    }
+
+    const onOpen = (e: Event) => {
+      const detail = (e as CustomEvent<{ id?: string; week?: number }>).detail
+      if (!detail?.id) return
+      pendingPost.current = detail.id
+      if (typeof detail.week === 'number') setOffset(detail.week)
+    }
+    window.addEventListener('gr:open-post', onOpen)
+    return () => window.removeEventListener('gr:open-post', onOpen)
+    // setOffset is stable (useCallback); this listener is installed once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Runs when the week's drafts arrive, which is after a week switch, not before it.
+  useEffect(() => {
+    setPreflightFromPending()
+  }, [drafts, offset, setPreflightFromPending])
   const [composing, setComposing] = useState<Date | null>(null)
 
   /**
@@ -240,6 +271,7 @@ export default function Week() {
     if (!brand) return
     let cancelled = false
     hydratedRef.current = false
+    setWeekReady(false)
     const k = (name: string) => `${name}-${weekScope}-${offset}`
 
     // The local copy first: it is what the last visit on this browser left behind and
@@ -292,6 +324,7 @@ export default function Week() {
       })
       .finally(() => {
         hydratedRef.current = true
+        if (!cancelled) setWeekReady(true)
       })
 
     return () => {
@@ -710,6 +743,11 @@ export default function Week() {
     const say = (text: string) =>
       setThread((t) => [...t, { kind: 'agent' as const, id: `m-${Date.now()}-${Math.random()}`, text }])
 
+    // Clear it the moment they click. Waiting for Buffer's round trip made the button
+    // look dead for a second, and a second is long enough to click it twice.
+    const alreadySent = sent.has(d.id)
+    if (!alreadySent) setSent((s) => new Set(s).add(d.id))
+
     say(`Sending ${label} to Buffer.`)
 
     try {
@@ -769,6 +807,14 @@ export default function Week() {
             })}.`,
       )
     } catch (e) {
+      // Put it back if it never made it, so the week keeps telling the truth.
+      if (!alreadySent) {
+        setSent((s) => {
+          const next = new Set(s)
+          next.delete(d.id)
+          return next
+        })
+      }
       say(`That did not go through: ${(e as Error).message}`)
     }
   }
@@ -867,16 +913,28 @@ export default function Week() {
     const say = (text: string) =>
       setThread((t) => [...t, { kind: 'agent' as const, id: `s-${Date.now()}-${Math.random()}`, text }])
 
-    // The client gets the calendar, not one post: everything planned for the week
-    // travels with the link, whether or not it has been sent to Buffer yet. Posts
-    // already in Buffer carry their item id so approving one can schedule it.
-    const posts = drafts.map((d) => ({ ...d, contentItemId: items[d.id] }))
+    // The client gets the calendar, but only the posts that have actually been sent to
+    // review. Unsent drafts are rough work — an unfinished line, a placeholder subject —
+    // and showing them turns the review into a workshop. A post earns its place on the
+    // client's link by being sent.
+    const posts = drafts
+      .filter((d) => items[d.id])
+      .map((d) => ({ ...d, contentItemId: items[d.id] }))
 
     if (posts.length === 0) {
       // The agent drawer is closed by default, so a message only it receives is a
       // click that appears to do nothing. Say it where the button is.
-      flash('Nothing to share yet — plan or write a post first.')
-      say('Plan or write something first — the link carries the calendar, and there is nothing on it yet.')
+      const anyDrafts = drafts.length > 0
+      flash(
+        anyDrafts
+          ? 'Send a post to review first — the link only carries posts you have sent.'
+          : 'Nothing to share yet — plan or write a post first.',
+      )
+      say(
+        anyDrafts
+          ? 'Nothing on the link yet. Send a post to review and it appears there; the rest of your week stays private.'
+          : 'Plan or write something first — the link carries the calendar, and there is nothing on it yet.',
+      )
       return
     }
 
@@ -1103,7 +1161,7 @@ export default function Week() {
         </header>
 
         <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {planning && drafts.length === 0 && (
+          {(!weekReady || (planning && drafts.length === 0)) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-hidden>
               {[0, 1, 2, 3, 4, 5].map((i) => (
                 <div
@@ -1126,7 +1184,7 @@ export default function Week() {
             </div>
           )}
 
-          {!planning && drafts.length === 0 && (
+          {weekReady && !planning && drafts.length === 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {drafts.length === 0 && (
                 <>
