@@ -70,3 +70,25 @@ export function suggestedPillars(brand: Brand): string[] {
     (pillar) => !brand.posts.some((p) => p.pillar === pillar),
   )
 }
+
+/**
+ * The brand, from this tab's cache or straight from the server.
+ *
+ * Setup screens used to redirect to `/reading` whenever the cache was empty, so opening
+ * `/schedule` or `/pillars` from a bookmark, a new tab or a shared machine threw the
+ * person back to the start of setup. The cache is an optimisation; when it is missing the
+ * answer is to ask, not to assume the account is new.
+ */
+export async function ensureBrand(): Promise<Brand | null> {
+  const cached = readBrand()
+  if (cached) return cached
+  try {
+    const res = await fetch('/api/brand', { cache: 'no-store' })
+    if (!res.ok) return null
+    const fresh = (await res.json()) as Brand
+    saveBrand(fresh)
+    return fresh
+  } catch {
+    return null
+  }
+}

@@ -6,7 +6,7 @@ import Rail from '@/components/Rail'
 import BrandBriefEditor from '@/components/BrandBriefEditor'
 import ScheduleEditor from '@/components/ScheduleEditor'
 import NotifySettings from '@/components/NotifySettings'
-import { clearBrand, readBrand } from '@/lib/client-store'
+import { clearBrand, ensureBrand, readBrand } from '@/lib/client-store'
 import { applySchedule, readSchedule, saveSchedule as persistSchedule, type ScheduleOverride } from '@/lib/schedule'
 import type { Brand } from '@/lib/data'
 import type { AccountBrief } from '@/lib/seed'
@@ -32,22 +32,36 @@ export default function Profile() {
   const [confirmOut, setConfirmOut] = useState(false)
 
   useEffect(() => {
+    const applyBrief = (brand: Brand, stored: AccountBrief | null) => {
+      setBrand(brand)
+      setBrief(stored ?? brand.brief)
+      setOverrides(readSchedule())
+    }
+
+    const readStoredBrief = (): AccountBrief | null => {
+      try {
+        const raw = localStorage.getItem(BRIEF_KEY)
+        return raw ? (JSON.parse(raw) as AccountBrief) : null
+      } catch {
+        return null
+      }
+    }
+
     const b = readBrand()
     if (!b) {
-      router.replace('/reading')
+      // No cache in this tab: ask the server before assuming this account is new.
+      ensureBrand().then((fresh) => {
+        if (!fresh) {
+          router.replace('/reading')
+          return
+        }
+        applyBrief(fresh, readStoredBrief())
+      })
       return
     }
-    setBrand(b)
 
-    let stored: AccountBrief | null = null
-    try {
-      const raw = localStorage.getItem(BRIEF_KEY)
-      if (raw) stored = JSON.parse(raw) as AccountBrief
-    } catch {
-      /* fall back to what was read */
-    }
-    setBrief(stored ?? b.brief)
-    setOverrides(readSchedule())
+    const stored = readStoredBrief()
+    applyBrief(b, stored)
 
     // The cached brand can predate a field, so a fresh read fills the gaps.
     fetch('/api/brand', { cache: 'no-store' })

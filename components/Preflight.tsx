@@ -39,6 +39,7 @@ export default function Preflight({
   queued,
   atLimit,
   notes,
+  focusNote = false,
   onClose,
   onSend,
   sendLabel = 'Send to review',
@@ -51,6 +52,8 @@ export default function Preflight({
   atLimit: Record<string, boolean>
   /** Notes the client left on this post through the shared link. */
   notes?: Array<{ id: string; authorName: string; text: string; createdAt: string }>
+  /** Opened from a notification: bring the client's note into view and mark it. */
+  focusNote?: boolean
   onClose: () => void
   onSend: (draft: Draft) => void
   /** What the send button says. A personal account schedules; a client account sends for review. */
@@ -80,6 +83,17 @@ export default function Preflight({
   const otherChannels = channels.filter((c) => c.id !== draft.channelId)
   const [adapted, setAdapted] = useState<Record<string, string> | null>(null)
   const [adapting, setAdapting] = useState(false)
+  const notesRef = useRef<HTMLDivElement>(null)
+
+  // Arriving from a notification, the post scrolls to the note instead of leaving the
+  // reader to find it in a column they have never seen.
+  useEffect(() => {
+    if (!focusNote) return
+    const timer = window.setTimeout(() => {
+      notesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [focusNote])
   const [adaptNote, setAdaptNote] = useState<string | null>(null)
   const [addedVariants, setAddedVariants] = useState<Record<string, boolean>>({})
   const variantDay = useMemo(() => {
@@ -425,7 +439,27 @@ export default function Preflight({
           </div>
 
             {notes && notes.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4, flex: '0 0 auto' }}>
+              <div
+                ref={notesRef}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  marginTop: 4,
+                  flex: '0 0 auto',
+                  // Opened from a notification, the note is the reason this post is on
+                  // screen — so it gets a ring rather than looking like background.
+                  ...(focusNote
+                    ? {
+                        outline: '2px solid var(--accent)',
+                        outlineOffset: 4,
+                        borderRadius: 12,
+                        padding: 8,
+                        background: 'var(--surface)',
+                      }
+                    : {}),
+                }}
+              >
                 <div
                   style={{
                     fontSize: 10.5,
@@ -662,19 +696,20 @@ export default function Preflight({
             >
               {sendLabel}
             </button>            {needsImage && (
-              <button
-                onClick={() => setSkipImage(true)}
-                style={{
-                  background: 'none',
-                  border: 0,
-                  color: 'var(--ink-subtle)',
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  padding: 0,
-                }}
-              >
-                Send it without an image
-              </button>
+              <>
+                {/* A proper second button, not a link. For a text-first post this is the
+                    normal path, and it used to look like a disclaimer under a dead button. */}
+                <button
+                  className="btn-ghost"
+                  onClick={() => setSkipImage(true)}
+                  style={{ width: '100%', padding: '9px 12px', fontSize: 12.5 }}
+                >
+                  Send without an image
+                </button>
+                <p style={{ margin: 0, fontSize: 11.5, color: 'var(--ink-subtle)', textAlign: 'center', lineHeight: 1.4 }}>
+                  Or attach one above to send it as it was planned.
+                </p>
+              </>
             )}
           </div>
         </div>

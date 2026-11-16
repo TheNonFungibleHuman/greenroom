@@ -135,6 +135,8 @@ export default function Week() {
    * fresh load, so the link remains usable.
    */
   const [pendingPost, setPendingPost] = useState<string | null>(null)
+  /** True when this preflight was opened from a client note, so the note is brought forward. */
+  const [noteFocus, setNoteFocus] = useState(false)
 
   useEffect(() => {
     try {
@@ -148,6 +150,14 @@ export default function Week() {
       const detail = (e as CustomEvent<{ id?: string; week?: number }>).detail
       if (!detail?.id) return
       setPendingPost(detail.id)
+      // Put the post in the address, so the opened post is the thing the link points at.
+      try {
+        const u = new URL(window.location.href)
+        u.searchParams.set('post', detail.id)
+        window.history.replaceState(null, '', u.toString())
+      } catch {
+        /* a blocked history API only costs the deep link */
+      }
       if (typeof detail.week === 'number') setOffset(detail.week)
     }
     window.addEventListener('gr:open-post', onOpen)
@@ -166,6 +176,7 @@ export default function Week() {
     if (!pendingPost) return
     const target = drafts.find((d) => d.id === pendingPost)
     if (!target) return
+    setNoteFocus(true)
     setPreflight(target)
     setPendingPost(null)
   }, [pendingPost, drafts])
@@ -802,7 +813,12 @@ export default function Week() {
     // Clear it the moment they click. Waiting for Buffer's round trip made the button
     // look dead for a second, and a second is long enough to click it twice.
     const alreadySent = sent.has(d.id)
-    if (!alreadySent) setSent((s) => new Set(s).add(d.id))
+    if (alreadySent) {
+      // Sending the same draft twice made a second Buffer draft out of one post.
+      flash('Already sent — your client can see this one.')
+      return
+    }
+    setSent((s) => new Set(s).add(d.id))
 
     say(`Sending ${label} to Buffer.`)
     // The drawer is closed by default, so a message only it receives is a click that
@@ -1816,9 +1832,19 @@ export default function Week() {
           queued={queued}
           atLimit={atLimit}
           notes={clientNotes[preflight.id] ?? []}
+          focusNote={noteFocus}
           onClose={() => {
             setPreflight(null)
             setFocusId(null)
+            setNoteFocus(false)
+            // Leaving the post drops it from the address, so the link reflects what is open.
+            try {
+              const u = new URL(window.location.href)
+              u.searchParams.delete('post')
+              window.history.replaceState(null, '', u.toString())
+            } catch {
+              /* a blocked history API only costs the deep link */
+            }
           }}
           onSend={sendToReview}
         sendLabel={brand?.accountType === 'client' ? 'Send to review' : 'Schedule it'}

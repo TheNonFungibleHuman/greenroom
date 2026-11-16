@@ -1,11 +1,11 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 import ScheduleEditor from '@/components/ScheduleEditor'
-import { readBrand } from '@/lib/client-store'
+import { ensureBrand, readBrand } from '@/lib/client-store'
 import { readSchedule, saveSchedule, type ScheduleOverride } from '@/lib/schedule'
 import type { Brand } from '@/lib/data'
 
@@ -23,12 +23,25 @@ export default function Schedule() {
 
   useEffect(() => {
     const b = readBrand()
-    if (!b) {
-      router.replace('/reading')
+    if (b) {
+      setBrand(b)
+      setOverrides(readSchedule())
       return
     }
-    setBrand(b)
-    setOverrides(readSchedule())
+    // No cache in this tab: ask the server before assuming this account is new.
+    let cancelled = false
+    ensureBrand().then((fresh) => {
+      if (cancelled) return
+      if (!fresh) {
+        router.replace('/reading')
+        return
+      }
+      setBrand(fresh)
+      setOverrides(readSchedule())
+    })
+    return () => {
+      cancelled = true
+    }
   }, [router])
 
   function change(next: ScheduleOverride) {

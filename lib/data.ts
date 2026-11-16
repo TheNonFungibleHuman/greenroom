@@ -79,7 +79,12 @@ export async function invalidateBrand(orgId: string, accountType: string) {
     if (v.value.orgId === orgId) cache.delete(k)
   }
   try {
-    await storeJson(brandStoreKey(orgId, accountType), { savedAt: 0 })
+    const key = brandStoreKey(orgId, accountType)
+    // Keep the payload, drop its freshness. Discarding it meant the next read had to
+    // succeed: if Buffer was rate limited at that moment there was nothing left to serve
+    // and the workspace showed an error instead of the account it already knew.
+    const previous = await loadJson<StoredBrand>(key).catch(() => null)
+    await storeJson(key, { savedAt: 0, ...(previous?.brand ? { brand: previous.brand } : {}) })
   } catch {
     /* the copy expires on its own */
   }

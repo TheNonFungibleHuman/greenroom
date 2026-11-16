@@ -1,9 +1,10 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import StepShell from '@/components/StepShell'
-import { mixOf, readBrand, suggestedPillars, type MixSlice } from '@/lib/client-store'
+import { ensureBrand, mixOf, readBrand, suggestedPillars, type MixSlice } from '@/lib/client-store'
+import type { Brand } from '@/lib/data'
 import { pillarsFor } from '@/lib/seed'
 
 const WORDS: Record<number, string> = { 1: 'One', 2: 'Two', 3: 'Three', 4: 'Four', 5: 'Five', 6: 'Six' }
@@ -19,38 +20,55 @@ export default function Pillars() {
   const [isClient, setIsClient] = useState(false)
 
   useEffect(() => {
-    const brand = readBrand()
-    if (!brand) {
-      router.replace('/reading')
+    let cancelled = false
+
+    const apply = (brand: Brand) => {
+      if (cancelled) return
+      try {
+        setInWorkspace(localStorage.getItem('gr-onboarded') === '1')
+      } catch {
+        /* stays in setup mode */
+      }
+      setIsClient(brand.accountType === 'client')
+
+      const saved = localStorage.getItem('gr-pillars')
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved) as MixSlice[]
+          // A mix saved under one account type must not smuggle Personal into a
+          // client account, so it is filtered against what this account allows.
+          const allowed = pillarsFor(brand.accountType) as string[]
+          const kept = parsed.filter((p) => allowed.includes(p.pillar))
+          if (Array.isArray(kept) && kept.length) {
+            setMix(kept)
+            return
+          }
+        } catch {
+          /* fall through to the computed split */
+        }
+      }
+      setMix(mixOf(brand))
+      // A pillar the account has never written is offered, never assumed. Listing it
+      // with a count of zero was how Personal appeared on an account with none.
+      setSuggestions(suggestedPillars(brand))
+    }
+
+    const cached = readBrand()
+    if (cached) {
+      apply(cached)
       return
     }
-    try {
-      setInWorkspace(localStorage.getItem('gr-onboarded') === '1')
-    } catch {
-      /* stays in setup mode */
-    }
-    setIsClient(brand.accountType === 'client')
-
-    const saved = localStorage.getItem('gr-pillars')
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved) as MixSlice[]
-        // A mix saved under one account type must not smuggle Personal into a
-        // client account, so it is filtered against what this account allows.
-        const allowed = pillarsFor(brand.accountType) as string[]
-        const kept = parsed.filter((p) => allowed.includes(p.pillar))
-        if (Array.isArray(kept) && kept.length) {
-          setMix(kept)
-          return
-        }
-      } catch {
-        /* fall through to the computed split */
+    // No cache in this tab: ask the server before assuming this account is new.
+    ensureBrand().then((fresh) => {
+      if (!fresh) {
+        router.replace('/reading')
+        return
       }
+      apply(fresh)
+    })
+    return () => {
+      cancelled = true
     }
-    setMix(mixOf(brand))
-    // A pillar the account has never written is offered, never assumed. Listing it
-    // with a count of zero was how Personal appeared on an account with none.
-    setSuggestions(suggestedPillars(brand))
   }, [router])
 
   function persist(next: MixSlice[]) {
