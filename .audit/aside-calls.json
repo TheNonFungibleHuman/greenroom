@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Which week got the plan",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,15000));\nconst d = await p.evaluate(async () => {\n  const out = {};\n  for (const off of [0,1,2,3]) { const w = await (await fetch('/api/week?offset='+off,{cache:'no-store'})).json(); out['w'+off] = w?.week ? `${w.week.drafts.length}d/${w.week.sent.length}s` : null; }\n  return { url: location.pathname + location.search, rows: document.querySelectorAll('.post-row').length, counts: (document.body.innerText.match(/\\d+ planned · \\d+ cleared/)||[''])[0], week: (document.body.innerText.match(/Week of [^|\\n]+/)||[''])[0].trim().slice(0,34), server: out, local: Object.keys(localStorage).filter(k=>k.startsWith('gr-week-drafts')).map(k=>k+'='+JSON.parse(localStorage.getItem(k)||'[]').length) };\n});\nconsole.log('STATE:', JSON.stringify(d));"
+      "title": "Back to the real account",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/api/auth/start');\nawait new Promise(r=>setTimeout(r,8000));\nawait p.getByText('I recognize and trust this URL', { exact:false }).first().click({ timeout: 10000 }).catch(()=>{});\nawait new Promise(r=>setTimeout(r,800));\nawait p.getByText('Connect Greenroom', { exact:true }).first().click({ timeout: 10000 }).catch(()=>{});\nawait new Promise(r=>setTimeout(r,18000));\nawait new Promise(r=>setTimeout(r,6000));\nconst d = await p.evaluate(async () => {\n  const out = {};\n  for (const off of [0,1]) { const w = await (await fetch('/api/week?offset='+off,{cache:'no-store'})).json(); out['w'+off] = w?.week ? `${w.week.drafts.length}d/${w.week.sent.length}s` : null; }\n  const b = await (await fetch('/api/brand',{cache:'no-store'})).json().catch(()=>null);\n  return { url: location.pathname, askedType: /who is this account for|Just me/i.test(document.body.innerText), mode: b?.mode, org: b?.orgName, rows: document.querySelectorAll('.post-row').length, counts: (document.body.innerText.match(/\\d+ planned · \\d+ cleared/)||[''])[0], server: out };\n});\nconsole.log('REAL:', JSON.stringify(d));"
     },
-    "timeoutMs": 180000
+    "timeoutMs": 220000
   }
 ]

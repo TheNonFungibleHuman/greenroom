@@ -76,7 +76,16 @@ export async function saveNotifySettings(orgId: string, next: NotifySettings) {
 
 /** The organisation behind the current session, or null when there is nobody to notify. */
 export async function sessionOrg(): Promise<string | null> {
-  const found = await readOrg()
+  // The session already holds it after a sign-in. Asking Buffer first meant the week,
+  // the notes inbox and the notification settings all stopped working during a rate
+  // limit — for an id we already had.
+  try {
+    const session = await getSession()
+    if (session.orgId) return session.orgId
+  } catch {
+    /* fall through to the read */
+  }
+  const found = await readOrg().catch(() => null)
   return found?.orgId ?? null
 }
 
