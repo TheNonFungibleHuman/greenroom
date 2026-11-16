@@ -43,10 +43,12 @@ export default function Countdown({
   const hours = Math.floor(total / 3600)
   const minutes = Math.floor((total % 3600) / 60)
   const seconds = total % 60
+
+  // A daily quota means a wait of hours. Three ticking numbers for a 21-hour wait is
+  // noise, and nobody plans around the second — but a burst limit of four minutes is
+  // worth watching tick. So the format follows the size of the wait.
   const clock =
-    hours > 0
-      ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-      : `${minutes}:${String(seconds).padStart(2, '0')}`
+    hours > 0 ? `${hours}h ${minutes}m` : `${minutes}:${String(seconds).padStart(2, '0')}`
 
   const opening =
     lead ??

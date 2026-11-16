@@ -1307,7 +1307,9 @@ export default function Week() {
               }}
             >
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>Could not reach your account</div>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>
+                  {brandFailed.retryAt ? 'Buffer is busy' : 'Could not reach your account'}
+                </div>
                 <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
                   {brandFailed.retryAt ? (
                     <Countdown retryAt={brandFailed.retryAt} />

@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Notice on sign-in and sign-up",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/api/begin?as=personal');\nawait new Promise(r=>setTimeout(r,3500));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,13000));\nconsole.log('TRIGGERED 429?', await p.evaluate(() => /Could not reach your account|rate limiting/i.test(document.body.innerText)));\nawait p.goto(B + '/signin');\nawait new Promise(r=>setTimeout(r,7000));\nconst si = await p.evaluate(() => ({ notice: /This app is being rate limited/i.test(document.body.innerText), line: (document.body.innerText.match(/This app is being rate limited[^|\\n]*/)||[''])[0].replace(/\\s+/g,' ').slice(0,120), demo: !!document.querySelector('a[href=\"/demo\"]') }));\nconsole.log('SIGNIN:', JSON.stringify(si));\nawait new Promise(r=>setTimeout(r,4000));\nconsole.log('SIGNIN T2:', await p.evaluate(() => (document.body.innerText.match(/This app is being rate limited[^|\\n]*/)||[''])[0].replace(/\\s+/g,' ').slice(0,110)));\nawait p.goto(B + '/signup');\nawait new Promise(r=>setTimeout(r,7000));\nconst su = await p.evaluate(() => ({ notice: /This app is being rate limited/i.test(document.body.innerText), line: (document.body.innerText.match(/This app is being rate limited[^|\\n]*/)||[''])[0].replace(/\\s+/g,' ').slice(0,120), demo: !!document.querySelector('a[href=\"/demo\"]') }));\nconsole.log('SIGNUP:', JSON.stringify(su));"
+      "title": "Session alive?",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,13000));\nconst s = await p.evaluate(async () => {\n  const r = await fetch('/api/brand',{cache:'no-store'});\n  const j = await r.json().catch(()=>({}));\n  return { weekUrl: location.pathname, brandStatus: r.status, mode: j.mode, org: j.orgName, err: j.error };\n});\nconsole.log('SESSION:', JSON.stringify(s));\nawait p.goto(B + '/');\nawait new Promise(r=>setTimeout(r,10000));\nconsole.log('ROOT AFTER WEEK:', JSON.stringify(await p.evaluate(() => ({ url: location.pathname, landing: /One calendar you and your client/i.test(document.body.innerText) }))));"
     },
-    "timeoutMs": 220000
+    "timeoutMs": 180000
   }
 ]
