@@ -376,6 +376,11 @@ export default function Week() {
     setSent(new Set(local.sent))
     setItems(local.items)
 
+    // Paint what this browser already has instead of holding the week behind a round
+    // trip. The server copy below still wins when it is newer; this only removes the wait
+    // in the common case where they are the same.
+    if (local.drafts.length || local.sent.length) setWeekReady(true)
+
     fetch(`/api/week?offset=${offset}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((body: { week: { drafts?: unknown[]; sent?: string[]; items?: Record<string, string>; savedAt?: string } | null } | null) => {
