@@ -1,8 +1,10 @@
-import type { Metadata } from 'next'
+﻿import type { Metadata } from 'next'
 import Logo from '@/components/Logo'
+import RateLimitNotice from '@/components/RateLimitNotice'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 
 export const metadata: Metadata = { title: 'Sign in · Greenroom' }
+export const dynamic = 'force-dynamic'
 
 /**
  * Sign in does not ask for the account type.
@@ -74,6 +76,7 @@ export default async function SignIn({
         <div className="au-body">
           <div className="au-eyebrow">Sign in</div>
           <h1 className="au-h1">Welcome back.</h1>
+          <RateLimitNotice action="sign in" />
           <p className="au-sub">
             Connect the Buffer account you used before. Greenroom picks up where it left off, with
             the account type you chose the first time, and opens on this week.

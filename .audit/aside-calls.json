@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Sign in during a Buffer outage",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,9000));\nconsole.log('BEFORE:', await p.evaluate(() => ({ url: location.pathname, head: document.body.innerText.replace(/\\n+/g,' | ').slice(0,60) })));\nawait p.goto(B + '/api/auth/signout');\nawait new Promise(r=>setTimeout(r,4000));\nconsole.log('AFTER SIGNOUT:', await p.evaluate(() => location.pathname));\nawait p.goto(B + '/api/auth/start');\nawait new Promise(r=>setTimeout(r,7000));\nawait p.getByText('I recognize and trust this URL', { exact:false }).first().click({ timeout: 10000 }).catch(()=>{});\nawait new Promise(r=>setTimeout(r,800));\nawait p.getByText('Connect Greenroom', { exact:true }).first().click({ timeout: 10000 }).catch(()=>{});\nawait new Promise(r=>setTimeout(r,17000));\nconsole.log('LANDED ON:', JSON.stringify(await p.evaluate(() => ({ url: location.pathname, head: document.body.innerText.replace(/\\n+/g,' | ').slice(0,90) }))));\nconsole.log('ASKED TYPE?:', await p.evaluate(() => /who is this account for|Just me|A client/i.test(document.body.innerText)));"
+      "title": "Back to client",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/api/begin?as=client');\nawait new Promise(r=>setTimeout(r,3500));\nawait p.goto(B + '/');\nawait new Promise(r=>setTimeout(r,12000));\nconsole.log('STATE:', JSON.stringify(await p.evaluate(() => ({ url: location.pathname, week: (document.body.innerText.match(/Week of [^|]+/)||[''])[0].trim().slice(0,40), counts: (document.body.innerText.match(/\\d+ planned · \\d+ cleared/)||[''])[0], type: (document.body.innerText.match(/Client work|\\bPersonal\\b/)||[''])[0] }))));"
     },
-    "timeoutMs": 200000
+    "timeoutMs": 180000
   }
 ]

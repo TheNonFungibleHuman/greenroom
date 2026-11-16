@@ -1,4 +1,5 @@
 import { getSession } from './session'
+import { noteRateLimit } from './rate-state'
 
 const ENDPOINT = 'https://api.buffer.com'
 
@@ -85,6 +86,9 @@ export async function gql<T>(
     // "17:08" written once is stale a minute later.
     const retryAt = retry > 0 ? Date.now() + retry * 1000 : undefined
     const long = retry > 600
+    // Record it app-wide, so the sign-in and sign-up screens can warn people before they
+    // spend a trip through Buffer's authorise page for nothing.
+    if (retryAt) await noteRateLimit(retryAt)
     throw new BufferError(
       long
         ? "Buffer's API quota for this app is used up."

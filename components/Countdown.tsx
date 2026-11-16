@@ -9,7 +9,16 @@ import { useEffect, useState } from 'react'
  * number is wrong the moment it renders. This ticks, and it changes its own wording when
  * the wait is long enough to be the daily quota rather than a burst limit.
  */
-export default function Countdown({ retryAt }: { retryAt: number }) {
+export default function Countdown({
+  retryAt,
+  lead,
+  tail = '.',
+}: {
+  retryAt: number
+  /** Replaces the built-in sentence, so a caller can say what the wait is for. */
+  lead?: string
+  tail?: string
+}) {
   const [left, setLeft] = useState(() => Math.max(0, retryAt - Date.now()))
 
   useEffect(() => {
@@ -18,7 +27,17 @@ export default function Countdown({ retryAt }: { retryAt: number }) {
     return () => window.clearInterval(id)
   }, [retryAt])
 
-  if (left <= 0) return <>Buffer should be back — try again.</>
+  if (left <= 0) {
+    return lead ? (
+      <>
+        {lead}
+        <span style={{ fontWeight: 600 }}>now</span>
+        {tail}
+      </>
+    ) : (
+      <>Buffer should be back — try again.</>
+    )
+  }
 
   const total = Math.floor(left / 1000)
   const hours = Math.floor(total / 3600)
@@ -29,15 +48,17 @@ export default function Countdown({ retryAt }: { retryAt: number }) {
       ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
       : `${minutes}:${String(seconds).padStart(2, '0')}`
 
-  const lead =
-    hours > 0
+  const opening =
+    lead ??
+    (hours > 0
       ? "Buffer's API quota for this app is used up. Back in "
-      : 'Buffer is rate limiting this app. Try again in '
+      : 'Buffer is rate limiting this app. Try again in ')
 
   return (
     <>
-      {lead}
-      <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{clock}</span>.
+      {opening}
+      <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{clock}</span>
+      {tail}
     </>
   )
 }

@@ -1,8 +1,10 @@
-import type { Metadata } from 'next'
+﻿import type { Metadata } from 'next'
 import Logo from '@/components/Logo'
+import RateLimitNotice from '@/components/RateLimitNotice'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 
 export const metadata: Metadata = { title: 'Sign up · Greenroom' }
+export const dynamic = 'force-dynamic'
 
 /**
  * Sign up asks its one question before connecting, not after.
@@ -66,6 +68,7 @@ export default function SignUp() {
         <div className="au-body">
           <div className="au-eyebrow">Sign up</div>
           <h1 className="au-h1">First, who is this account for?</h1>
+          <RateLimitNotice action="sign up" />
           <p className="au-sub">
             It changes what Greenroom asks and which content pillars exist. A client account has no
             personal pillar, because a brand is not a person.
