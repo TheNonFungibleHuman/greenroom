@@ -225,9 +225,18 @@ export default function Week() {
     let cancelled = false
     const cached = readBrand()
 
-    // The cache is an optimisation, never the source of truth. It used to be consulted
-    // instead of the server, so a brand read in demo mode survived a real sign-in and
-    // the owner kept seeing the demo agency. Identity is not something to guess at.
+    // Render what we last read while the server answers, then let the server win.
+    //
+    // The cache is an optimisation, never the source of truth — it used to be consulted
+    // *instead* of the server, so a demo brand survived a real sign-in. It is still only
+    // a first paint: the fetch below overwrites it, and a different org clears the last
+    // account's setup. The difference is that moving between screens no longer waits on
+    // a round trip to show what it already had.
+    if (cached) {
+      setBrand(cached)
+      setBrandStale(true)
+    }
+
     fetch('/api/brand', { cache: 'no-store' })
       .then(async (r) => {
         if (r.status === 401) {
