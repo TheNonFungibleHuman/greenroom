@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import { getSession, patchSession } from '@/lib/session'
 import { readAccount, rememberAccount } from '@/lib/accounts'
 import { readOrg } from '@/lib/data'
@@ -109,7 +110,20 @@ export async function GET(req: Request) {
     if (attempt === 0) await new Promise((r) => setTimeout(r, 400))
   }
 
+  // Buffer refused the read — quota, or an outage. We still know who this browser last
+  // signed in as, and that is enough not to ask the same question twice. The hint is
+  // only ever consulted when Buffer tells us nothing, and it is cleared when the account
+  // is deleted, so it cannot outlive the thing it describes.
+  const jar = await cookies()
+  const hint = jar.get('gr-last-account')?.value ?? ''
+  const [hintOrg, hintTypeRaw] = hint.split('|')
+  const hintType = hintTypeRaw === 'personal' || hintTypeRaw === 'client' ? hintTypeRaw : undefined
+  const reusedHint = !orgId && !!hintOrg
+  if (reusedHint) orgId = hintOrg
+
   const existing = orgId ? await readAccount(orgId) : null
+  const knownType =
+    session.accountType ?? existing?.accountType ?? (reusedHint ? hintType : undefined)
 
   if (session.intent === 'signup' && existing) {
     // Signing up twice is not an error worth a dead end: send them where they meant to go.
@@ -117,7 +131,7 @@ export async function GET(req: Request) {
   }
 
   if (orgId) {
-    const accountType = session.accountType ?? existing?.accountType
+    const accountType = knownType
     if (accountType) {
       await rememberAccount({ orgId, orgName: orgName ?? '', accountType })
     }
@@ -125,9 +139,23 @@ export async function GET(req: Request) {
 
   // Sign in restores the account type from the record, so a returning person is not
   // asked a question they already answered.
-  const accountType = session.accountType ?? existing?.accountType
+  const accountType = knownType
   if (accountType) {
     await patchSession({ accountType })
+    // Remember it for this browser, so a later sign-in during a Buffer outage still
+    // knows who it is talking to.
+    if (orgId) {
+      try {
+        jar.set('gr-last-account', `${orgId}|${accountType}`, {
+          httpOnly: true,
+          sameSite: 'lax',
+          path: '/',
+          maxAge: 60 * 60 * 24 * 120,
+        })
+      } catch {
+        /* a locked cookie jar only costs the shortcut */
+      }
+    }
     // Record the organisation as well. Everything that writes to Buffer checks
     // `session.orgId` to decide whether this request may touch the real account, and it
     // was never being set — so a client's note or approval was quietly downgraded to

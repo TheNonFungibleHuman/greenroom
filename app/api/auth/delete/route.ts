@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import { clearSession, getSession } from '@/lib/session'
 import { forgetAccount } from '@/lib/accounts'
 import { deleteStored, shareIdFor } from '@/lib/share-store'
@@ -57,6 +58,16 @@ export async function POST(req: Request) {
     }
   } catch {
     /* no session, or the store is unreachable: the cookie still gets cleared */
+  }
+
+  // Deleting makes the account new again, so the browser's memory of who it was has to
+  // go too — otherwise the next sign-in would restore the old type from a cookie and
+  // never ask the question this screen exists to ask.
+  try {
+    const jar = await cookies()
+    jar.set('gr-last-account', '', { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 0 })
+  } catch {
+    /* the session clear below still ends this account */
   }
 
   await clearSession()

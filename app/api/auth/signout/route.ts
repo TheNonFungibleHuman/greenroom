@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { clearSession } from '@/lib/session'
+import { cookies } from 'next/headers'
+import { clearSession, getSession } from '@/lib/session'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -14,6 +15,26 @@ export const dynamic = 'force-dynamic'
  */
 export async function GET(req: Request) {
   const url = new URL(req.url)
+
+  // Leaving is the one moment the server certainly knows who this browser is, and it
+  // costs nothing to note it. Without this, a sign-in during a Buffer outage has no way
+  // to learn the organisation (the read fails), so it would ask "client or personal?"
+  // all over again — the question sign-out is supposed to make unnecessary.
+  try {
+    const session = await getSession()
+    if (session.orgId && session.accountType) {
+      const jar = await cookies()
+      jar.set('gr-last-account', `${session.orgId}|${session.accountType}`, {
+        httpOnly: true,
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 120,
+      })
+    }
+  } catch {
+    /* a locked cookie jar only costs the shortcut */
+  }
+
   await clearSession()
   return NextResponse.redirect(new URL('/', url.origin))
 }
