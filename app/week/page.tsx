@@ -134,21 +134,12 @@ export default function Week() {
    * are in — whether or not the page was already mounted. `?post=` is still read on a
    * fresh load, so the link remains usable.
    */
-  const pendingPost = useRef<string | null>(null)
-
-  const setPreflightFromPending = useCallback(() => {
-    const id = pendingPost.current
-    if (!id) return
-    const target = drafts.find((d) => d.id === id)
-    if (!target) return
-    pendingPost.current = null
-    setPreflight(target)
-  }, [drafts])
+  const [pendingPost, setPendingPost] = useState<string | null>(null)
 
   useEffect(() => {
     try {
       const fromUrl = new URLSearchParams(window.location.search).get('post')
-      if (fromUrl) pendingPost.current = fromUrl
+      if (fromUrl) setPendingPost(fromUrl)
     } catch {
       /* no search string is not a reason to fail */
     }
@@ -156,7 +147,7 @@ export default function Week() {
     const onOpen = (e: Event) => {
       const detail = (e as CustomEvent<{ id?: string; week?: number }>).detail
       if (!detail?.id) return
-      pendingPost.current = detail.id
+      setPendingPost(detail.id)
       if (typeof detail.week === 'number') setOffset(detail.week)
     }
     window.addEventListener('gr:open-post', onOpen)
@@ -165,10 +156,19 @@ export default function Week() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Runs when the week's drafts arrive, which is after a week switch, not before it.
+  /**
+   * Open the post once its week's drafts are in.
+   *
+   * This has to be state, not a ref. As a ref, the bell could set it and nothing would
+   * re-render — the URL changed, the post stayed closed, and the click looked broken.
+   */
   useEffect(() => {
-    setPreflightFromPending()
-  }, [drafts, offset, setPreflightFromPending])
+    if (!pendingPost) return
+    const target = drafts.find((d) => d.id === pendingPost)
+    if (!target) return
+    setPreflight(target)
+    setPendingPost(null)
+  }, [pendingPost, drafts])
   const [composing, setComposing] = useState<Date | null>(null)
 
   /**

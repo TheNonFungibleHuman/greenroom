@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Where the stray cleared post came from",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(async () => {\n  const out = {};\n  for (const off of [0,1]) {\n    const w = await (await fetch('/api/week?offset='+off,{cache:'no-store'})).json();\n    out['w'+off] = { drafts: w?.week?.drafts?.length ?? null, sent: w?.week?.sent ?? null, savedAt: w?.week?.savedAt ?? null };\n  }\n  return { weeks: out, url: location.pathname + location.search, counts: (document.body.innerText.match(/\\d+ planned · \\d+ cleared/)||[''])[0] };\n});\nconsole.log('STATE:', JSON.stringify(d));"
+      "title": "Click the notification, land on the post",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,15000));\nawait p.evaluate(() => { const b=[...document.querySelectorAll('button')].find(x=>/^Notifications/.test(x.getAttribute('aria-label')||'')); if (b) b.click(); });\nawait new Promise(r=>setTimeout(r,2200));\nconst pop = await p.evaluate(() => { const d=document.querySelector('[role=dialog][aria-label=\"Unread notes\"]'); return d ? d.innerText.replace(/\\n+/g,' | ').slice(0,180) : 'no popup'; });\nconsole.log('POPUP:', pop);\nconst clicked = await p.evaluate(() => {\n  const d = document.querySelector('[role=dialog][aria-label=\"Unread notes\"]');\n  if (!d) return 'no popup';\n  const rows = [...d.querySelectorAll('button')].filter(b=>/student quote|note/i.test(b.textContent||''));\n  if (!rows.length) return 'no row';\n  rows[0].click(); return 'opened note';\n});\nconsole.log('ROW:', clicked);\nawait new Promise(r=>setTimeout(r,7000));\nconsole.log('RESULT:', JSON.stringify(await p.evaluate(() => ({\n  url: location.pathname + location.search,\n  dialog: !!document.querySelector('[role=dialog]') && !document.querySelector('[role=dialog][aria-label=\"Unread notes\"]'),\n  postText: (document.body.innerText.match(/185 people registered[^|\\n]*|My rule at ALCHE[^|\\n]*/)||[''])[0].slice(0,60),\n  hasSend: /Send to review|Schedule it/i.test(document.body.innerText)\n}))));"
     },
-    "timeoutMs": 150000
+    "timeoutMs": 200000
   }
 ]
