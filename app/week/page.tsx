@@ -805,6 +805,9 @@ export default function Week() {
     if (!alreadySent) setSent((s) => new Set(s).add(d.id))
 
     say(`Sending ${label} to Buffer.`)
+    // The drawer is closed by default, so a message only it receives is a click that
+    // appears to do nothing. Say it where the button is.
+    flash('Sending to Buffer…', 9000)
 
     try {
       const draftRes = await fetch('/api/schedule', {
@@ -826,6 +829,7 @@ export default function Week() {
         say(
           `${label} is in Buffer as a draft. Nothing can publish until your client approves it.`,
         )
+        flash('Sent. Your client can see it on the shared link.')
         return
       }
 
@@ -853,6 +857,7 @@ export default function Week() {
       if (!done?.scheduled) throw new Error(done?.message ?? 'Buffer did not schedule it.')
 
       setSent((s) => new Set(s).add(d.id))
+      flash('Scheduled in Buffer.')
       say(
         done.via === 'simulated'
           ? `${label} is scheduled — sample brand, so no real post was created.`
@@ -872,6 +877,7 @@ export default function Week() {
         })
       }
       say(`That did not go through: ${(e as Error).message}`)
+      flash('That did not go through — open the agent panel for the reason.')
     }
   }
 
