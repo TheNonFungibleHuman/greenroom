@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Prove the stored read",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,9000));\nconst r1 = await p.evaluate(async () => (await (await fetch('/api/brand',{cache:'no-store'})).json()).readAt);\nawait new Promise(r=>setTimeout(r,3000));\nconst r2 = await p.evaluate(async () => (await (await fetch('/api/brand',{cache:'no-store'})).json()).readAt);\nconst bust = await p.evaluate(async () => { const r = await fetch('/api/schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'promote',items:[]})}); return r.status; });\nawait new Promise(r=>setTimeout(r,1500));\nconst r3 = await p.evaluate(async () => (await (await fetch('/api/brand',{cache:'no-store'})).json()).readAt);\nconsole.log('READ1:', r1);\nconsole.log('READ2:', r2, '| same as read1:', r1 === r2);\nconsole.log('BUST STATUS:', bust);\nconsole.log('READ3:', r3, '| newer than read1:', r3 > r1);"
+      "title": "Where the stray cleared post came from",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(async () => {\n  const out = {};\n  for (const off of [0,1]) {\n    const w = await (await fetch('/api/week?offset='+off,{cache:'no-store'})).json();\n    out['w'+off] = { drafts: w?.week?.drafts?.length ?? null, sent: w?.week?.sent ?? null, savedAt: w?.week?.savedAt ?? null };\n  }\n  return { weeks: out, url: location.pathname + location.search, counts: (document.body.innerText.match(/\\d+ planned · \\d+ cleared/)||[''])[0] };\n});\nconsole.log('STATE:', JSON.stringify(d));"
     },
     "timeoutMs": 150000
   }

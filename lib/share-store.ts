@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from 'crypto'
 import type { SharePayload } from './review'
-import { kvEnabled, kvGetJson, kvHGetAll, kvHSet, kvSetJson } from './kv'
+import { kvDel, kvEnabled, kvGetJson, kvHGetAll, kvHSet, kvSetJson } from './kv'
 import { r2Delete, r2Enabled, r2Get, r2List, r2Put } from './r2'
 
 const TOKEN = () => process.env.BLOB_READ_WRITE_TOKEN
@@ -397,4 +397,23 @@ export async function loadJson<T>(pathname: string): Promise<T | null> {
     if (hit) return hit
   }
   return getJson<T>(pathname)
+}
+
+/**
+ * Remove an object from whichever store is attached.
+ *
+ * Sign-out leaves everything in place on purpose, but deleting an account must not —
+ * a re-signup with the same Buffer organisation was inheriting the previous plan, its
+ * brand and its "already sent" set, which surfaced as a caused-by-nothing "1 cleared".
+ */
+export async function deleteStored(pathname: string): Promise<boolean> {
+  if (r2Enabled()) {
+    const done = await r2Delete(pathname)
+    if (done) return true
+  }
+  if (kvEnabled()) {
+    const done = await kvDel(pathname.replace(/\//g, ':'))
+    if (done) return true
+  }
+  return deleteJson(pathname)
 }

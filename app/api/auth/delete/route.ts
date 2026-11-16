@@ -1,26 +1,60 @@
 import { NextResponse } from 'next/server'
 import { clearSession, getSession } from '@/lib/session'
 import { forgetAccount } from '@/lib/accounts'
+import { deleteStored, shareIdFor } from '@/lib/share-store'
+import { readOrg } from '@/lib/data'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+/** Weeks 0..12 is every week the app will let you look at plus a fortnight of slack. */
+const OFFSETS = Array.from({ length: 13 }, (_, i) => i)
+
 /**
  * Delete the account: the one action that makes this Buffer organisation new again.
  *
- * It ends the session and removes the "has connected before" record, so signing up
- * afterwards is a first connection rather than a returning one. The browser's cached
- * setup is cleared by the caller, because only the caller can reach localStorage.
+ * It ends the session, removes the "has connected before" record, and clears what
+ * Greenroom stored for this organisation — the plan, the brand read, the notes inbox, the
+ * notification settings and the review links.
  *
- * This does not touch anything in the person's Buffer account. Drafts and posts they
- * made stay theirs; Greenroom only forgets that it has seen them.
+ * Stopping at the account record was not enough: a re-signup with the same organisation
+ * inherited the previous week's drafts and the previous "already sent" list, so a brand
+ * new account opened on "6 planned · 1 cleared" with nothing to explain the cleared post.
+ *
+ * This still does not touch anything in the person's Buffer account. Drafts and posts
+ * they made stay theirs.
  */
 export async function POST(req: Request) {
   const url = new URL(req.url)
 
   try {
     const session = await getSession()
-    if (session.orgId) await forgetAccount(session.orgId)
+    let orgId = session.orgId
+    let orgName = session.orgName ?? ''
+
+    if (!orgId) {
+      const org = await readOrg().catch(() => null)
+      if (org) {
+        orgId = org.orgId
+        orgName = org.orgName
+      }
+    }
+
+    if (orgId) {
+      await forgetAccount(orgId)
+      const enc = encodeURIComponent(orgId)
+      const keys = [
+        `notifications/${enc}.json`,
+        `settings/${enc}.json`,
+        `brands/${enc}-personal.json`,
+        `brands/${enc}-client.json`,
+        ...OFFSETS.map((n) => `weeks/${enc}/${n}.json`),
+        ...OFFSETS.map((n) => `shares/${shareIdFor(orgName, n)}.json`),
+      ]
+      // Best effort and in parallel: a store that refuses one key must not stop the rest,
+      // and the session still has to end.
+      await Promise.all(keys.map((k) => deleteStored(k).catch(() => false)))
+    }
   } catch {
     /* no session, or the store is unreachable: the cookie still gets cleared */
   }
