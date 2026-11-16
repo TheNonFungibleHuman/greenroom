@@ -142,7 +142,16 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
     // else, because the page has already mounted with its drafts.
     try {
       window.dispatchEvent(
-        new CustomEvent('gr:open-post', { detail: { id: n.postId, week: n.weekOffset } }),
+        new CustomEvent('gr:open-post', {
+          detail: {
+            id: n.postId,
+            week: n.weekOffset,
+            // Carry the note itself. The week's own note poll runs on a timer, so opening
+            // a notification before it ticks used to show an empty thread with nothing to
+            // highlight — the one thing the click was for.
+            note: { text: n.text, author: n.author, at: n.at },
+          },
+        }),
       )
     } catch {
       /* the URL below still carries it for a fresh load */

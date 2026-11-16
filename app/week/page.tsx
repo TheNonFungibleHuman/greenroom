@@ -137,6 +137,8 @@ export default function Week() {
   const [pendingPost, setPendingPost] = useState<string | null>(null)
   /** True when this preflight was opened from a client note, so the note is brought forward. */
   const [noteFocus, setNoteFocus] = useState(false)
+  /** The note that was clicked, so it can be shown before the notes poll catches up. */
+  const [pendingNote, setPendingNote] = useState<{ text: string; author: string; at: string } | null>(null)
 
   useEffect(() => {
     try {
@@ -147,17 +149,10 @@ export default function Week() {
     }
 
     const onOpen = (e: Event) => {
-      const detail = (e as CustomEvent<{ id?: string; week?: number }>).detail
+      const detail = (e as CustomEvent<{ id?: string; week?: number; note?: { text: string; author: string; at: string } }>).detail
       if (!detail?.id) return
       setPendingPost(detail.id)
-      // Put the post in the address, so the opened post is the thing the link points at.
-      try {
-        const u = new URL(window.location.href)
-        u.searchParams.set('post', detail.id)
-        window.history.replaceState(null, '', u.toString())
-      } catch {
-        /* a blocked history API only costs the deep link */
-      }
+      setPendingNote(detail.note ?? null)
       if (typeof detail.week === 'number') setOffset(detail.week)
     }
     window.addEventListener('gr:open-post', onOpen)
@@ -179,6 +174,14 @@ export default function Week() {
     setNoteFocus(true)
     setPreflight(target)
     setPendingPost(null)
+    // Put the post in the address, after the offset effect has finished rewriting it.
+    try {
+      const u = new URL(window.location.href)
+      u.searchParams.set('post', target.id)
+      window.history.replaceState(null, '', u.toString())
+    } catch {
+      /* a blocked history API only costs the deep link */
+    }
   }, [pendingPost, drafts])
   const [composing, setComposing] = useState<Date | null>(null)
 
@@ -1831,12 +1834,19 @@ export default function Week() {
           channels={brand.channels}
           queued={queued}
           atLimit={atLimit}
-          notes={clientNotes[preflight.id] ?? []}
+          notes={
+            (clientNotes[preflight.id]?.length ?? 0) > 0
+              ? clientNotes[preflight.id]
+              : noteFocus && pendingNote
+                ? [{ id: 'notice', authorName: pendingNote.author, text: pendingNote.text, createdAt: pendingNote.at }]
+                : []
+          }
           focusNote={noteFocus}
           onClose={() => {
             setPreflight(null)
             setFocusId(null)
             setNoteFocus(false)
+            setPendingNote(null)
             // Leaving the post drops it from the address, so the link reflects what is open.
             try {
               const u = new URL(window.location.href)
