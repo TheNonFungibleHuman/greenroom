@@ -65,7 +65,16 @@ export default function Week() {
     const fromUrl = new URLSearchParams(window.location.search).get('w')
     if (fromUrl !== null) {
       const w = Number(fromUrl)
-      if (Number.isFinite(w) && w >= 0) setOffsetState(w)
+      if (Number.isFinite(w) && w >= 0) {
+        setOffsetState(w)
+        // Remember it here too. Arriving through a link used to skip the only place the
+        // offset was stored, so the next plain "Week" click went back to the current week.
+        try {
+          localStorage.setItem('gr-week-offset', String(w))
+        } catch {
+          /* storage may be blocked */
+        }
+      }
       return
     }
     try {
