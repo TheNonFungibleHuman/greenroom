@@ -1,0 +1,43 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+
+/**
+ * A rate-limit notice that counts down.
+ *
+ * Buffer tells us how many seconds to wait; printing the clock time it lands on means the
+ * number is wrong the moment it renders. This ticks, and it changes its own wording when
+ * the wait is long enough to be the daily quota rather than a burst limit.
+ */
+export default function Countdown({ retryAt }: { retryAt: number }) {
+  const [left, setLeft] = useState(() => Math.max(0, retryAt - Date.now()))
+
+  useEffect(() => {
+    setLeft(Math.max(0, retryAt - Date.now()))
+    const id = window.setInterval(() => setLeft(Math.max(0, retryAt - Date.now())), 1000)
+    return () => window.clearInterval(id)
+  }, [retryAt])
+
+  if (left <= 0) return <>Buffer should be back — try again.</>
+
+  const total = Math.floor(left / 1000)
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const seconds = total % 60
+  const clock =
+    hours > 0
+      ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+      : `${minutes}:${String(seconds).padStart(2, '0')}`
+
+  const lead =
+    hours > 0
+      ? "Buffer's API quota for this app is used up. Back in "
+      : 'Buffer is rate limiting this app. Try again in '
+
+  return (
+    <>
+      {lead}
+      <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{clock}</span>.
+    </>
+  )
+}

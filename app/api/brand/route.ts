@@ -18,7 +18,7 @@ export async function GET() {
       const status =
         err.code === 'TOKEN_EXPIRED' || err.code === 'UNAUTHORIZED' ? 401 : err.code === 'NOT_CONNECTED' ? 403 : 502
       return NextResponse.json(
-        { error: err.code, message: err.message },
+        { error: err.code, message: err.message, ...(err.retryAt ? { retryAt: err.retryAt } : {}) },
         { status },
       )
     }

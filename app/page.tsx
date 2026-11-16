@@ -1,7 +1,9 @@
-﻿import Logo from '@/components/Logo'
+import { redirect } from 'next/navigation'
+import Logo from '@/components/Logo'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 import ScrollDemo from '@/components/landing/ScrollDemo'
 import HeroWindow from '@/components/landing/HeroWindow'
+import { getSession } from '@/lib/session'
 
 /**
  * The landing page.
@@ -14,7 +16,15 @@ import HeroWindow from '@/components/landing/HeroWindow'
  * It uses the app's own themes rather than a separate marketing palette, so the page
  * that introduces the product is made of the same four grounds, typefaces and accent.
  */
-export default function Landing() {
+export const dynamic = 'force-dynamic'
+
+export default async function Landing() {
+  // A browser that is already signed in should not be shown the pitch again. Signing out
+  // clears the session, so the way back to this page is signing out — which is what
+  // "sign out" means.
+  const session = await getSession()
+  if (session.mode === 'real' && session.tokens?.access) redirect('/week')
+
   return (
     <main className="lp">
       <style>{`

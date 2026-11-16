@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import WorkspaceNav from '@/components/WorkspaceNav'
 import Curtain from '@/components/Curtain'
+import Countdown from '@/components/Countdown'
 import Rail from '@/components/Rail'
 import AgentThread, { type Msg, type Step } from '@/components/AgentThread'
 import PlatformIcon from '@/components/PlatformIcon'
@@ -59,7 +60,7 @@ export default function Week() {
    * that never resolves. When Buffer is rate limited or down there is nothing to wait
    * for, so the page says what happened and offers a retry.
    */
-  const [brandFailed, setBrandFailed] = useState<string | null>(null)
+  const [brandFailed, setBrandFailed] = useState<{ message: string; retryAt?: number } | null>(null)
   const [offset, setOffsetState] = useState(0)
 
   // The week you are looking at belongs in the address, not in component state.
@@ -249,9 +250,14 @@ export default function Week() {
         }
         if (r.ok) return (await r.json()) as Brand
         // Carry the server's explanation through: "Buffer's API quota is used up" is
-        // something a person can act on, and "something went wrong" is not.
-        const body = (await r.json().catch(() => null)) as { message?: string } | null
-        throw new Error(body?.message ?? 'Greenroom could not read your account.')
+        // something a person can act on, and "something went wrong" is not. The deadline
+        // rides along so the screen can count down instead of quoting a stale time.
+        const body = (await r.json().catch(() => null)) as { message?: string; retryAt?: number } | null
+        const failure = new Error(body?.message ?? 'Greenroom could not read your account.') as Error & {
+          retryAt?: number
+        }
+        if (body?.retryAt) failure.retryAt = body.retryAt
+        throw failure
       })
       .then((fresh: Brand | null) => {
         if (cancelled) return
@@ -289,7 +295,7 @@ export default function Week() {
           setBrand(cached)
           setBrandStale(true)
         } else {
-          setBrandFailed('Greenroom could not read your account.')
+          setBrandFailed({ message: 'Greenroom could not read your account.' })
         }
       })
       .catch((e: unknown) => {
@@ -298,7 +304,10 @@ export default function Week() {
           setBrand(cached)
           setBrandStale(true)
         } else {
-          setBrandFailed((e as Error)?.message ?? 'Greenroom could not read your account.')
+          setBrandFailed({
+            message: (e as Error)?.message ?? 'Greenroom could not read your account.',
+            retryAt: (e as Error & { retryAt?: number })?.retryAt,
+          })
         }
       })
 
@@ -1300,7 +1309,12 @@ export default function Week() {
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 14, fontWeight: 600 }}>Could not reach your account</div>
                 <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
-                  {brandFailed} Your plan is safe — this is the read, not the work.
+                  {brandFailed.retryAt ? (
+                    <Countdown retryAt={brandFailed.retryAt} />
+                  ) : (
+                    brandFailed.message
+                  )}{' '}
+                  Your plan is safe — this is the read, not the work.
                 </p>
               </div>
               <button className="btn-ghost" onClick={() => window.location.reload()} style={{ padding: '8px 12px' }}>

@@ -1,4 +1,4 @@
-﻿import { getSession } from './session'
+import { getSession } from './session'
 
 const ENDPOINT = 'https://api.buffer.com'
 
@@ -7,6 +7,8 @@ export class BufferError extends Error {
     message: string,
     readonly code: string,
     readonly status?: number,
+    /** When the caller may try again, in epoch ms. Only set for rate limits. */
+    readonly retryAt?: number,
   ) {
     super(message)
     this.name = 'BufferError'
@@ -79,22 +81,17 @@ export async function gql<T>(
 
   if (res.status === 429) {
     const retry = Number(res.headers.get('retry-after') ?? 0)
-    // A quota that is hours away is a different problem from a burst limit, and
-    // "try again in 22669 seconds" tells nobody anything. Say the clock time.
+    // Carry the deadline rather than a formatted time. The screen shows a countdown, and
+    // "17:08" written once is stale a minute later.
+    const retryAt = retry > 0 ? Date.now() + retry * 1000 : undefined
     const long = retry > 600
-    const when = retry
-      ? new Date(Date.now() + retry * 1000).toLocaleTimeString('en-GB', {
-          hour: '2-digit',
-          minute: '2-digit',
-          timeZone: 'UTC',
-        })
-      : null
     throw new BufferError(
-      long && when
-        ? `Buffer's API quota for this app is used up. It frees up around ${when} UTC. The demo uses no Buffer calls.`
-        : `Buffer is rate limiting this app. Try again in ${when ?? 'a few minutes'}.`,
+      long
+        ? "Buffer's API quota for this app is used up."
+        : 'Buffer is rate limiting this app.',
       'RATE_LIMIT_EXCEEDED',
       429,
+      retryAt,
     )
   }
 
