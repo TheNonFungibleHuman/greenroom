@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Brand payload size",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(async () => {\n  const out = [];\n  for (let i=0;i<2;i++){\n    const t0 = performance.now();\n    const r = await fetch('/api/brand', { cache:'no-store' });\n    const txt = await r.text();\n    let j=null; try{ j=JSON.parse(txt);}catch{}\n    out.push({ ms: Math.round(performance.now()-t0), status: r.status, kb: Math.round(txt.length/1024), posts: (j?.posts||[]).length, channels: (j?.channels||[]).length, mode: j?.mode, err: j?.error });\n  }\n  return out;\n});\nconsole.log('BRAND CALLS:', JSON.stringify(d));"
+      "title": "Does the stored copy survive a dead quota",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,13000));\nconst d = await p.evaluate(async () => {\n  const r = await fetch('/api/brand', { cache:'no-store' });\n  const j = await r.json().catch(()=>({}));\n  return { status: r.status, mode: j.mode, org: j.orgName, channels: (j.channels||[]).length, posts: (j.posts||[]).length, err: j.error, page: document.body.innerText.replace(/\\n+/g,' | ').slice(0,140) };\n});\nconsole.log('BRAND:', JSON.stringify(d));"
     },
     "timeoutMs": 150000
   }

@@ -151,6 +151,19 @@ export async function loadBrand(): Promise<Brand> {
   }
   orgByToken.set(scope, org)
 
+  // The session knows the id but not always the name — it is set at sign-in from what
+  // Buffer said then. Without this the stored copy was written with an empty name, and
+  // every screen that prints the organisation showed nothing.
+  if (!org.name) {
+    try {
+      const account = await getAccount()
+      const named = account.organizations.find((o) => o.id === org!.id)
+      if (named?.name) org = { id: org.id, name: named.name }
+    } catch {
+      /* the id is still enough to read the account */
+    }
+  }
+
   const orgId = org.id
   const storeKey = brandStoreKey(orgId, type)
   const stored = await loadJson<StoredBrand>(storeKey).catch(() => null)
