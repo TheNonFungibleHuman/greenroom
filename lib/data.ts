@@ -3,6 +3,7 @@ import { getSession } from './session'
 import { seedFor, seedPosts, seedChannels, type AccountBrief, type Pillar } from './seed'
 import { classifyPillars, describeAccount, heuristicPillar } from './ai'
 import { loadJson, storeJson } from './share-store'
+import { noteRateLimit } from './rate-state'
 
 export type BrandPost = Post & { pillar: Pillar }
 
@@ -229,6 +230,10 @@ export async function loadBrand(): Promise<Brand> {
       readAt: new Date().toISOString(),
     }
     cache.set(key, { at: Date.now(), value })
+    // Buffer answered, so the app-wide rate-limit notice is out of date whatever the
+    // stored deadline says. Clearing it here means recovery is visible immediately
+    // instead of the sign-in page warning for hours after the quota came back.
+    void noteRateLimit(0)
     // Keep the copy that makes the next page load free.
     storeJson(storeKey, { savedAt: Date.now(), brand: value } satisfies StoredBrand).catch(() => {
       /* a store that refuses only costs the optimisation */
