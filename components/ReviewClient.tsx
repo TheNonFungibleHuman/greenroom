@@ -5,6 +5,8 @@ import PlatformIcon from '@/components/PlatformIcon'
 import Logo from '@/components/Logo'
 import PostPreview from '@/components/PostPreview'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
+import Tour from '@/components/Tour'
+import { CLIENT_TOUR_KEY, clientLinkTour } from '@/lib/tour'
 import { platform } from '@/lib/platforms'
 import { toast } from '@yusufceng1z/ding-react'
 
@@ -60,6 +62,27 @@ export default function ReviewClient({ token }: { token: string }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  /** The client's tour: shown once when they open the link, replayable from the header. */
+  const [tourOpen, setTourOpen] = useState(false)
+
+  useEffect(() => {
+    if (!data) return
+    try {
+      if (localStorage.getItem(CLIENT_TOUR_KEY) === '1') return
+    } catch {
+      /* storage blocked: showing it beats skipping it silently */
+    }
+    setTourOpen(true)
+  }, [data])
+
+  function closeTour() {
+    setTourOpen(false)
+    try {
+      localStorage.setItem(CLIENT_TOUR_KEY, '1')
+    } catch {
+      /* storage may be blocked */
+    }
+  }
   // Approvals live in Buffer, but the page has no way to ask Buffer which posts are
   // already scheduled, so the client's own view remembers what it approved. Without
   // this a reload put every post back to "waiting on you".
@@ -288,12 +311,28 @@ export default function ReviewClient({ token }: { token: string }) {
           </div>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
+          <button
+            className="btn-ghost"
+            onClick={() => {
+              try {
+                localStorage.removeItem(CLIENT_TOUR_KEY)
+              } catch {
+                /* storage may be blocked; the tour still opens */
+              }
+              setTourOpen(true)
+            }}
+            style={{ fontSize: 12, padding: '6px 12px' }}
+          >
+            Take the tour
+          </button>
           <span style={{ fontSize: 12.5, color: pending === 0 ? 'var(--ok)' : 'var(--ink-muted)' }}>
             {pending === 0 ? 'Everything approved' : `${pending} waiting on you`}
           </span>
           <ThemeSwitcher compact />
         </div>
       </header>
+
+      <Tour steps={clientLinkTour} open={tourOpen} onClose={closeTour} />
 
       <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 400px', overflow: 'hidden' }}>
         {/* calendar */}
@@ -354,6 +393,7 @@ export default function ReviewClient({ token }: { token: string }) {
                       key={p.id}
                       onClick={() => setSelected(p.id)}
                       className="post-row"
+                      data-tour="client-post"
                       style={{
                         textAlign: 'left',
                         border: 0,

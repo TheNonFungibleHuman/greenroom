@@ -168,3 +168,45 @@ export function weekTour(accountType: 'personal' | 'client'): TourStep[] {
 export function weekTourKey(accountType: 'personal' | 'client') {
   return `gr-tour-v1-${accountType}`
 }
+
+/**
+ * The client's own tour.
+ *
+ * A different person, a different job: they are not planning, they are reviewing. It runs
+ * on the shared link, once, and the button at the top brings it back — the link is the
+ * only surface they ever see, so a skip must not be final.
+ */
+export const CLIENT_TOUR_KEY = 'gr-tour-v1-link'
+
+export const clientLinkTour: TourStep[] = [
+  {
+    id: 'welcome',
+    target: null,
+    title: 'Their calendar',
+    body: 'Every post here is one they sent you to look at. Nothing publishes until you approve it.',
+  },
+  {
+    id: 'post',
+    target: '[data-tour="client-post"]',
+    title: 'One post at a time',
+    body: 'Open one to read it exactly as it will appear, and to leave a note on that post.',
+  },
+  {
+    id: 'note',
+    target: 'textarea',
+    title: 'Leave a note',
+    body: 'It stays with the post, so the discussion lives next to the work. They get an alert when you send it.',
+  },
+  {
+    id: 'approve',
+    target: 'text:Approve',
+    title: 'Approve it',
+    body: 'Approving puts that post into their posting schedule. Each one is approved separately.',
+  },
+  {
+    id: 'done',
+    target: null,
+    title: "That's it",
+    body: 'A note without an approval is fine — it just tells them what to change. Take this tour again from the button at the top.',
+  },
+]
