@@ -14,10 +14,10 @@ import NotificationBell from './NotificationBell'
  * The week puts it in a sidebar, so the same links render vertically there.
  */
 const LINKS = [
-  { label: 'Week', href: '/week' },
-  { label: 'Calendar', href: '/calendar' },
-  { label: 'Pillars', href: '/pillars' },
-  { label: 'Account', href: '/profile' },
+  { label: 'Week', href: '/week', tour: 'nav-week' },
+  { label: 'Calendar', href: '/calendar', tour: 'nav-calendar' },
+  { label: 'Pillars', href: '/pillars', tour: 'nav-pillars' },
+  { label: 'Account', href: '/profile', tour: 'nav-account' },
 ] as const
 
 export default function WorkspaceNav({ vertical = false }: { vertical?: boolean }) {
@@ -41,6 +41,7 @@ export default function WorkspaceNav({ vertical = false }: { vertical?: boolean 
             <Link
               key={n.href}
               href={n.href}
+              data-tour={n.tour}
               // A plain <a> throws the whole document away, so every trip between Week
               // and Calendar re-downloaded the app and re-read the brand. Link keeps the
               // shell mounted and swaps only what changed, which is the difference

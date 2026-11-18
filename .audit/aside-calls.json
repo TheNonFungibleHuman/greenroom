@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "What Buffer actually says",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,15000));\nconst d = await p.evaluate(async () => {\n  const b = await (await fetch('/api/brand',{cache:'no-store'})).json().catch(()=>null);\n  const key = Object.keys(localStorage).find(k=>k.startsWith('gr-week-drafts'));\n  const drafts = key ? JSON.parse(localStorage.getItem(key)||'[]') : [];\n  const ch = b?.channels?.[0];\n  const out = { mode: b?.mode, channels: (b?.channels||[]).length, drafts: drafts.length, first: drafts[0] ? { id:drafts[0].id, ch:drafts[0].channelId, img: !!drafts[0].imageUrl } : null };\n  if (ch) {\n    const r = await fetch('/api/schedule', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'draft', drafts:[{ id:'probe-'+Date.now(), channelId: ch.id, text:'Probe draft. Safe to delete.', dueAt: new Date(Date.now()+86400000).toISOString(), pillar:'Educational' }] }) });\n    out.status = r.status;\n    out.body = (await r.text()).slice(0,400);\n  }\n  return out;\n});\nconsole.log('PROBE:', JSON.stringify(d));"
+      "title": "API returns the reason",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(async () => {\n  const b = await (await fetch('/api/brand',{cache:'no-store'})).json();\n  const ch = b?.channels?.[0];\n  const r = await fetch('/api/schedule', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'draft', drafts:[{ id:'why-'+Date.now(), channelId: ch.id, text:'Why probe. Safe to delete.', dueAt: new Date(Date.now()+86400000).toISOString(), pillar:'Educational' }] }) });\n  return { status: r.status, body: (await r.text()).slice(0,320) };\n});\nconsole.log('API:', JSON.stringify(d));"
     },
-    "timeoutMs": 200000
+    "timeoutMs": 180000
   }
 ]

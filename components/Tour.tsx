@@ -1,0 +1,257 @@
+'use client'
+
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+
+export type TourStep = {
+  id: string
+  /** CSS selector for the thing being explained. `null` centres the card. */
+  target: string | null
+  title: string
+  body: string
+  /** Where to put the card when the target exists. */
+  side?: 'top' | 'bottom'
+}
+
+type Rect = { top: number; left: number; width: number; height: number }
+
+/**
+ * A tour you watch, not one you operate.
+ *
+ * The whole screen is covered by a click-blocking layer; the only things above it are the
+ * dimming frame and the card. That is deliberate: the point is to explain what the screen
+ * does, and a hole you can click through turns an explanation into a treasure hunt. The
+ * card is the only interactive element, and only its buttons work.
+ *
+ * Built here rather than pulled in: the library I wanted (`@hamur/react/tour`) has no
+ * release on npm yet, and this is the subset of it the product actually uses.
+ */
+export default function Tour({
+  steps,
+  open,
+  onClose,
+}: {
+  steps: TourStep[]
+  open: boolean
+  onClose: () => void
+}) {
+  const [index, setIndex] = useState(0)
+  const [rect, setRect] = useState<Rect | null>(null)
+
+  const step = steps[index]
+
+  const measure = useCallback(() => {
+    if (!open || !step) return
+    if (!step.target) {
+      setRect(null)
+      return
+    }
+    // `text:` finds a control by what it says. Buttons here are written in one place and
+    // styled elsewhere, so their labels are the most stable handle they have. Labels are
+    // tried as controls first, then as the smallest element that carries the words.
+    let el: HTMLElement | null = null
+    if (step.target.startsWith('text:')) {
+      const wanted = step.target.slice(5).toLowerCase()
+      const starts = (node: Element) => (node.textContent ?? '').trim().toLowerCase().startsWith(wanted)
+      el =
+        ([...document.querySelectorAll<HTMLElement>('button, a')].find(starts) ?? null) ??
+        ([...document.querySelectorAll<HTMLElement>('body *')]
+          .filter((node) => starts(node) && node.children.length <= 2)
+          .sort((a, b) => (a.textContent ?? '').length - (b.textContent ?? '').length)[0] ?? null)
+    } else {
+      el = document.querySelector<HTMLElement>(step.target)
+    }
+    if (!el) {
+      // Nothing to point at: centre the card instead of pointing at nothing.
+      setRect(null)
+      return
+    }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const r = el.getBoundingClientRect()
+    setRect({ top: r.top, left: r.left, width: r.width, height: r.height })
+  }, [open, step])
+
+  useLayoutEffect(() => {
+    measure()
+  }, [measure])
+
+  useEffect(() => {
+    if (!open) return
+    const onResize = () => measure()
+    window.addEventListener('resize', onResize)
+    window.addEventListener('scroll', onResize, true)
+    return () => {
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('scroll', onResize, true)
+    }
+  }, [open, measure])
+
+  useEffect(() => {
+    if (!open) return
+    setIndex(0)
+  }, [open])
+
+  const next = useCallback(() => {
+    if (index >= steps.length - 1) {
+      onClose()
+      return
+    }
+    setIndex((i) => i + 1)
+  }, [index, steps.length, onClose])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+      if (e.key === 'ArrowRight' || e.key === 'Enter') next()
+      if (e.key === 'ArrowLeft') setIndex((i) => Math.max(0, i - 1))
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, onClose, next])
+
+  if (!open || !step) return null
+
+  const pad = 8
+  const hole: Rect | null = rect
+    ? {
+        top: Math.max(0, rect.top - pad),
+        left: Math.max(0, rect.left - pad),
+        width: rect.width + pad * 2,
+        height: rect.height + pad * 2,
+      }
+    : null
+
+  // Card placement: under the target when there is room, above it otherwise.
+  const cardW = Math.min(340, (typeof window !== 'undefined' ? window.innerWidth : 360) - 28)
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 400
+  const below = hole ? hole.top + hole.height + 14 : 0
+  const wantsTop = !!hole && below + 190 > vh
+  const cardTop = hole
+    ? wantsTop
+      ? Math.max(12, hole.top - 14 - 190)
+      : Math.min(below, vh - 200)
+    : Math.max(12, vh / 2 - 120)
+  const cardLeft = hole
+    ? Math.min(Math.max(12, hole.left + hole.width / 2 - cardW / 2), vw - cardW - 12)
+    : Math.max(12, vw / 2 - cardW / 2)
+
+  return (
+    <>
+      {/* Swallows every click and keystroke on the page beneath. */}
+      <div
+        aria-hidden="true"
+        onClick={(e) => {
+          e.stopPropagation()
+          e.preventDefault()
+        }}
+        style={{ position: 'fixed', inset: 0, zIndex: 400, background: 'rgba(12,16,14,.55)', cursor: 'default' }}
+      />
+
+      {hole && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            top: hole.top,
+            left: hole.left,
+            width: hole.width,
+            height: hole.height,
+            borderRadius: 12,
+            boxShadow: '0 0 0 3px var(--accent)',
+            pointerEvents: 'none',
+            zIndex: 401,
+            transition: 'all 220ms ease',
+          }}
+        />
+      )}
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={step.title}
+        style={{
+          position: 'fixed',
+          top: cardTop,
+          left: cardLeft,
+          width: cardW,
+          zIndex: 402,
+          background: 'var(--ground)',
+          border: '1px solid var(--line)',
+          borderRadius: 14,
+          padding: '16px 18px',
+          boxShadow: '0 18px 50px rgba(0,0,0,.32)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: 10.5,
+            fontWeight: 700,
+            letterSpacing: '.08em',
+            textTransform: 'uppercase',
+            color: 'var(--ink-subtle)',
+            marginBottom: 8,
+          }}
+        >
+          Step {index + 1} of {steps.length}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close the tour"
+            style={{
+              marginLeft: 'auto',
+              border: 0,
+              background: 'transparent',
+              color: 'var(--ink-subtle)',
+              cursor: 'pointer',
+              fontSize: 15,
+              lineHeight: 1,
+              padding: 2,
+            }}
+          >
+            ×
+          </button>
+        </div>
+
+        <div style={{ fontSize: 15.5, fontWeight: 600, letterSpacing: '-0.01em' }}>{step.title}</div>
+        <p style={{ margin: '6px 0 0', fontSize: 13, lineHeight: 1.55, color: 'var(--ink-muted)' }}>
+          {step.body}
+        </p>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 16 }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              border: 0,
+              background: 'transparent',
+              color: 'var(--ink-subtle)',
+              fontSize: 12,
+              cursor: 'pointer',
+              padding: '6px 0',
+            }}
+          >
+            Skip
+          </button>
+          <div style={{ flex: 1 }} />
+          {index > 0 && (
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => setIndex((i) => Math.max(0, i - 1))}
+              style={{ fontSize: 12, padding: '6px 12px' }}
+            >
+              Back
+            </button>
+          )}
+          <button type="button" className="btn" onClick={next} style={{ fontSize: 12, padding: '6px 14px' }}>
+            {index === steps.length - 1 ? 'Done' : 'Next'}
+          </button>
+        </div>
+      </div>
+    </>
+  )
+}

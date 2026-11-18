@@ -181,6 +181,7 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
       <button
         ref={button}
         type="button"
+        data-tour="bell"
         onClick={() => setOpen((o) => !o)}
         aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
         aria-expanded={open}
