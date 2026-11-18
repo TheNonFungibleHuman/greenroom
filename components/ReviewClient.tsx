@@ -6,6 +6,7 @@ import Logo from '@/components/Logo'
 import PostPreview from '@/components/PostPreview'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 import { platform } from '@/lib/platforms'
+import { toast } from '@yusufceng1z/ding-react'
 
 type SharedPost = {
   id: string
@@ -71,7 +72,6 @@ export default function ReviewClient({ token }: { token: string }) {
       return new Set()
     }
   })
-  const [flash, setFlash] = useState<string | null>(null)
   const [cursor, setCursor] = useState(() => new Date())
   const [mentionOpen, setMentionOpen] = useState(false)
   const noteRef = useRef<HTMLTextAreaElement>(null)
@@ -169,7 +169,6 @@ export default function ReviewClient({ token }: { token: string }) {
   async function send(kind: 'comment' | 'approve') {
     if (!post) return
     setBusy(true)
-    setFlash(null)
     try {
       const res = await fetch(`/api/review/${token}`, {
         method: 'POST',
@@ -182,13 +181,27 @@ export default function ReviewClient({ token }: { token: string }) {
           clientName: kind === 'comment' ? 'Client' : undefined,
         }),
       })
-      const body = await res.json()
-      if (!res.ok || body.ok === false) throw new Error(body?.message ?? body?.error ?? 'That did not go through.')
+      // A refused or truncated response has no body to parse, and `res.json()` on an
+      // empty body throws "Unexpected end of JSON input" — which is what the client saw
+      // instead of "that did not go through".
+      const raw = await res.text()
+      let body: { ok?: boolean; message?: string; error?: string; simulated?: boolean } | null = null
+      try {
+        body = raw ? JSON.parse(raw) : null
+      } catch {
+        body = null
+      }
+      if (!res.ok || body?.ok === false) {
+        throw new Error(
+          body?.message ?? body?.error ?? `That did not go through (${res.status}). Try again.`,
+        )
+      }
 
+      const info = body ?? {}
       if (kind === 'comment') {
         setNote('')
         setMentionOpen(false)
-        setFlash(body.simulated ? 'Note saved on this post.' : `Note sent — ${data?.owner ?? 'the studio'} has it.`)
+        toast.success(info.simulated ? 'Note saved on this post.' : `Note sent — ${data?.owner ?? 'the studio'} has it.`)
         await load()
       } else {
         setApproved((a) => {
@@ -200,14 +213,14 @@ export default function ReviewClient({ token }: { token: string }) {
           }
           return next
         })
-        setFlash(
-          body.simulated
+        toast.success(
+          info.simulated
             ? 'Approved. It goes into the schedule.'
             : `Approved — scheduled for ${fmtDay(post.dueAt)} at ${fmtTime(post.dueAt)}.`,
         )
       }
     } catch (e) {
-      setFlash((e as Error).message)
+      toast.error((e as Error).message)
     } finally {
       setBusy(false)
     }
@@ -269,9 +282,7 @@ export default function ReviewClient({ token }: { token: string }) {
         <div>
           <div style={{ fontSize: 14, fontWeight: 600 }}>{data.owner}</div>
           <div style={{ fontSize: 12, color: 'var(--ink-subtle)' }}>
-            {data.owner === data.orgName
-              ? 'shared their content calendar with you'
-              : `shared ${data.orgName}'s content calendar with you`}
+            {`shared ${data.owner || 'their'} calendar with you`}
           </div>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -525,7 +536,6 @@ export default function ReviewClient({ token }: { token: string }) {
                 </div>
               </div>
 
-              {flash && <div style={{ fontSize: 12, color: 'var(--ink-muted)', lineHeight: 1.5 }}>{flash}</div>}
 
               <button
                 className="btn"

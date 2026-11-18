@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { BufferError } from '@/lib/buffer'
 import { loadBrand, invalidateBrand } from '@/lib/data'
-import { addNote, createDraftItem, createPostDirect, listMembers, promoteDraft } from '@/lib/writes'
+import { addNote, createDraftItem, createPostDirect, deleteContentItem, listMembers, promoteDraft } from '@/lib/writes'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -38,7 +38,7 @@ type Result = {
 export async function POST(req: Request) {
   try {
     const body = (await req.json().catch(() => ({}))) as {
-      action?: 'draft' | 'promote'
+      action?: 'draft' | 'promote' | 'delete'
       drafts?: IncomingDraft[]
       items?: Array<{
         draftId: string
@@ -115,6 +115,24 @@ export async function POST(req: Request) {
       }
 
       return NextResponse.json({ ok: results.every((r) => !r.message), results })
+    }
+
+    // delete
+    if (action === 'delete') {
+      const ids = (body.items ?? []).map((i) => i.contentItemId).filter(Boolean)
+      const deleted: Array<{ id: string; ok: boolean; message?: string }> = []
+      for (const id of ids) {
+        try {
+          const res = await deleteContentItem(id)
+          deleted.push({ id, ok: res.ok, ...(res.ok ? {} : { message: res.message }) })
+        } catch (e) {
+          // A refusal is reported, not thrown: the week has already stopped showing it,
+          // and the person needs to know if Buffer kept a copy.
+          deleted.push({ id, ok: false, message: (e as Error).message })
+        }
+      }
+      if (brand.mode === 'real') await invalidateBrand(brand.orgId, brand.accountType)
+      return NextResponse.json({ ok: true, deleted })
     }
 
     // promote

@@ -323,3 +323,28 @@ export async function deletePostById(postId: string): Promise<WriteResult<{ id: 
   if (!/error/i.test(res.__typename)) return { ok: true, value: { id: postId } }
   return { ok: false, message: res.message ?? 'Buffer refused to delete it.' }
 }
+
+/**
+ * Delete a content item and the draft posts under it.
+ *
+ * Buffer refuses while anything is publishing or published, which is the safety we want.
+ * The caller removes it from the week either way — a draft the owner cannot delete is a
+ * draft they cannot take back.
+ */
+export async function deleteContentItem(id: string): Promise<WriteResult<{ id: string }>> {
+  const { data } = await gql<{
+    deleteContentItem: { __typename: string; message?: string }
+  }>(
+    `mutation DeleteItem($input: DeleteContentItemInput!) {
+      deleteContentItem(input: $input) {
+        __typename
+        ... on MutationError { message }
+      }
+    }`,
+    { input: { id } },
+  )
+
+  const res = data.deleteContentItem
+  if (!/error/i.test(res.__typename)) return { ok: true, value: { id } }
+  return { ok: false, message: res.message ?? 'Buffer refused to delete it.' }
+}

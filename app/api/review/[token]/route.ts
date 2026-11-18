@@ -125,9 +125,16 @@ export async function GET(_req: Request, { params }: Ctx) {
         .trim()
 
     for (const [postId, list] of Object.entries(stored)) {
-      const already = new Set((threads[postId] ?? []).map((n) => norm(n.text)))
+      // The mirrored note in Buffer reads `Client note · Client — "…"` plus a `Re: "…"`
+      // line, so it never equals the stored text. It contains it — compare by containment
+      // in both directions, or the same note shows twice.
+      const existing = (threads[postId] ?? []).map((n) => norm(n.text))
       const fresh = list
-        .filter((n) => !already.has(norm(n.text)))
+        .filter((n) => {
+          const mine = norm(n.text)
+          if (!mine) return true
+          return !existing.some((theirs) => theirs === mine || theirs.includes(mine) || mine.includes(theirs))
+        })
         .map((n) => ({
           id: n.id,
           text: n.text,
@@ -275,6 +282,26 @@ export async function POST(req: Request, { params }: Ctx) {
     const orgId = await liveOrg()
     if (!orgId) {
       return NextResponse.json({ ok: true, simulated: true, scheduled: true })
+    }
+
+    // Approval is the moment worth telling the owner about: the post is now cleared,
+    // not merely sent. Same channel as a note, so both kinds arrive in one place.
+    try {
+      const notice = await addNotice(orgId, {
+        kind: 'approved',
+        text: 'Approved',
+        author: body.clientName?.trim() || 'Client',
+        postId: post.id,
+        postText: post.text ?? '',
+        channelName: post.channelName || post.service || 'a post',
+        weekOffset: share.weekOffset ?? 0,
+      })
+      const settings = await readNotifySettings(orgId)
+      if (settings.enabled && settings.webhookUrl) {
+        await fireWebhook(settings.webhookUrl, noticeLine(notice))
+      }
+    } catch {
+      /* the approval itself must not fail because a notice could not be written */
     }
 
     const itemId = await ensureItem(orgId, post)

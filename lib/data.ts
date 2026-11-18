@@ -222,7 +222,7 @@ export async function loadBrand(): Promise<Brand> {
       orgName: org.name,
       // The person running the account is not the brand. Buffer tells us the org; the
       // sharer's own name is filled in from the channel members when we have it.
-      ownerName: org.name,
+      ownerName: displayOwner(org.name, channels),
       brief: brief ?? UNREAD_BRIEF,
       channels,
       posts,
@@ -259,6 +259,23 @@ export function countsByChannel(brand: Brand) {
     channel: c,
     count: brand.posts.filter((p) => p.channelId === c.id).length,
   }))
+}
+
+/**
+ * What to call the person, not what Buffer calls the organisation.
+ *
+ * Buffer's default organisation name is literally "My Organization", which reads like a
+ * placeholder on a screen a client will see. Prefer the organisation's own name; when it
+ * is the default, a channel named like a person is the best evidence of who this is.
+ */
+function displayOwner(orgName: string, channels: Channel[]): string {
+  const name = (orgName ?? '').trim()
+  const isDefault = !name || /^my organi[sz]ation$/i.test(name) || /^personal$/i.test(name)
+  if (!isDefault) return name
+  const person = channels
+    .map((c) => (c.name ?? '').trim())
+    .find((n) => /^[A-Z][\p{L}'-]+ [A-Z][\p{L}'-]+$/u.test(n))
+  return person ?? name ?? ''
 }
 
 /**

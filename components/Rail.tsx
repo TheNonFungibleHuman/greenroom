@@ -61,7 +61,7 @@ export default function Rail({
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <ThemeSwitcher compact />
             <div style={{ fontSize: 12, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
-              {brand?.orgName ?? '—'}
+              {brand?.ownerName ? `${brand.ownerName}'s account` : '—'}
               <br />
               {brand?.accountType === 'client' ? 'Client work' : 'Personal'}
             </div>

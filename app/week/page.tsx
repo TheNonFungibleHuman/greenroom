@@ -1,10 +1,11 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import WorkspaceNav from '@/components/WorkspaceNav'
 import Curtain from '@/components/Curtain'
+import { toast } from '@yusufceng1z/ding-react'
 import Countdown from '@/components/Countdown'
 import Rail from '@/components/Rail'
 import AgentThread, { type Msg, type Step } from '@/components/AgentThread'
@@ -202,8 +203,7 @@ export default function Week() {
   const [shareId, setShareId] = useState<string | null>(null)
   /** A short confirmation at the edge of the screen. The agent panel is too far away
    *  to be the only place a copied link is confirmed. */
-  const [toast, setToast] = useState<string | null>(null)
-  /** The agent panel is a drawer: closed until there is something to say. */
+    /** The agent panel is a drawer: closed until there is something to say. */
   const [agentOpen, setAgentOpen] = useState(false)
   /** The rail collapses so the calendar and the week can use the width. */
   const [railOpen, setRailOpen] = useState(true)
@@ -618,12 +618,28 @@ export default function Week() {
     return buckets
   }, [drafts, sent])
 
+  /**
+   * Cleared means the client approved it — not "I sent it somewhere".
+   *
+   * Those were the same set for a while, so the section headed "Cleared" filled up with
+   * posts still sitting in review as Buffer drafts. Two different states deserve two
+   * different words and two different sections.
+   */
   const cleared = useMemo(
     () =>
       drafts
-        .filter((d) => sent.has(d.id))
+        .filter((d) => approved.has(d.id))
         .sort((a, c) => a.dueAt.localeCompare(c.dueAt)),
-    [drafts, sent],
+    [drafts, approved],
+  )
+
+  /** Sent to Buffer, waiting on the client. Still a draft; still deletable. */
+  const inReview = useMemo(
+    () =>
+      drafts
+        .filter((d) => sent.has(d.id) && !approved.has(d.id))
+        .sort((a, c) => a.dueAt.localeCompare(c.dueAt)),
+    [drafts, sent, approved],
   )
 
   /**
@@ -887,7 +903,7 @@ export default function Week() {
         say(
           `${label} is in Buffer as a draft. Nothing can publish until your client approves it.`,
         )
-        flash('Sent. Your client can see it on the shared link.')
+        flash('Sent. Your client can see it on the shared link.', 4000, 'success')
         return
       }
 
@@ -915,7 +931,7 @@ export default function Week() {
       if (!done?.scheduled) throw new Error(done?.message ?? 'Buffer did not schedule it.')
 
       setSent((s) => new Set(s).add(d.id))
-      flash('Scheduled in Buffer.')
+      flash('Scheduled in Buffer.', 4000, 'success')
       say(
         done.via === 'simulated'
           ? `${label} is scheduled — sample brand, so no real post was created.`
@@ -935,7 +951,7 @@ export default function Week() {
         })
       }
       say(`That did not go through: ${(e as Error).message}`)
-      flash('That did not go through — open the agent panel for the reason.')
+      flash('That did not go through — open the agent panel for the reason.', 5000, 'error')
     }
   }
 
@@ -1023,9 +1039,17 @@ export default function Week() {
     )
   }
 
-  const flash = useCallback((message: string, ms = 3200) => {
-    setToast(message)
-    window.setTimeout(() => setToast(null), ms)
+  /**
+   * One toast, from Ding.
+   *
+   * The app had three hand-rolled bars in three shapes. This keeps the call sites the
+   * same shape — `flash(message, ms)` — while the motion, the stacking and the
+   * accessibility live in one place.
+   */
+  const flash = useCallback((message: string, ms = 3200, kind: 'info' | 'success' | 'error' = 'info') => {
+    if (kind === 'success') toast.success(message, { duration: ms })
+    else if (kind === 'error') toast.error(message, { duration: ms })
+    else toast.info(message, { duration: ms })
   }, [])
 
   /**
@@ -1055,6 +1079,50 @@ export default function Week() {
     }, 1500)
     return () => window.clearTimeout(timer)
   }, [shareId, drafts, items, offset, brand])
+
+  /**
+   * Take a post back.
+   *
+   * It leaves the week immediately, because a draft you cannot withdraw is a draft you
+   * are stuck with. The Buffer copy is deleted on a best-effort basis and the result is
+   * reported honestly — the two can disagree, and saying so beats a silent half-delete.
+   */
+  async function deleteDraft(d: Draft) {
+    const contentItemId = items[d.id]
+    setDrafts((list) => list.filter((x) => x.id !== d.id))
+    setSent((s) => {
+      const next = new Set(s)
+      next.delete(d.id)
+      return next
+    })
+    setItems((m) => {
+      const next = { ...m }
+      delete next[d.id]
+      return next
+    })
+    setApproved((s) => {
+      const next = new Set(s)
+      next.delete(d.id)
+      return next
+    })
+    flash('Removed from your week.')
+
+    if (!brand || brand.mode !== 'real' || !contentItemId) return
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete', items: [{ contentItemId }] }),
+      })
+      const body = (await res.json().catch(() => null)) as
+        | { deleted?: Array<{ ok: boolean }> }
+        | null
+      if (body?.deleted?.[0]?.ok) flash('Deleted here and in Buffer.', 4000, 'success')
+      else flash('Removed here. Buffer kept its draft — delete it there if you need to.', 5000, 'error')
+    } catch {
+      flash('Removed here. Buffer may still hold the draft.', 5000, 'error')
+    }
+  }
 
   async function share() {
     if (!brand) return
@@ -1187,31 +1255,6 @@ export default function Week() {
     >
       <Curtain />
 
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          style={{
-            position: 'fixed',
-            bottom: 26,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: 'var(--ink)',
-            color: 'var(--ground)',
-            padding: '11px 20px',
-            borderRadius: 100,
-            fontSize: 13,
-            fontWeight: 500,
-            zIndex: 120,
-            boxShadow: '0 12px 34px rgba(0,0,0,.3)',
-            animation: 'pop 200ms ease both',
-            pointerEvents: 'none',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {toast}
-        </div>
-      )}
       {/* rail */}
       <Rail brand={brand} collapsed={!railOpen} onToggle={() => setRailOpen((o) => !o)} />
 
@@ -1225,7 +1268,9 @@ export default function Week() {
             <p style={{ fontSize: 13, color: 'var(--ink-muted)', marginTop: 6 }}>
               {drafts.length === 0
                 ? 'Nothing planned yet.'
-                : `${drafts.length} planned · ${sent.size} cleared`}
+                : inReview.length > 0 || cleared.length > 0
+                  ? `${drafts.length - sent.size} planned · ${inReview.length} in review · ${cleared.length} cleared`
+                  : `${drafts.length} planned`}
             </p>
             {brandStale && (
               <p
@@ -1475,7 +1520,6 @@ export default function Week() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                   {dayDrafts.map((d) => {
                     const over = d.chars > d.limit
-                    const cleared = sent.has(d.id)
                     return (
                       <div key={d.id} className="post-row-wrap">
                       <button
@@ -1503,7 +1547,7 @@ export default function Week() {
                         }
                       >
                         <span
-                          className={`lamp ${over ? 'lamp-stop' : cleared ? 'lamp-ok lamp-flash' : 'lamp-wait'}`}
+                          className={`lamp ${over ? 'lamp-stop' : approved.has(d.id) ? 'lamp-ok lamp-flash' : sent.has(d.id) ? 'lamp-wait' : 'lamp-wait'}`}
                         />
                         <PlatformIcon service={d.service} size={13} />
                         <span
@@ -1621,6 +1665,97 @@ export default function Week() {
               </div>
             )
           })()}
+
+          {inReview.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  letterSpacing: '.08em',
+                  color: 'var(--ink-subtle)',
+                  textTransform: 'uppercase',
+                }}
+              >
+                In review
+                <span style={{ fontWeight: 500, letterSpacing: 0, textTransform: 'none', fontSize: 11.5 }}>
+                  {inReview.length}
+                </span>
+              </div>
+              {inReview.map((d) => (
+                <div
+                  key={d.id}
+                  data-draft-id={d.id}
+                  className="post-row"
+                  style={{
+                    background: 'var(--surface)',
+                    borderRadius: 12,
+                    padding: '11px 15px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 11,
+                    color: 'var(--ink)',
+                  }}
+                >
+                  <span className="lamp lamp-wait" />
+                  <PlatformIcon service={d.service} size={13} />
+                  <button
+                    onClick={() => {
+                      setPreflight(d)
+                      setFocusId(d.id)
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      textAlign: 'left',
+                      background: 'none',
+                      border: 0,
+                      padding: 0,
+                      color: 'inherit',
+                      cursor: 'pointer',
+                      fontSize: 14.5,
+                      lineHeight: 1.4,
+                      overflow: 'hidden',
+                      whiteSpace: 'nowrap',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {d.text}
+                  </button>
+                  <span className="pill">{d.pillar}</span>
+                  <span
+                    title="A Buffer draft, waiting on your client"
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      color: 'var(--ink-muted)',
+                      background: 'var(--surface-2)',
+                      borderRadius: 100,
+                      padding: '3px 8px',
+                      whiteSpace: 'nowrap',
+                      flex: '0 0 auto',
+                    }}
+                  >
+                    Waiting
+                  </span>
+                  <button
+                    className="btn-ghost"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void deleteDraft(d)
+                    }}
+                    title="Remove this post and its Buffer draft"
+                    style={{ fontSize: 11.5, padding: '4px 10px', flex: '0 0 auto' }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
 
           {cleared.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
