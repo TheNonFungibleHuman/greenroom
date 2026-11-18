@@ -22,9 +22,12 @@ const weekPersonal: TourStep[] = [
   },
   {
     id: 'write',
-    target: '[data-tour="write"]',
+    // The button that adds a post is the small + beside a day; the header's "Write one"
+    // only exists once the week already has drafts, so it is the fallback.
+    target: '[data-tour="add"]',
+    fallbacks: ['[data-tour="write-header"]', 'text:Write one'],
     title: 'Or write it yourself',
-    body: 'Opens an empty post in the next free slot, with the preview already on the screen.',
+    body: 'That + opens an empty post on that day, with the preview already on the screen.',
   },
   {
     id: 'row',
@@ -54,7 +57,7 @@ const weekPersonal: TourStep[] = [
     id: 'done',
     target: null,
     title: "That's the loop",
-    body: 'Plan, adjust, schedule. Nothing publishes until you do. You can replay this any time from Account.',
+    body: 'Plan, adjust, schedule. To see it work, close this and click Plan with AI — it writes a draft into each open slot. Nothing publishes until you do.',
   },
 ]
 
@@ -73,9 +76,10 @@ const weekClient: TourStep[] = [
   },
   {
     id: 'write',
-    target: '[data-tour="write"]',
+    target: '[data-tour="add"]',
+    fallbacks: ['[data-tour="write-header"]', 'text:Write one'],
     title: 'Or write it yourself',
-    body: 'Same composer, same live preview, in the next free slot.',
+    body: 'That + opens an empty post on that day, with the same live preview.',
   },
   {
     id: 'row',
@@ -111,7 +115,7 @@ const weekClient: TourStep[] = [
     id: 'done',
     target: null,
     title: 'The loop',
-    body: 'You plan. They approve. Buffer publishes. Everything they say shows up here and on the post itself.',
+    body: 'You plan. They approve. Buffer publishes. To see it work, close this and click Plan with AI — it writes a draft into each open slot, and you can change anything before your client sees it.',
   },
 ]
 

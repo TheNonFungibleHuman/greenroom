@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -1408,7 +1408,7 @@ export default function Week() {
             {drafts.length > 0 && (
               <button
                 className="btn-ghost"
-                data-tour="write"
+                data-tour="write-header"
                 onClick={() => setComposing(defaultSlot())}
                 title="Write a post into the next open slot"
                 style={{ padding: '8px 12px' }}
@@ -1575,6 +1575,7 @@ export default function Week() {
                   <b style={{ display: 'block', fontSize: 14, color: 'var(--ink)', fontWeight: 600 }}>{DAYS[i]}</b>
                   <span style={{ display: 'block', marginBottom: 6 }}>{new Date(dayDrafts[0].dueAt).getDate()}</span>
                   <button
+                    data-tour="add"
                     onClick={() => {
                       const ch = brand?.channels.find((c) => c.id === dayDrafts[0].channelId)
                       // 09:00 on that day, in the channel's own timezone.

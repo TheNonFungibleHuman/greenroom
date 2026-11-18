@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
@@ -6,6 +6,11 @@ export type TourStep = {
   id: string
   /** CSS selector for the thing being explained. `null` centres the card. */
   target: string | null
+  /**
+   * Tried in order when `target` is not on the page. A control that only exists in some
+   * states of the screen needs a second address, or the card ends up pointing at nothing.
+   */
+  fallbacks?: string[]
   title: string
   body: string
   /** Where to put the card when the target exists. */
@@ -52,20 +57,26 @@ export default function Tour({
       setRect(null)
       return
     }
+
     // `text:` finds a control by what it says. Buttons here are written in one place and
     // styled elsewhere, so their labels are the most stable handle they have. Labels are
     // tried as controls first, then as the smallest element that carries the words.
-    let el: HTMLElement | null = null
-    if (step.target.startsWith('text:')) {
-      const wanted = step.target.slice(5).toLowerCase()
+    const resolve = (selector: string): HTMLElement | null => {
+      if (!selector.startsWith('text:')) return document.querySelector<HTMLElement>(selector)
+      const wanted = selector.slice(5).toLowerCase()
       const starts = (node: Element) => (node.textContent ?? '').trim().toLowerCase().startsWith(wanted)
-      el =
+      return (
         ([...document.querySelectorAll<HTMLElement>('button, a')].find(starts) ?? null) ??
         ([...document.querySelectorAll<HTMLElement>('body *')]
           .filter((node) => starts(node) && node.children.length <= 2)
           .sort((a, b) => (a.textContent ?? '').length - (b.textContent ?? '').length)[0] ?? null)
-    } else {
-      el = document.querySelector<HTMLElement>(step.target)
+      )
+    }
+
+    let el: HTMLElement | null = null
+    for (const selector of [step.target, ...(step.fallbacks ?? [])]) {
+      el = resolve(selector)
+      if (el) break
     }
     if (!el) {
       // Nothing to point at: centre the card instead of pointing at nothing.
