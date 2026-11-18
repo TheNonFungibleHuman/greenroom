@@ -6,6 +6,7 @@ import Logo from '@/components/Logo'
 import WorkspaceNav from '@/components/WorkspaceNav'
 import Curtain from '@/components/Curtain'
 import { toast } from '@yusufceng1z/ding-react'
+import { readOwnerName } from '@/components/OwnerNameField'
 import Countdown from '@/components/Countdown'
 import Rail from '@/components/Rail'
 import AgentThread, { type Msg, type Step } from '@/components/AgentThread'
@@ -1072,7 +1073,7 @@ export default function Week() {
       fetch('/api/share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ weekOffset: offset, posts }),
+        body: JSON.stringify({ weekOffset: offset, posts, ownerName: readOwnerName() || brand.ownerName }),
       }).catch(() => {
         /* the link keeps its last good copy */
       })
@@ -1160,7 +1161,7 @@ export default function Week() {
       const res = await fetch('/api/share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ weekOffset: offset, posts }),
+        body: JSON.stringify({ weekOffset: offset, posts, ownerName: readOwnerName() || brand.ownerName }),
       })
       const body = await res.json()
       if (!res.ok) throw new Error(body?.error ?? 'Could not create the link.')

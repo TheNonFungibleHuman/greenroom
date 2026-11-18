@@ -26,6 +26,8 @@ export async function POST(req: Request) {
     const body = (await req.json().catch(() => ({}))) as {
       weekOffset?: number
       posts?: SharedPost[]
+      /** What the owner calls themselves; Buffer only gives us an organisation. */
+      ownerName?: string
     }
     const brand = await loadBrand()
     const posts = body.posts ?? []
@@ -37,7 +39,7 @@ export async function POST(req: Request) {
       v: 1,
       demo: brand.mode === 'demo',
       orgName: brand.orgName,
-      ownerName: brand.ownerName,
+      ownerName: body.ownerName?.trim() || brand.ownerName,
       weekOffset: body.weekOffset ?? 0,
       posts,
       ts: Date.now(),
