@@ -1,4 +1,4 @@
-﻿import type { TourStep } from '@/components/Tour'
+import type { TourStep } from '@/components/Tour'
 
 /**
  * The tours.
@@ -16,13 +16,13 @@ const weekPersonal: TourStep[] = [
   },
   {
     id: 'plan',
-    target: 'text:Plan with AI',
+    target: '[data-tour="plan"]',
     title: 'Start from your own material',
     body: 'It reads your last posts and writes a draft into each open slot. You get a first version — you never start from blank.',
   },
   {
     id: 'write',
-    target: 'text:Write one',
+    target: '[data-tour="write"]',
     title: 'Or write it yourself',
     body: 'Opens an empty post in the next free slot, with the preview already on the screen.',
   },
@@ -31,6 +31,12 @@ const weekPersonal: TourStep[] = [
     target: '[data-tour="row"]',
     title: 'Open one to work on it',
     body: 'The preview shows how it will look on the platform, and the checks tell you what still needs doing before it can go.',
+  },
+  {
+    id: 'schedule',
+    target: 'text:Schedule the week',
+    title: 'Schedule the week',
+    body: 'Sends everything that is still waiting to Buffer in one go, and tells you when it is done. Nothing else to do after that.',
   },
   {
     id: 'calendar',
@@ -61,13 +67,13 @@ const weekClient: TourStep[] = [
   },
   {
     id: 'plan',
-    target: 'text:Plan with AI',
+    target: '[data-tour="plan"]',
     title: 'In the voice of the account you manage',
     body: 'It reads that account’s posts, not yours, and writes a draft into each open slot.',
   },
   {
     id: 'write',
-    target: 'text:Write one',
+    target: '[data-tour="write"]',
     title: 'Or write it yourself',
     body: 'Same composer, same live preview, in the next free slot.',
   },
