@@ -63,8 +63,11 @@ const BRAND_TTL = Number(process.env.BRAND_TTL_MS ?? 15 * 60_000)
 
 type StoredBrand = { savedAt: number; brand: Brand }
 
+// The version is part of the key. A stored brand is a snapshot of a shape; when that
+// shape gains a field, an old copy would keep serving the old value until it expired —
+// which is how "My Organization" outlived the fix that named the person.
 const brandStoreKey = (orgId: string, accountType: string) =>
-  `brands/${encodeURIComponent(orgId)}-${accountType}.json`
+  `brands/v2-${encodeURIComponent(orgId)}-${accountType}.json`
 
 /**
  * Drop the stored read for this account, so the next load re-reads Buffer.
