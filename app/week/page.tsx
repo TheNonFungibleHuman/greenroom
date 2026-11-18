@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -896,7 +896,14 @@ export default function Week() {
       if (draftRes.status === 401) return router.replace('/api/auth/refresh?next=/week')
       const draftBody = await draftRes.json()
       const item = draftBody.results?.[0]
-      if (!item || item.message) throw new Error(item?.message ?? 'Buffer rejected the draft.')
+      if (!item || item.message) {
+        // Say why, and when it will work — "Buffer rejected the draft" is not a reason.
+        const reason = item?.message ?? 'Buffer rejected the draft.'
+        const wait = item?.retryAt
+          ? ` Try again in about ${Math.max(1, Math.round((item.retryAt - Date.now()) / 60000))} minutes.`
+          : ''
+        throw new Error(reason + wait)
+      }
 
       if (brand.accountType === 'client') {
         setItems((m) => ({ ...m, [d.id]: item.contentItemId }))
@@ -996,6 +1003,13 @@ export default function Week() {
         const item = draftBody.results?.[0]
         if (!item?.contentItemId) {
           failed.push(d.text.slice(0, 24))
+          // A throttle refuses every remaining post the same way, so stop and say why
+          // instead of walking the rest of the week into the same wall.
+          if (item?.retryAt || /rate limit/i.test(item?.message ?? '')) {
+            setSchedulingWeek(false)
+            flash(item?.message ?? 'Buffer is rate limiting this app.', 6000, 'error')
+            return
+          }
           continue
         }
 

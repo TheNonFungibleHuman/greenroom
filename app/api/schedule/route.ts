@@ -23,6 +23,8 @@ type Result = {
   scheduled: boolean
   via: 'content-item' | 'createPost' | 'simulated'
   message?: string
+  /** Set when Buffer refused on time rather than on content: when it will answer again. */
+  retryAt?: number
 }
 
 /**
@@ -106,12 +108,26 @@ export async function POST(req: Request) {
           imageUrl: d.imageUrl,
           // Idempotent per draft id, so a retry cannot duplicate the item.
           correlationId: stableUuid(d.id),
+        }).catch((e: unknown) => {
+          // A thrown error here is the interesting kind — a rate limit or a connection
+          // problem — and it used to escape the whole request, so the caller only saw
+          // "Buffer rejected the draft" with no reason.
+          const err = e as BufferError
+          return { ok: false as const, message: err?.message ?? 'Buffer rejected the draft.', retryAt: err?.retryAt }
         })
         results.push(
           made.ok
             ? { draftId: d.id, contentItemId: made.value.id, scheduled: false, via: 'content-item' }
-            : { draftId: d.id, scheduled: false, via: 'content-item', message: made.message },
+            : {
+                draftId: d.id,
+                scheduled: false,
+                via: 'content-item',
+                message: made.message,
+                ...('retryAt' in made && made.retryAt ? { retryAt: made.retryAt } : {}),
+              },
         )
+        // A throttle will refuse every remaining draft the same way; stop asking.
+        if (!made.ok && 'retryAt' in made && made.retryAt) break
       }
 
       return NextResponse.json({ ok: results.every((r) => !r.message), results })
