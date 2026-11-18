@@ -1,4 +1,5 @@
-import { randomUUID } from 'crypto'
+﻿import { randomUUID } from 'crypto'
+import { isVideoUrl } from './media-kind'
 import { gql } from './buffer'
 
 export type WriteResult<T> =
@@ -10,7 +11,9 @@ export type WriteResult<T> =
  * paths build the asset array the same way.
  */
 function assets(url?: string) {
-  return url ? [{ image: { url } }] : []
+  if (!url) return []
+  // Buffer takes { image } or { video }; the URL decides which.
+  return [isVideoUrl(url) ? { video: { url } } : { image: { url } }]
 }
 
 /**

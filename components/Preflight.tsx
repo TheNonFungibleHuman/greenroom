@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import PostPreview from './PostPreview'
@@ -523,7 +523,7 @@ export default function Preflight({
           {/* image */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
             <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-subtle)' }}>
-              {imageUrl ? 'Replace the image' : 'This post needs an image'}
+              {imageUrl ? 'Replace the visual' : 'This post needs a visual'}
             </div>
 
             {!imageUrl && (
@@ -586,7 +586,7 @@ export default function Preflight({
                 {uploading ? 'Uploading…' : 'Upload a file'}
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
                   style={{ display: 'none' }}
                   onChange={(e) => {
                     const f = e.target.files?.[0]
@@ -671,7 +671,7 @@ export default function Preflight({
               ok={!needsImage && (!imageUrl || media?.ok !== false)}
               label={
                 needsImage
-                  ? 'This post needs an image'
+                  ? 'This post needs a visual'
                   : !imageUrl
                     ? draft.source === 'ai'
                       ? 'Sending without an image'
@@ -704,7 +704,7 @@ export default function Preflight({
                   onClick={() => setSkipImage(true)}
                   style={{ width: '100%', padding: '9px 12px', fontSize: 12.5 }}
                 >
-                  Send without an image
+                  Send without a visual
                 </button>
                 <p style={{ margin: 0, fontSize: 11.5, color: 'var(--ink-subtle)', textAlign: 'center', lineHeight: 1.4 }}>
                   Or attach one above to send it as it was planned.

@@ -1,11 +1,19 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { r2Enabled, r2PublicUrl, r2Put } from '@/lib/r2'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
 
-const MAX_BYTES = 8 * 1024 * 1024
-const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+const MAX_BYTES = 40 * 1024 * 1024
+const ALLOWED = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+]
 
 /**
  * Buffer has no upload endpoint. It fetches media from a public URL when the post

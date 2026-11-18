@@ -1579,7 +1579,7 @@ export default function Week() {
                               flex: '0 0 auto',
                             }}
                           >
-                            Needs an image
+                            Needs a visual
                           </span>
                         )}
                         <span className="pill">{d.pillar}</span>

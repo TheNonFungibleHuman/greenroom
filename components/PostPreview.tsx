@@ -1,6 +1,7 @@
 'use client'
 
 import { platform } from '@/lib/platforms'
+import { isVideoUrl } from '@/lib/media-kind'
 
 /**
  * A real preview, not a stylised one.
@@ -44,11 +45,15 @@ export default function PostPreview({
           <Dots />
         </div>
         {imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={imageUrl} alt="" style={IG.media} />
+          isVideoUrl(imageUrl) ? (
+            <video src={imageUrl} controls muted playsInline style={IG.media} />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={imageUrl} alt="" style={IG.media} />
+          )
         ) : (
           <div style={IG.mediaEmpty}>
-            <span style={{ fontSize: 12, color: '#8e8e8e' }}>No image yet</span>
+            <span style={{ fontSize: 12, color: '#8e8e8e' }}>No visual yet</span>
           </div>
         )}
         <div style={IG.actions}>
