@@ -282,7 +282,9 @@ export default function ReviewClient({ token }: { token: string }) {
         <div>
           <div style={{ fontSize: 14, fontWeight: 600 }}>{data.owner}</div>
           <div style={{ fontSize: 12, color: 'var(--ink-subtle)' }}>
-            {`shared ${data.owner || 'their'} calendar with you`}
+            {data.owner && !/^my organi[sz]ation$/i.test(data.owner)
+              ? `shared ${data.owner}'s content calendar with you`
+              : 'shared their content calendar with you'}
           </div>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>

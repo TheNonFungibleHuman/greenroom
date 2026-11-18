@@ -3,6 +3,8 @@
 import Logo from '@/components/Logo'
 import WorkspaceNav from '@/components/WorkspaceNav'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
+import { readOwnerName } from '@/components/OwnerNameField'
+import { useEffect, useState } from 'react'
 import type { Brand } from '@/lib/data'
 
 /**
@@ -21,6 +23,16 @@ export default function Rail({
   collapsed: boolean
   onToggle: () => void
 }) {
+  // Buffer's organisation name is "My Organization" by default, which is not a person.
+  // What they typed in Account wins; a real organisation name is the fallback.
+  const [ownerName, setOwnerName] = useState('')
+  useEffect(() => {
+    const typed = readOwnerName()
+    const fallback =
+      brand?.ownerName && !/^my organi[sz]ation$/i.test(brand.ownerName) ? brand.ownerName : ''
+    setOwnerName(typed || fallback)
+  }, [brand])
+
   return (
     <aside
       style={{
@@ -61,7 +73,7 @@ export default function Rail({
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <ThemeSwitcher compact />
             <div style={{ fontSize: 12, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
-              {brand?.ownerName ? `${brand.ownerName}'s account` : '—'}
+              {ownerName ? `${ownerName}'s account` : 'Your account'}
               <br />
               {brand?.accountType === 'client' ? 'Client work' : 'Personal'}
             </div>

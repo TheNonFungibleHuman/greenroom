@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Sign in and inspect",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/api/auth/start');\nawait new Promise(r=>setTimeout(r,8000));\nawait p.getByText('I recognize and trust this URL', { exact:false }).first().click({ timeout: 10000 }).catch(()=>{});\nawait new Promise(r=>setTimeout(r,800));\nawait p.getByText('Connect Greenroom', { exact:true }).first().click({ timeout: 10000 }).catch(()=>{});\nawait new Promise(r=>setTimeout(r,20000));\nconst d = await p.evaluate(async () => {\n  const b = await (await fetch('/api/brand',{cache:'no-store'})).json().catch(()=>null);\n  const t = document.body.innerText;\n  return {\n    url: location.pathname, mode: b?.mode, org: b?.orgName, owner: b?.ownerName,\n    rail: (t.match(/[A-Z][^\\n]*account\\n(Client work|Personal)/)||[''])[0].replace(/\\n/g,' / '),\n    counts: (t.match(/\\d+ planned[^\\n]*/)||[''])[0],\n    sections: { review: /IN REVIEW/i.test(t), cleared: /CLEARED/i.test(t) },\n    rows: document.querySelectorAll('.post-row').length\n  };\n});\nconsole.log('REAL:', JSON.stringify(d));"
+      "title": "Brand channels and owner",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(async () => {\n  const b = await (await fetch('/api/brand',{cache:'no-store'})).json();\n  return { owner: b.ownerName, org: b.orgName, channels: (b.channels||[]).map(c=>c.name), mode: b.mode };\n});\nconsole.log('BRAND:', JSON.stringify(d));"
     },
-    "timeoutMs": 220000
+    "timeoutMs": 150000
   }
 ]
