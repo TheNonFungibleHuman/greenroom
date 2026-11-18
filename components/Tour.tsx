@@ -1,6 +1,6 @@
-'use client'
+﻿'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 export type TourStep = {
   id: string
@@ -10,6 +10,12 @@ export type TourStep = {
   body: string
   /** Where to put the card when the target exists. */
   side?: 'top' | 'bottom'
+  /**
+   * Run when the step is shown. Used to put the screen into the state a step is
+   * describing — opening the agent panel, for instance — so the tour shows the real
+   * thing rather than an outline of a closed door.
+   */
+  onEnter?: () => void
 }
 
 type Rect = { top: number; left: number; width: number; height: number }
@@ -35,6 +41,7 @@ export default function Tour({
   onClose: () => void
 }) {
   const [index, setIndex] = useState(0)
+  const fired = useRef<string | null>(null)
   const [rect, setRect] = useState<Rect | null>(null)
 
   const step = steps[index]
@@ -109,6 +116,20 @@ export default function Tour({
     return () => document.removeEventListener('keydown', onKey)
   }, [open, onClose, next])
 
+  useEffect(() => {
+    if (!open) {
+      fired.current = null
+      return
+    }
+    const current = steps[index]
+    if (!current) return
+    // Once per step, even though the caller may rebuild the array on every render.
+    const mark = `${index}:${current.id}`
+    if (fired.current === mark) return
+    fired.current = mark
+    current.onEnter?.()
+  }, [open, index, steps])
+
   if (!open || !step) return null
 
   const pad = 8
@@ -138,14 +159,22 @@ export default function Tour({
 
   return (
     <>
-      {/* Swallows every click and keystroke on the page beneath. */}
+      {/* Swallows every click and keystroke on the page beneath. It carries the dimming
+          only when there is nothing to reveal; otherwise the hole draws it, so the
+          target is genuinely uncovered rather than merely outlined. */}
       <div
         aria-hidden="true"
         onClick={(e) => {
           e.stopPropagation()
           e.preventDefault()
         }}
-        style={{ position: 'fixed', inset: 0, zIndex: 400, background: 'rgba(12,16,14,.55)', cursor: 'default' }}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 400,
+          background: hole ? 'transparent' : 'rgba(12,16,14,.55)',
+          cursor: 'default',
+        }}
       />
 
       {hole && (
@@ -158,7 +187,9 @@ export default function Tour({
             width: hole.width,
             height: hole.height,
             borderRadius: 12,
-            boxShadow: '0 0 0 3px var(--accent)',
+            // The ring first, then a shadow that spreads to the edges of the screen:
+            // the element itself stays clear, which is what makes a real hole.
+            boxShadow: '0 0 0 2px var(--accent), 0 0 0 9999px rgba(12,16,14,.55)',
             pointerEvents: 'none',
             zIndex: 401,
             transition: 'all 220ms ease',

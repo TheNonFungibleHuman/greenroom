@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -608,6 +608,16 @@ export default function Week() {
    */
   const [tourOpen, setTourOpen] = useState(false)
   const [postTourOpen, setPostTourOpen] = useState(false)
+
+  // Step 2 describes the agent, so it opens the agent. A tour that talks about a closed
+  // panel teaches nothing. Opening is not generating: nothing runs until the person asks.
+  const weekTourSteps = useMemo(
+    () =>
+      weekTour(brand?.accountType ?? 'personal').map((s) =>
+        s.id === 'plan' ? { ...s, onEnter: () => setAgentOpen(true) } : s,
+      ),
+    [brand],
+  )
 
   useEffect(() => {
     if (!weekReady || !brand || tourOpen) return
@@ -1324,7 +1334,7 @@ export default function Week() {
       {/* rail */}
       <Rail brand={brand} collapsed={!railOpen} onToggle={() => setRailOpen((o) => !o)} />
 
-      {brand && <Tour steps={weekTour(brand.accountType)} open={tourOpen} onClose={closeTour} />}
+      {brand && <Tour steps={weekTourSteps} open={tourOpen} onClose={closeTour} />}
       {brand && <Tour steps={postTour(brand.accountType)} open={postTourOpen} onClose={closePostTour} />}
 
       {/* week */}
