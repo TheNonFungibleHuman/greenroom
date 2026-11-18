@@ -169,14 +169,28 @@ export async function loadBrand(): Promise<Brand> {
 
   const orgId = org.id
   const storeKey = brandStoreKey(orgId, type)
-  const stored = await loadJson<StoredBrand>(storeKey).catch(() => null)
+  let stored = await loadJson<StoredBrand>(storeKey).catch(() => null)
+
+  // Personal and client are two lenses on one Buffer account: same channels, same posts,
+  // same brief. Only the choice differs. So a switch does not need a fresh read of the
+  // history — and when the quota is out, a switch that insisted on one failed outright.
+  if (!stored) {
+    const other = type === 'client' ? 'personal' : 'client'
+    const alt = await loadJson<StoredBrand>(brandStoreKey(orgId, other)).catch(() => null)
+    if (alt?.savedAt && Date.now() - alt.savedAt < BRAND_TTL) stored = alt
+  }
 
   // A fresh stored read costs nothing and answers the whole page. The owner name is
   // recomputed rather than trusted: it is derived from data that is already here, and a
   // copy stored before the derivation existed would otherwise keep the old answer until
   // it expired.
   if (stored?.savedAt && Date.now() - stored.savedAt < BRAND_TTL) {
-    const named = { ...stored.brand, ownerName: displayOwner(stored.brand.orgName, stored.brand.channels) }
+    const named = {
+      ...stored.brand,
+      // Whatever lens asked for it, answer in that lens.
+      accountType: type,
+      ownerName: displayOwner(stored.brand.orgName, stored.brand.channels),
+    }
     cache.set(key, { at: Date.now(), value: named })
     return named
   }
