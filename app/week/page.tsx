@@ -1,10 +1,12 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import WorkspaceNav from '@/components/WorkspaceNav'
 import Curtain from '@/components/Curtain'
+import Tour from '@/components/Tour'
+import { POST_TOUR_KEY, postTour, weekTour, weekTourKey } from '@/lib/tour'
 import { toast } from '@yusufceng1z/ding-react'
 import { readOwnerName } from '@/components/OwnerNameField'
 import Countdown from '@/components/Countdown'
@@ -595,6 +597,55 @@ export default function Week() {
       }
     })()
   }, [approved, items, drafts, brand])
+
+  /**
+   * The two tours.
+   *
+   * They are watched, never operated: the overlay swallows every click on the page, so
+   * the only controls are the card's own Next, Back and Skip. Both open once — the week
+   * one when the week is actually on screen, the post one the first time a post is
+   * opened — and both are replayable from Account.
+   */
+  const [tourOpen, setTourOpen] = useState(false)
+  const [postTourOpen, setPostTourOpen] = useState(false)
+
+  useEffect(() => {
+    if (!weekReady || !brand || tourOpen) return
+    try {
+      if (localStorage.getItem(weekTourKey(brand.accountType)) === '1') return
+    } catch {
+      /* storage blocked: showing it beats skipping it silently */
+    }
+    setTourOpen(true)
+  }, [weekReady, brand, tourOpen])
+
+  function closeTour() {
+    setTourOpen(false)
+    try {
+      if (brand) localStorage.setItem(weekTourKey(brand.accountType), '1')
+    } catch {
+      /* storage may be blocked; the tour simply returns next time */
+    }
+  }
+
+  useEffect(() => {
+    if (!preflight || !brand) return
+    try {
+      if (localStorage.getItem(POST_TOUR_KEY) === '1') return
+    } catch {
+      /* storage blocked */
+    }
+    setPostTourOpen(true)
+  }, [preflight, brand])
+
+  function closePostTour() {
+    setPostTourOpen(false)
+    try {
+      localStorage.setItem(POST_TOUR_KEY, '1')
+    } catch {
+      /* storage may be blocked */
+    }
+  }
 
   const weekLabel = useMemo(() => {
     const d = new Date()
@@ -1273,6 +1324,9 @@ export default function Week() {
       {/* rail */}
       <Rail brand={brand} collapsed={!railOpen} onToggle={() => setRailOpen((o) => !o)} />
 
+      {brand && <Tour steps={weekTour(brand.accountType)} open={tourOpen} onClose={closeTour} />}
+      {brand && <Tour steps={postTour(brand.accountType)} open={postTourOpen} onClose={closePostTour} />}
+
       {/* week */}
       <section style={{ padding: '26px 30px', display: 'flex', flexDirection: 'column', gap: 16, overflow: 'hidden' }}>
         <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
@@ -1361,7 +1415,7 @@ export default function Week() {
               </button>
             )}
             {brand?.accountType === 'client' && (
-              <button className="btn-ghost" onClick={share} title={Object.keys(items).length === 0 ? 'Send a post to review first — the link carries what is already a draft in Buffer.' : 'Copy a review link for your client'}>
+              <button className="btn-ghost" data-tour="share" onClick={share} title={Object.keys(items).length === 0 ? 'Send a post to review first — the link carries what is already a draft in Buffer.' : 'Copy a review link for your client'}>
                 Share with client
               </button>
             )}
@@ -1539,7 +1593,7 @@ export default function Week() {
                       <div key={d.id} className="post-row-wrap">
                       <button
                         data-draft-id={d.id}
-                        className="post-row rise-in"
+                        className="post-row rise-in" data-tour="row"
                         onClick={() => {
                           setComposing(null)
                           setPreflight(d)
@@ -1682,7 +1736,7 @@ export default function Week() {
           })()}
 
           {inReview.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+            <div data-tour="sections" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
               <div
                 style={{
                   display: 'flex',
@@ -1773,7 +1827,7 @@ export default function Week() {
           )}
 
           {cleared.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+            <div data-tour="sections" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
               <div
                 style={{
                   display: 'flex',
