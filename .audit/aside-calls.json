@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Screenshot base64",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,6000));\nawait p.goto(B + '/api/begin?as=client&next=/week');\nawait new Promise(r=>setTimeout(r,12000));\nawait p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('gr-tour-')) localStorage.removeItem(k); });\nawait p.reload();\nawait new Promise(r=>setTimeout(r,14000));\nfor (let i=0;i<2;i++){\n  await p.evaluate(() => { const t=document.querySelector('[role=dialog][aria-modal=\"true\"]'); if(!t) return; const b=[...t.querySelectorAll('button')].find(x=>/^Next$/i.test((x.textContent||'').trim())); if(b) b.click(); });\n  await new Promise(r=>setTimeout(r,1600));\n}\nconst shot = await p.screenshot();\nconst b64 = typeof shot === 'string' ? shot : Buffer.from(shot).toString('base64');\nconsole.log('B64START');\nconsole.log(b64);\nconsole.log('B64END');"
+      "title": "Sign out, choose personal, connect",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/api/auth/signout');\nawait new Promise(r=>setTimeout(r,7000));\nconsole.log('SIGNED OUT:', await p.evaluate(() => location.pathname));\nawait p.goto(B + '/api/begin?as=personal&next=/who');\nawait new Promise(r=>setTimeout(r,3000));\nconsole.log('PICKED PERSONAL (pre-connect):', await p.evaluate(() => location.pathname));\nawait p.goto(B + '/api/auth/start');\nawait new Promise(r=>setTimeout(r,8000));\nawait p.getByText('I recognize and trust this URL', { exact:false }).first().click({ timeout: 10000 }).catch(()=>{});\nawait new Promise(r=>setTimeout(r,800));\nawait p.getByText('Connect Greenroom', { exact:true }).first().click({ timeout: 10000 }).catch(()=>{});\nawait new Promise(r=>setTimeout(r,24000));\nconst d = await p.evaluate(async () => { const r=await fetch('/api/brand',{cache:'no-store'}); const b=await r.json().catch(()=>null); return { url: location.pathname, status:r.status, type:b?.accountType, org:b?.orgName }; });\nconsole.log('RESULT:', JSON.stringify(d));"
     },
-    "timeoutMs": 220000
+    "timeoutMs": 240000
   }
 ]

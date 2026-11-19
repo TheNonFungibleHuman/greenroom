@@ -144,7 +144,11 @@ export async function GET(req: Request) {
 
   if (orgId) {
     const accountType = knownType
-    if (accountType) {
+    // Write only when we know something. A record that exists is refreshed; a genuine
+    // sign up creates one. A returning sign in whose record could not be read writes
+    // nothing at all — the alternative is inventing a type from a choice made before we
+    // knew who they were, which is exactly the mistake this file is recovering from.
+    if (accountType && (existing || session.intent === 'signup')) {
       await rememberAccount({ orgId, orgName: orgName ?? '', accountType })
     }
   }
