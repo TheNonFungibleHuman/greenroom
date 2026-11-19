@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Token renews instead of expiring",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(async () => {\n  const t = localStorage.getItem('gr-share-id');\n  const full = await (await fetch(`/api/review/${t}`, { cache: 'no-store' })).json();\n  const post = full.posts[0];\n  const t0 = performance.now();\n  const r = await fetch(`/api/review/${t}`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'approve', postId: post.id }) });\n  return { status: r.status, ms: Math.round(performance.now()-t0), body: (await r.text()).slice(0,200) };\n});\nconsole.log('AFTER REFRESH FIX:', JSON.stringify(d));"
+      "title": "Approve after the rebuild",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,11000));\nconst d = await p.evaluate(async () => {\n  const t = localStorage.getItem('gr-share-id');\n  const full = await (await fetch(`/api/review/${t}`, { cache: 'no-store' })).json();\n  const post = full.posts[0];\n  const t0 = performance.now();\n  const r = await fetch(`/api/review/${t}`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'approve', postId: post.id }) });\n  return { status: r.status, ms: Math.round(performance.now()-t0), body: (await r.text()).slice(0,230) };\n});\nconsole.log('APPROVE NOW:', JSON.stringify(d));"
     },
     "timeoutMs": 200000
   }

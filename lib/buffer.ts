@@ -139,18 +139,40 @@ export async function gql<T>(
   }
 
   let res: Response
-  try {
-    res = await fetch(ENDPOINT, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${tokens.access}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ query, variables }),
-      cache: 'no-store',
-    })
-  } catch {
-    throw new BufferError('Could not reach Buffer. Check the connection and try again.', 'NETWORK')
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(ENDPOINT, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${tokens.access}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ query, variables }),
+        cache: 'no-store',
+      })
+    } catch {
+      throw new BufferError('Could not reach Buffer. Check the connection and try again.', 'NETWORK')
+    }
+
+    // A token can be rejected before its stated expiry — rotated elsewhere, or revoked.
+    // Renew once and repeat the same request rather than surfacing "access token is not
+    // valid" to somebody who is perfectly well connected.
+    if (res.status === 401 && attempt === 0) {
+      if (!(await refreshAccessToken())) {
+        throw new BufferError(
+          'The Buffer connection expired. Sign in again to reconnect.',
+          'TOKEN_EXPIRED',
+          401,
+        )
+      }
+      const fresh = (await getSession()).tokens
+      if (!fresh?.access) {
+        throw new BufferError('Greenroom is not connected to Buffer.', 'NOT_CONNECTED')
+      }
+      tokens = fresh
+      continue
+    }
+    break
   }
 
   const rate = readRate(res.headers)
