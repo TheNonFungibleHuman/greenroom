@@ -104,9 +104,10 @@ export async function GET(_req: Request, { params }: Ctx) {
     const week = isShareId(token) ? await readShare(token) : readShareToken(token)
     if (!week) return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
     if (isShareId(token) && week.orgName) {
-      // Fold this week into the permanent link, then go there.
+      // Fold this week into the permanent link, then answer from there. The redirect
+      // stays inside /api so a fetch that follows it still receives JSON, not a page.
       await saveShare(week).catch(() => null)
-      return NextResponse.redirect(new URL(`/r/${shareIdForOrg(week.orgName)}`, url.origin))
+      return NextResponse.redirect(new URL(`/api/review/${shareIdForOrg(week.orgName)}`, url.origin))
     }
     share = week
   }

@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Greeting carries the link",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst off = await p.evaluate(() => Number(new URLSearchParams(location.search).get('w') || 0));\nawait p.evaluate(async (o) => {\n  await fetch('/api/thread', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ offset: o, messages: [] }) });\n}, off);\nawait p.reload();\nawait new Promise(r=>setTimeout(r,13000));\nawait p.evaluate(() => { const b=[...document.querySelectorAll('button')].find(x=>/^Agent$/i.test((x.textContent||'').trim())); if (b) b.click(); });\nawait new Promise(r=>setTimeout(r,2000));\nconst d = await p.evaluate(() => { const m = document.body.innerText.match(/review link is [^\\n]+/); return { hasLink: !!m, line: m ? m[0].slice(0,150) : null }; });\nconsole.log('GREETING:', JSON.stringify(d));"
+      "title": "Old link in a browser tab",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/r/16Rjpn_YCqSyNWKD');\nawait new Promise(r=>setTimeout(r,9000));\nconst first = await p.evaluate(() => ({ path: location.pathname, text: document.body.innerText.replace(/\\n+/g,' | ').slice(0,120) }));\nconsole.log('AFTER OLD LINK:', JSON.stringify(first));\nawait p.goto(B + '/r/FFIIkpkt4EqG8LGN');\nawait new Promise(r=>setTimeout(r,9000));\nconst second = await p.evaluate(() => ({ path: location.pathname, text: document.body.innerText.replace(/\\n+/g,' | ').slice(0,140) }));\nconsole.log('ORG LINK:', JSON.stringify(second));"
     },
     "timeoutMs": 200000
   }
