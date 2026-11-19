@@ -1,4 +1,4 @@
-﻿import { NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { readShareToken, type SharedPost } from '@/lib/review'
 import { isShareId, appendNote, approvePost, readApprovals, readNotes, readShare } from '@/lib/share-store'
 import { addNote, createDraftItem, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
@@ -287,6 +287,29 @@ async function handlePost(req: Request, { params }: Ctx) {
     return made.ok ? made.value.id : null
   }
 
+  /**
+   * A draft item that is definitely new.
+   *
+   * The share remembers a `contentItemId`, and that item can stop existing — deleted in
+   * Buffer, or left behind by another organisation. Buffer then answers "PostGroup not
+   * found" and the note or approval goes nowhere. Rebuilding once turns a dead end into
+   * a post that schedules.
+   */
+  async function recreateItem(orgId: string, item: SharedPost): Promise<string | null> {
+    const made = await createDraftItem({
+      organizationId: orgId,
+      text: item.text,
+      title: item.pillar ? `${item.pillar} planned` : undefined,
+      targetDate: item.dueAt,
+      imageUrl: item.imageUrl,
+      // A fresh id on purpose: the old one is what Buffer no longer recognises.
+      correlationId: randomBytes(12).toString('hex'),
+    })
+    return made.ok ? made.value.id : null
+  }
+
+  const gone = (message?: string) => /not found|unknown content ?item|does not exist/i.test(message ?? '')
+
   if (body.action === 'comment') {
     const text = (body.text ?? '').trim()
     if (!text) return NextResponse.json({ error: 'Write something first.' }, { status: 400 })
@@ -306,7 +329,7 @@ async function handlePost(req: Request, { params }: Ctx) {
       return NextResponse.json({ ok: true, simulated: true, stored: true, mentioned: share.orgName })
     }
 
-    const itemId = await ensureItem(orgId, post)
+    let itemId = await ensureItem(orgId, post)
     if (!itemId) {
       return NextResponse.json(
         { ok: true, stored: true, simulated: false, message: 'Saved here, but Buffer would not take a draft for it.' },
@@ -324,6 +347,14 @@ async function handlePost(req: Request, { params }: Ctx) {
     let res: Awaited<ReturnType<typeof addNote>>
     try {
       res = await addNote({ contentItemId: itemId, text })
+      // Same dead end as approval: a note on a content item Buffer has forgotten.
+      if (!res.ok && gone(res.message)) {
+        const rebuilt = await recreateItem(orgId, post)
+        if (rebuilt) {
+          itemId = rebuilt
+          res = await addNote({ contentItemId: rebuilt, text })
+        }
+      }
     } catch (e) {
       // Stored above already, so nothing is lost — say so rather than returning a bare 500.
       return NextResponse.json(
@@ -411,6 +442,17 @@ async function handlePost(req: Request, { params }: Ctx) {
           contentItemId: itemId,
           posts: [{ channelId: post.channelId, text: post.text, dueAt: post.dueAt }],
         })
+      }
+      // The remembered content item can be gone. Build a new one and try once more.
+      if (res && !res.ok && gone(res.message)) {
+        const rebuilt = await recreateItem(orgId, post)
+        if (rebuilt) {
+          itemId = rebuilt
+          res = await promoteDraft({
+            contentItemId: rebuilt,
+            posts: [{ channelId: post.channelId, text: post.text, dueAt: post.dueAt }],
+          })
+        }
       }
     } catch (e) {
       return NextResponse.json({
