@@ -1,4 +1,4 @@
-﻿import { NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { readShareToken, type SharedPost } from '@/lib/review'
 import { isShareId, appendNote, approvePost, readApprovals, readNotes, readShare } from '@/lib/share-store'
 import { addNote, createDraftItem, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
@@ -77,6 +77,28 @@ async function liveOrg(): Promise<string | null> {
  */
 export async function GET(_req: Request, { params }: Ctx) {
   const { token } = await params
+
+  /**
+   * The cheap half.
+   *
+   * `?light=1` answers from Greenroom's own store: the share's version stamp and the
+   * posts already approved. No Buffer request, so it can be polled every few seconds —
+   * which is what makes a new post appear on the client's link immediately, and what
+   * makes the owner's "Approved" badge instant.
+   */
+  const url = new URL(_req.url)
+  if (url.searchParams.get('light') === '1') {
+    if (token === DEMO_SHARE_ID) {
+      return NextResponse.json({ ts: demoSharePayload().ts ?? 0, approved: demoApproved(), demo: true })
+    }
+    const share = isShareId(token) ? await readShare(token) : readShareToken(token)
+    if (!share) return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
+    return NextResponse.json({
+      ts: share.ts,
+      approved: isShareId(token) ? await readApprovals(token) : [],
+      demo: !!share.demo,
+    })
+  }
 
   if (token === DEMO_SHARE_ID) {
     return NextResponse.json({
@@ -185,6 +207,8 @@ export async function GET(_req: Request, { params }: Ctx) {
     weekOffset: share.weekOffset,
     demo: Boolean(share.demo),
     owner: owner ?? share.ownerName ?? share.orgName,
+    /** The version the page is showing, so a light poll can tell when to re-read. */
+    ts: share.ts,
     posts: share.posts,
     threads,
     // Without this the client's approval never reached the person waiting for it.

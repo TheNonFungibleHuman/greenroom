@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -504,7 +504,23 @@ export default function Week() {
     if (!shareId) setShareId(id)
 
     let cancelled = false
-    const pull = async () => {
+
+    // Approvals are already in Greenroom's own store — the client's click writes them —
+    // so the badge reads them through the cheap endpoint every ten seconds. Nothing here
+    // touches Buffer, which is what makes it instant and free.
+    const pullApprovals = async () => {
+      try {
+        const res = await fetch(`/api/review/${id}?light=1`, { cache: 'no-store' })
+        if (!res.ok) return
+        const body = await res.json()
+        if (!cancelled && Array.isArray(body?.approved)) setApproved(new Set(body.approved))
+      } catch {
+        /* a missed poll is not worth a message */
+      }
+    }
+
+    // Client notes still come from Buffer's threads, so they are read less often.
+    const pullNotes = async () => {
       try {
         const res = await fetch(`/api/review/${id}`, { cache: 'no-store' })
         if (!res.ok) return
@@ -515,12 +531,15 @@ export default function Week() {
         /* a missed poll is not worth a message */
       }
     }
-    pull()
-    // Approvals are not urgent, and every poll reads the share: two a minute is plenty.
-      const timer = window.setInterval(pull, 120_000)
+
+    pullApprovals()
+    pullNotes()
+    const fast = window.setInterval(pullApprovals, 10_000)
+    const slow = window.setInterval(pullNotes, 120_000)
     return () => {
       cancelled = true
-      window.clearInterval(timer)
+      window.clearInterval(fast)
+      window.clearInterval(slow)
     }
   }, [shareId])
 

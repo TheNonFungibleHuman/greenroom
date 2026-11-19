@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PlatformIcon from '@/components/PlatformIcon'
@@ -29,6 +29,8 @@ type Data = {
   orgName: string
   owner: string
   demo: boolean
+  /** The version of the share this page is showing. */
+  ts?: number
   posts: SharedPost[]
   threads: Record<string, Note[]>
   /** Post ids already approved. The demo keeps these on the server. */
@@ -119,23 +121,33 @@ export default function ReviewClient({ token }: { token: string }) {
     load().catch(() => setError('This link did not open. Check the address and try again.'))
   }, [load])
 
-  // The calendar is shared, not snapshotted: the owner keeps adding posts, so the
-  // client's page re-reads it quietly while it is open and whenever they come back
-  // to the tab. Nothing is announced — the month simply has more in it.
+  // The calendar is shared, not snapshotted: the owner keeps adding posts, so the page
+  // asks the cheap endpoint every few seconds and re-reads the whole thing only when the
+  // share has actually changed. That endpoint touches no Buffer quota, which is what lets
+  // it be this frequent — a new post shows up within seconds of being sent.
   useEffect(() => {
-    const tick = () => {
-      if (!document.hidden) load().catch(() => {})
+    const tick = async () => {
+      if (document.hidden) return
+      try {
+        const res = await fetch(`/api/review/${token}?light=1`, { cache: 'no-store' })
+        if (!res.ok) return
+        const light = (await res.json()) as { ts?: number; approved?: string[] }
+        if (Array.isArray(light.approved)) {
+          setApproved((prev) => new Set([...prev, ...light.approved!]))
+        }
+        // A different version means posts were added or removed: read it properly.
+        if (!data || (light.ts && light.ts !== data.ts)) await load()
+      } catch {
+        /* a missed poll is not worth a message */
+      }
     }
-    // New posts arrive from the share, which costs no Buffer requests; the note threads are
-    // cached for fifteen minutes on the server. A minute is often enough to notice a
-    // change and rare enough to stay inside a 525-a-day budget.
-    const timer = window.setInterval(tick, 60_000)
+    const timer = window.setInterval(tick, 8_000)
     document.addEventListener('visibilitychange', tick)
     return () => {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [load])
+  }, [load, data, token])
 
   const post = data?.posts.find((p) => p.id === selected) ?? null
   const thread = post ? (data?.threads[post.id] ?? []) : []
