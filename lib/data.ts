@@ -1,4 +1,4 @@
-import { BufferError, getAllPosts, getAccount, getChannels, getChannelsAndPosts, getPosts, type Channel, type Post } from './buffer'
+﻿import { BufferError, getAllPosts, getAccount, getChannels, getChannelsAndPosts, getPosts, type Channel, type Post } from './buffer'
 import { getSession } from './session'
 import { seedFor, seedPosts, seedChannels, type AccountBrief, type Pillar } from './seed'
 import { classifyPillars, describeAccount, heuristicPillar } from './ai'
@@ -59,7 +59,7 @@ const orgByToken = new Map<string, { id: string; name: string }>()
  * actually protects the quota; fifteen minutes is short enough that a new post shows up in
  * the history almost immediately, and writes bust it outright.
  */
-const BRAND_TTL = Number(process.env.BRAND_TTL_MS ?? 15 * 60_000)
+const BRAND_TTL = Number(process.env.BRAND_TTL_MS ?? 30 * 60_000)
 
 type StoredBrand = { savedAt: number; brand: Brand }
 
@@ -205,15 +205,9 @@ export async function loadBrand(): Promise<Brand> {
       const first = await getChannelsAndPosts(orgId)
       channels = first.channels
       raw.push(...first.posts.edges.map((e) => e.node))
-
-      let after = first.posts.pageInfo.endCursor
-      let more = first.posts.pageInfo.hasNextPage
-      for (let page = 1; more && page < 3; page++) {
-        const next = await getPosts(orgId, { after, first: 100 })
-        raw.push(...next.edges.map((e) => e.node))
-        more = next.pageInfo.hasNextPage
-        after = next.pageInfo.endCursor
-      }
+      // The history is not read past the first page. The brief and the pillars are
+      // derived from the last hundred posts; every extra page was a request out of a
+      // 525-a-day budget spent on text nothing displays.
     } catch (err) {
       // The combined query is the fast path, not the only path. If Buffer ever rejects
       // it, fall back to the two calls that were known to work rather than blanking the
@@ -221,7 +215,7 @@ export async function loadBrand(): Promise<Brand> {
       if (err instanceof BufferError && err.code !== 'GRAPHQL_ERROR') throw err
       channels = await getChannels(orgId)
       raw.length = 0
-      raw.push(...(await getAllPosts(orgId, 3)))
+      raw.push(...(await getAllPosts(orgId, 1)))
     }
 
     // Two reads of the same history: what it is about, and how it sounds.

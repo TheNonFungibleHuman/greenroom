@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -516,7 +516,8 @@ export default function Week() {
       }
     }
     pull()
-    const timer = window.setInterval(pull, 30_000)
+    // Approvals are not urgent, and every poll reads the share: two a minute is plenty.
+      const timer = window.setInterval(pull, 120_000)
     return () => {
       cancelled = true
       window.clearInterval(timer)

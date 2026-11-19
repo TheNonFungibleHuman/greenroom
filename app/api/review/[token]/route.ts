@@ -1,7 +1,7 @@
 ﻿import { NextResponse } from 'next/server'
 import { readShareToken, type SharedPost } from '@/lib/review'
 import { isShareId, appendNote, approvePost, readApprovals, readNotes, readShare } from '@/lib/share-store'
-import { addNote, createDraftItem, listMembers, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
+import { addNote, createDraftItem, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
 import { getSession } from '@/lib/session'
 import { readOrg } from '@/lib/data'
 import { addNotice, fireWebhook, noticeLine, readNotifySettings } from '@/lib/notifs'
@@ -47,7 +47,7 @@ function stableUuid(seed: string): string {
  * so the client still sees their own note the instant they leave it.
  */
 const threadCache = new Map<string, { at: number; threads: Record<string, ReviewNote[]>; owner?: string }>()
-const THREAD_TTL = 60_000
+const THREAD_TTL = 15 * 60_000
 
 async function liveOrg(): Promise<string | null> {
   try {
@@ -114,16 +114,10 @@ export async function GET(_req: Request, { params }: Ctx) {
         }),
     )
 
-    // Who the client's comments will notify, so the page can say it plainly.
-    const first = share.posts.find((p) => p.contentItemId)
-    if (first?.contentItemId) {
-      try {
-        const members = await listMembers({ contentItemId: first.contentItemId })
-        owner = (members.find((m) => m.name) ?? members[0])?.name
-      } catch {
-        /* naming them is a nicety, not a requirement */
-      }
-    }
+    // Who the client's comments will notify. This used to cost a Buffer request per load
+    // just to look at the member list; the name was already stored on the share when it
+    // was created, so read it from there and spend nothing.
+    owner = share.ownerName || undefined
   }
 
   // Notes written before the framing was removed read `Client note · Client — “…”` with a

@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PlatformIcon from '@/components/PlatformIcon'
@@ -126,7 +126,10 @@ export default function ReviewClient({ token }: { token: string }) {
     const tick = () => {
       if (!document.hidden) load().catch(() => {})
     }
-    const timer = window.setInterval(tick, 20_000)
+    // New posts arrive from the share, which costs no Buffer requests; the note threads are
+    // cached for fifteen minutes on the server. A minute is often enough to notice a
+    // change and rare enough to stay inside a 525-a-day budget.
+    const timer = window.setInterval(tick, 60_000)
     document.addEventListener('visibilitychange', tick)
     return () => {
       window.clearInterval(timer)
