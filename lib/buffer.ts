@@ -1,7 +1,72 @@
-﻿import { getSession } from './session'
+import { getSession, patchSession } from './session'
 import { noteRateLimit } from './rate-state'
 
 const ENDPOINT = 'https://api.buffer.com'
+
+/**
+ * One refresh at a time, for the whole process.
+ *
+ * Refresh tokens are single-use and rotating: if two requests spend the same one, the
+ * second revokes the grant and the person has to sign in again. They share this promise
+ * instead, so a page that fires four writes at once refreshes once.
+ */
+let refreshing: Promise<boolean> | null = null
+
+/**
+ * Exchange the refresh token for a new access token.
+ *
+ * Without this, any server-side write failed an hour after signing in — the access token
+ * simply expires and nothing on the server could renew it, so notes and sends kept
+ * reporting "the Buffer connection expired" until the person signed in again.
+ */
+export function refreshAccessToken(): Promise<boolean> {
+  if (!refreshing) {
+    refreshing = doRefresh().finally(() => {
+      refreshing = null
+    })
+  }
+  return refreshing
+}
+
+async function doRefresh(): Promise<boolean> {
+  const session = await getSession()
+  const refresh = session.tokens?.refresh
+  const clientId = process.env.BUFFER_CLIENT_ID
+  const clientSecret = process.env.BUFFER_CLIENT_SECRET
+  if (!refresh || !clientId || !clientSecret) return false
+
+  try {
+    const res = await fetch('https://auth.buffer.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: refresh,
+      }),
+      cache: 'no-store',
+    })
+    const tokens = (await res.json()) as {
+      access_token?: string
+      refresh_token?: string
+      expires_in?: number
+    }
+    if (!res.ok || !tokens.access_token) return false
+
+    // Saved before anyone uses it: a spent refresh token must never be the one on file.
+    await patchSession({
+      tokens: {
+        access: tokens.access_token,
+        refresh: tokens.refresh_token ?? refresh,
+        expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000 - 60_000,
+      },
+    })
+    return true
+  } catch {
+    return false
+  }
+}
 
 export class BufferError extends Error {
   constructor(
@@ -54,13 +119,23 @@ export async function gql<T>(
   variables: Record<string, unknown> = {},
 ): Promise<GqlResult<T>> {
   const session = await getSession()
-  const tokens = session.tokens
+  let tokens = session.tokens
 
   if (!tokens?.access) {
     throw new BufferError('Greenroom is not connected to Buffer.', 'NOT_CONNECTED')
   }
   if (Date.now() >= tokens.expiresAt) {
-    throw new BufferError('The Buffer connection expired.', 'TOKEN_EXPIRED')
+    // Renew it rather than making the person sign in again every hour.
+    if (!(await refreshAccessToken())) {
+      throw new BufferError(
+        'The Buffer connection expired. Sign in again to reconnect.',
+        'TOKEN_EXPIRED',
+      )
+    }
+    tokens = (await getSession()).tokens
+    if (!tokens?.access) {
+      throw new BufferError('Greenroom is not connected to Buffer.', 'NOT_CONNECTED')
+    }
   }
 
   let res: Response
