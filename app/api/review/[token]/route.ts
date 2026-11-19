@@ -108,6 +108,21 @@ export async function GET(_req: Request, { params }: Ctx) {
     }
   }
 
+  // Notes written before the framing was removed read `Client note · Client — “…”` with a
+  // `Re: “…”` line under it. The framing was ours; the words were theirs. Strip it so the
+  // client sees their own sentence on every surface, including notes written under the
+  // old scheme.
+  const verbatim = (text: string) => {
+    const framed = text
+      .trim()
+      .match(/^Client note · .{1,60}? — [“"]([\s\S]*?)[”"]\s*(?:\nRe:\s*[“"][\s\S]*?[”"])?\s*$/)
+    return framed ? framed[1].trim() : text.trim()
+  }
+
+  for (const key of Object.keys(threads)) {
+    threads[key] = threads[key].map((n) => ({ ...n, text: verbatim(n.text) }))
+  }
+
   // Notes left through this link are stored as well as pushed to Buffer, so they
   // survive in the demo and give the owner's week a way to know a note exists
   // without polling Buffer once per post.
@@ -125,9 +140,8 @@ export async function GET(_req: Request, { params }: Ctx) {
         .trim()
 
     for (const [postId, list] of Object.entries(stored)) {
-      // The mirrored note in Buffer reads `Client note · Client — "…"` plus a `Re: "…"`
-      // line, so it never equals the stored text. It contains it — compare by containment
-      // in both directions, or the same note shows twice.
+      // The two copies now carry the same words, but an older mirrored note still has
+      // its framing. Compare by containment in both directions so neither duplicates.
       const existing = (threads[postId] ?? []).map((n) => norm(n.text))
       const fresh = list
         .filter((n) => {
@@ -137,7 +151,7 @@ export async function GET(_req: Request, { params }: Ctx) {
         })
         .map((n) => ({
           id: n.id,
-          text: n.text,
+          text: verbatim(n.text),
           authorName: n.authorName,
           createdAt: n.createdAt,
         }))
@@ -162,7 +176,29 @@ export async function GET(_req: Request, { params }: Ctx) {
   })
 }
 
-export async function POST(req: Request, { params }: Ctx) {
+/**
+ * Nothing in here is allowed to escape as a bare 500.
+ *
+ * A client leaving a note got an error page with no body when Buffer refused — the
+ * thrown error had nowhere to go. The handler now always answers with JSON, so the
+ * screen can say what happened instead of showing nothing.
+ */
+export async function POST(req: Request, ctx: Ctx) {
+  try {
+    return await handlePost(req, ctx)
+  } catch (e) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: 'note_failed',
+        message: (e as Error)?.message || 'That did not go through. Try again.',
+      },
+      { status: 502 },
+    )
+  }
+}
+
+async function handlePost(req: Request, { params }: Ctx) {
   const { token } = await params
 
   const body = (await req.json().catch(() => ({}))) as {
@@ -236,14 +272,28 @@ export async function POST(req: Request, { params }: Ctx) {
       )
     }
 
-    // Reported speech, because Buffer always shows the author as the owner. First
-    // person would read as the freelancer's own thought; this reads as what it is —
-    // the client's words, relayed. Their words stay verbatim; only the framing is ours.
-    const excerpt = (post.text ?? '').replace(/\s+/g, ' ').trim()
-    const clipped = excerpt.length > 62 ? `${excerpt.slice(0, 62)}…` : excerpt
-    const framed = `Client note · ${label} — “${text}”${clipped ? `\nRe: “${clipped}”` : ''}`
-
-    const res = await addNote({ contentItemId: itemId, text: framed })
+    // Their words, only.
+    //
+    // This used to be framed as `Client note · Client — "…"` with a `Re: "…"` line
+    // quoting the post, because Buffer shows the author as the owner and the framing made
+    // the provenance obvious. But the client then saw that machinery on their own screen,
+    // and Buffer had already told them they were looking at a note either way. What they
+    // wrote is the note.
+    let res: Awaited<ReturnType<typeof addNote>>
+    try {
+      res = await addNote({ contentItemId: itemId, text })
+    } catch (e) {
+      // Stored above already, so nothing is lost — say so rather than returning a bare 500.
+      return NextResponse.json(
+        {
+          ok: true,
+          stored: true,
+          simulated: false,
+          message: `Saved here, but Buffer did not take it: ${(e as Error).message}`,
+        },
+        { status: 200 },
+      )
+    }
 
     if (res.ok) {
       // The alert comes from Greenroom, not Buffer: the note is authored by the owner
