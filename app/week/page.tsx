@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -534,7 +534,7 @@ export default function Week() {
 
     pullApprovals()
     pullNotes()
-    const fast = window.setInterval(pullApprovals, 10_000)
+    const fast = window.setInterval(pullApprovals, 5_000)
     const slow = window.setInterval(pullNotes, 120_000)
     return () => {
       cancelled = true

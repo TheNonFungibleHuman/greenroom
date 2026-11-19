@@ -141,7 +141,9 @@ export default function ReviewClient({ token }: { token: string }) {
         /* a missed poll is not worth a message */
       }
     }
-    const timer = window.setInterval(tick, 8_000)
+    // Five seconds, because this poll costs nothing: it reads Greenroom's own store and
+    // never touches Buffer. A post sent by the owner appears almost as they click.
+    const timer = window.setInterval(tick, 5_000)
     document.addEventListener('visibilitychange', tick)
     return () => {
       window.clearInterval(timer)

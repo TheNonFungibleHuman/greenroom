@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Nothing broken by the trimming",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,14000));\nconst d = await p.evaluate(async () => {\n  const r = await fetch('/api/brand', { cache: 'no-store' });\n  const b = await r.json().catch(() => null);\n  const token = localStorage.getItem('gr-share-id');\n  let review = null;\n  if (token) {\n    const rr = await fetch('/api/review/' + token, { cache: 'no-store' });\n    const j = await rr.json();\n    review = { status: rr.status, posts: (j.posts||[]).length, owner: j.owner, notes: Object.values(j.threads||{}).reduce((n,a)=>n+a.length,0) };\n  }\n  return { brand: { status: r.status, channels: (b?.channels||[]).length, posts: (b?.posts||[]).length, type: b?.accountType }, review, week: (document.body.innerText.match(/\\d+ planned[^\\n]*/)||[''])[0] };\n});\nconsole.log('HEALTH:', JSON.stringify(d));"
+      "title": "Light poll: speed and freshness",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(async () => {\n  const token = localStorage.getItem('gr-share-id');\n  if (!token) return { error: 'no token' };\n  const t0 = performance.now();\n  const light = await (await fetch(`/api/review/${token}?light=1`, { cache: 'no-store' })).json();\n  const ms = Math.round(performance.now() - t0);\n  const full0 = performance.now();\n  const full = await (await fetch(`/api/review/${token}`, { cache: 'no-store' })).json();\n  const fullMs = Math.round(performance.now() - full0);\n  return { lightMs: ms, fullMs, ts: light.ts, fullTs: full.ts, sameVersion: light.ts === full.ts, approved: light.approved.length, keys: Object.keys(light) };\n});\nconsole.log('SPEED:', JSON.stringify(d));"
     },
     "timeoutMs": 200000
   }
