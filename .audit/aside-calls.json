@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "What is on the demo week",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,6000));\nawait p.goto(B + '/api/begin?as=client&next=/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(() => {\n  const btns=[...document.querySelectorAll('button')].map(b=>{ const r=b.getBoundingClientRect(); return { t:(b.textContent||'').replace(/\\s+/g,' ').trim().slice(0,28), vis: r.width>0&&r.height>0, tour: b.getAttribute('data-tour')||'' }; }).filter(x=>x.t||x.tour);\n  return { btns: btns.slice(0,24), drafts: (document.body.innerText.match(/\\d+ planned|Nothing planned/i)||[''])[0] };\n});\nconsole.log('BUTTONS:', JSON.stringify(d));"
+      "title": "Screenshot base64",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,6000));\nawait p.goto(B + '/api/begin?as=client&next=/week');\nawait new Promise(r=>setTimeout(r,12000));\nawait p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('gr-tour-')) localStorage.removeItem(k); });\nawait p.reload();\nawait new Promise(r=>setTimeout(r,14000));\nfor (let i=0;i<2;i++){\n  await p.evaluate(() => { const t=document.querySelector('[role=dialog][aria-modal=\"true\"]'); if(!t) return; const b=[...t.querySelectorAll('button')].find(x=>/^Next$/i.test((x.textContent||'').trim())); if(b) b.click(); });\n  await new Promise(r=>setTimeout(r,1600));\n}\nconst shot = await p.screenshot();\nconst b64 = typeof shot === 'string' ? shot : Buffer.from(shot).toString('base64');\nconsole.log('B64START');\nconsole.log(b64);\nconsole.log('B64END');"
     },
-    "timeoutMs": 180000
+    "timeoutMs": 220000
   }
 ]

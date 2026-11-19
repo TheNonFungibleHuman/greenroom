@@ -7,6 +7,7 @@ import BrandBriefEditor from '@/components/BrandBriefEditor'
 import ScheduleEditor from '@/components/ScheduleEditor'
 import NotifySettings from '@/components/NotifySettings'
 import OwnerNameField from '@/components/OwnerNameField'
+import AccountTypeSwitch from '@/components/AccountTypeSwitch'
 import TourButton from '@/components/TourButton'
 import { clearBrand, ensureBrand, readBrand } from '@/lib/client-store'
 import { applySchedule, readSchedule, saveSchedule as persistSchedule, type ScheduleOverride } from '@/lib/schedule'
@@ -206,6 +207,7 @@ export default function Profile() {
 
               {/* Settings, not account destruction — so it lives with the other
                   settings rather than behind the sign-out tab. */}
+              {brand && <AccountTypeSwitch accountType={brand.accountType} />}
               <OwnerNameField />
               <TourButton />
               <NotifySettings />

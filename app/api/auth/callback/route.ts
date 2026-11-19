@@ -122,8 +122,20 @@ export async function GET(req: Request) {
   if (reusedHint) orgId = hintOrg
 
   const existing = orgId ? await readAccount(orgId) : null
+  /**
+   * What this account already is, wins.
+   *
+   * This used to read `session.accountType` first, and that choice is made *before*
+   * Buffer tells us who they are — on /who, where "Just me" is preselected. So a
+   * returning client account that passed through that screen came back personal, and
+   * the line below wrote the new value over the record: the mistake became permanent.
+   *
+   * A returning account has already answered this question. Changing it is a decision
+   * made after connecting, which /api/begin persists. Connecting is not the moment to
+   * silently re-answer it.
+   */
   const knownType =
-    session.accountType ?? existing?.accountType ?? (reusedHint ? hintType : undefined)
+    existing?.accountType ?? session.accountType ?? (reusedHint ? hintType : undefined)
 
   if (session.intent === 'signup' && existing) {
     // Signing up twice is not an error worth a dead end: send them where they meant to go.

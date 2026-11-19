@@ -1,5 +1,6 @@
-﻿import { NextResponse } from 'next/server'
-import { patchSession } from '@/lib/session'
+import { NextResponse } from 'next/server'
+import { getSession, patchSession } from '@/lib/session'
+import { readAccount, rememberAccount } from '@/lib/accounts'
 
 export const runtime = 'nodejs'
 
@@ -19,9 +20,25 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: 'as must be personal or client' }, { status: 400 })
   }
 
+  const session = await getSession()
+
   await patchSession({
     ...(as ? { accountType: as as 'personal' | 'client' } : {}),
     ...(intentParam === 'signup' || intentParam === 'signin' ? { intent: intentParam } : {}),
   })
+
+  // Switching after connecting is a decision about the account, not about this browser.
+  // It used to live only in the session, so the next sign-in restored the old type and
+  // the switch quietly undid itself. /who runs before connecting and has no org yet, so
+  // this only fires for a signed-in account — which is exactly the case that persists.
+  if (as && session.orgId) {
+    const known = await readAccount(session.orgId)
+    await rememberAccount({
+      orgId: session.orgId,
+      orgName: session.orgName ?? known?.orgName ?? '',
+      accountType: as as 'personal' | 'client',
+    })
+  }
+
   return NextResponse.redirect(new URL(next, url.origin))
 }
