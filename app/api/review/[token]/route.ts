@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { readShareToken, type SharedPost } from '@/lib/review'
 import { isShareId, appendNote, approvePost, readApprovals, readNotes, readShare } from '@/lib/share-store'
 import { addNote, createDraftItem, listMembers, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
@@ -37,6 +37,18 @@ function stableUuid(seed: string): string {
  * the link, not about the session reading it. A person who connected a real account and
  * then shared a link must get real writes, so the decision comes from the live session.
  */
+/**
+ * Buffer's limit is a rolling window — roughly 110 requests per 15 minutes — not a daily
+ * budget. That makes a client refreshing the review link expensive: one load reads the
+ * note thread of every post (a call each) plus the member list, so five posts is six
+ * calls, and a few refreshes empty the window for everyone.
+ *
+ * The thread is cached for a minute and dropped the moment this link writes something,
+ * so the client still sees their own note the instant they leave it.
+ */
+const threadCache = new Map<string, { at: number; threads: Record<string, ReviewNote[]>; owner?: string }>()
+const THREAD_TTL = 60_000
+
 async function liveOrg(): Promise<string | null> {
   try {
     const session = await getSession()
@@ -83,7 +95,13 @@ export async function GET(_req: Request, { params }: Ctx) {
   const threads: Record<string, ReviewNote[]> = {}
   let owner: string | undefined
 
-  if (!share.demo) {
+  const cached = threadCache.get(token)
+  const usingCache = !!cached && Date.now() - cached.at < THREAD_TTL
+
+  if (!share.demo && usingCache) {
+    Object.assign(threads, cached!.threads)
+    owner = cached!.owner
+  } else if (!share.demo) {
     await Promise.all(
       share.posts
         .filter((p) => p.contentItemId)
@@ -162,6 +180,10 @@ export async function GET(_req: Request, { params }: Ctx) {
   // Oldest first, so a conversation reads in the order it happened.
   for (const key of Object.keys(threads)) {
     threads[key].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+  }
+
+  if (!share.demo && !usingCache) {
+    threadCache.set(token, { at: Date.now(), threads, owner })
   }
 
   return NextResponse.json({
@@ -257,6 +279,8 @@ async function handlePost(req: Request, { params }: Ctx) {
     // it is the record of the conversation if Buffer is unreachable.
     if (isShareId(token)) {
       await appendNote(token, { postId: post.id, authorName: label, text })
+      // The cached thread predates this note; drop it so the next read is the truth.
+      threadCache.delete(token)
     }
 
     const orgId = await liveOrg()
@@ -327,7 +351,10 @@ async function handlePost(req: Request, { params }: Ctx) {
   if (body.action === 'approve') {
     // Record it whatever else happens. With no live Buffer session the promotion is
     // simulated, but the client still approved and the owner still has to be told.
-    if (isShareId(token)) await approvePost(token, post.id)
+    if (isShareId(token)) {
+      await approvePost(token, post.id)
+      threadCache.delete(token)
+    }
 
     const orgId = await liveOrg()
     if (!orgId) {
