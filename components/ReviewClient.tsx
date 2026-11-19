@@ -225,7 +225,13 @@ export default function ReviewClient({ token }: { token: string }) {
       // empty body throws "Unexpected end of JSON input" — which is what the client saw
       // instead of "that did not go through".
       const raw = await res.text()
-      let body: { ok?: boolean; message?: string; error?: string; simulated?: boolean } | null = null
+      let body: {
+        ok?: boolean
+        message?: string
+        error?: string
+        simulated?: boolean
+        scheduled?: boolean
+      } | null = null
       try {
         body = raw ? JSON.parse(raw) : null
       } catch {
@@ -253,11 +259,16 @@ export default function ReviewClient({ token }: { token: string }) {
           }
           return next
         })
-        toast.success(
-          info.simulated
-            ? 'Approved. It goes into the schedule.'
-            : `Approved — scheduled for ${fmtDay(post.dueAt)} at ${fmtTime(post.dueAt)}.`,
-        )
+        // Approved is approved, whether or not Buffer takes the scheduling step now.
+        if (info.scheduled === false) {
+          toast.info(info.message ?? 'Approved. Scheduling will follow.')
+        } else {
+          toast.success(
+            info.simulated
+              ? 'Approved. It goes into the schedule.'
+              : `Approved — scheduled for ${fmtDay(post.dueAt)} at ${fmtTime(post.dueAt)}.`,
+          )
+        }
       }
     } catch (e) {
       toast.error((e as Error).message)

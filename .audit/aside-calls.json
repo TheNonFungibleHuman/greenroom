@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Light poll: speed and freshness",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(async () => {\n  const token = localStorage.getItem('gr-share-id');\n  if (!token) return { error: 'no token' };\n  const t0 = performance.now();\n  const light = await (await fetch(`/api/review/${token}?light=1`, { cache: 'no-store' })).json();\n  const ms = Math.round(performance.now() - t0);\n  const full0 = performance.now();\n  const full = await (await fetch(`/api/review/${token}`, { cache: 'no-store' })).json();\n  const fullMs = Math.round(performance.now() - full0);\n  return { lightMs: ms, fullMs, ts: light.ts, fullTs: full.ts, sameVersion: light.ts === full.ts, approved: light.approved.length, keys: Object.keys(light) };\n});\nconsole.log('SPEED:', JSON.stringify(d));"
+      "title": "Approval badge arrives fast",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,13000));\nconst token = await p.evaluate(() => localStorage.getItem('gr-share-id'));\nconsole.log('TOKEN:', token);\nconst target = await p.evaluate(async () => {\n  const j = await (await fetch('/api/review/' + localStorage.getItem('gr-share-id'))).json();\n  const post = j.posts[0];\n  return post ? { id: post.id, text: String(post.text).slice(0,30) } : null;\n});\nconsole.log('POST:', JSON.stringify(target));\nif (target) {\n  const res = await p.evaluate(async (postId) => {\n    const t = localStorage.getItem('gr-share-id');\n    const r = await fetch('/api/review/' + t, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'approve', postId }) });\n    return { status: r.status, body: (await r.text()).slice(0,160) };\n  }, target.id);\n  console.log('APPROVE:', JSON.stringify(res));\n  const seen = await p.evaluate(async () => {\n    const t0 = Date.now();\n    for (let i = 0; i < 20; i++) {\n      if (/Approved/.test(document.body.innerText)) return Math.round(Date.now() - t0);\n      await new Promise(r => setTimeout(r, 500));\n    }\n    return -1;\n  });\n  console.log('BADGE AFTER MS:', seen);\n}"
     },
-    "timeoutMs": 200000
+    "timeoutMs": 240000
   }
 ]

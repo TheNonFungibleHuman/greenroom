@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { readShareToken, type SharedPost } from '@/lib/review'
 import { isShareId, appendNote, approvePost, readApprovals, readNotes, readShare } from '@/lib/share-store'
 import { addNote, createDraftItem, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
@@ -230,7 +230,7 @@ export async function POST(req: Request, ctx: Ctx) {
     return NextResponse.json(
       {
         ok: false,
-        error: 'note_failed',
+        error: 'write_failed',
         message: (e as Error)?.message || 'That did not go through. Try again.',
       },
       { status: 502 },
@@ -399,28 +399,49 @@ async function handlePost(req: Request, { params }: Ctx) {
       /* the approval itself must not fail because a notice could not be written */
     }
 
-    const itemId = await ensureItem(orgId, post)
-    if (!itemId) {
-      return NextResponse.json(
-        { ok: false, message: 'Buffer would not take a draft for this post.' },
-        { status: 400 },
-      )
+    // Approved is approved. Scheduling is a second step, and if Buffer will not take it
+    // right now the client's click still happened — reporting that as a failed request
+    // told them their approval did nothing, which is not true and makes them click again.
+    let itemId: string | null = null
+    let res: Awaited<ReturnType<typeof promoteDraft>> | null = null
+    try {
+      itemId = await ensureItem(orgId, post)
+      if (itemId) {
+        res = await promoteDraft({
+          contentItemId: itemId,
+          posts: [{ channelId: post.channelId, text: post.text, dueAt: post.dueAt }],
+        })
+      }
+    } catch (e) {
+      return NextResponse.json({
+        ok: true,
+        approved: true,
+        simulated: false,
+        scheduled: false,
+        message: `Approved. Scheduling is waiting on Buffer: ${(e as Error).message}`,
+      })
     }
 
-    const res = await promoteDraft({
-      contentItemId: itemId,
-      posts: [{ channelId: post.channelId, text: post.text, dueAt: post.dueAt }],
-    })
+    if (!itemId || !res) {
+      return NextResponse.json({
+        ok: true,
+        approved: true,
+        simulated: false,
+        scheduled: false,
+        message: 'Approved. Buffer would not take a draft for it yet.',
+      })
+    }
 
     return NextResponse.json(
       {
         ok: res.ok,
+        approved: true,
         simulated: false,
         scheduled: res.ok,
         contentItemId: itemId,
         ...(res.ok ? { postId: res.value[0]?.id } : { message: res.message }),
       },
-      { status: res.ok ? 200 : 400 },
+      { status: res.ok ? 200 : 200 },
     )
   }
   return NextResponse.json({ error: 'Unknown action.' }, { status: 400 })
