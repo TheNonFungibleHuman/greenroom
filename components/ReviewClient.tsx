@@ -610,10 +610,21 @@ export default function ReviewClient({ token }: { token: string }) {
               <button
                 className="btn"
                 onClick={() => send('approve')}
-                disabled={busy || approved.has(post.id)}
-                style={{ opacity: busy || approved.has(post.id) ? 0.55 : 1 }}
+                disabled={busy || approved.has(post.id) || Date.parse(post.dueAt) < Date.now()}
+                title={
+                  Date.parse(post.dueAt) < Date.now() && !approved.has(post.id)
+                    ? 'That time has passed — a post cannot be scheduled into the past.'
+                    : undefined
+                }
+                style={{
+                  opacity: busy || approved.has(post.id) || Date.parse(post.dueAt) < Date.now() ? 0.55 : 1,
+                }}
               >
-                {approved.has(post.id) ? 'Approved' : 'Approve'}
+                {approved.has(post.id)
+                  ? 'Approved'
+                  : Date.parse(post.dueAt) < Date.now()
+                    ? 'Missed'
+                    : 'Approve'}
               </button>
             </>
           )}

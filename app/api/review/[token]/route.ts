@@ -1,6 +1,16 @@
 import { NextResponse } from 'next/server'
-import { readShareToken, type SharedPost } from '@/lib/review'
-import { isShareId, appendNote, approvePost, readApprovals, readNotes, readShare } from '@/lib/share-store'
+import { readShareToken, type SharePayload, type SharedPost } from '@/lib/review'
+import {
+  appendNote,
+  approvePost,
+  isShareId,
+  readApprovals,
+  readNotes,
+  readOrgShare,
+  readShare,
+  saveShare,
+  shareIdForOrg,
+} from '@/lib/share-store'
 import { addNote, createDraftItem, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
 import { getSession } from '@/lib/session'
 import { readOrg } from '@/lib/data'
@@ -77,6 +87,7 @@ async function liveOrg(): Promise<string | null> {
  */
 export async function GET(_req: Request, { params }: Ctx) {
   const { token } = await params
+  const url = new URL(_req.url)
 
   /**
    * The cheap half.
@@ -86,13 +97,24 @@ export async function GET(_req: Request, { params }: Ctx) {
    * which is what makes a new post appear on the client's link immediately, and what
    * makes the owner's "Approved" badge instant.
    */
-  const url = new URL(_req.url)
+  // One link per organisation, for life. A week-scoped link folded into it and sends the
+  // reader on, so every address already in somebody's inbox keeps working.
+  let share: SharePayload | null = await readOrgShare(token)
+  if (!share) {
+    const week = isShareId(token) ? await readShare(token) : readShareToken(token)
+    if (!week) return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
+    if (isShareId(token) && week.orgName) {
+      // Fold this week into the permanent link, then go there.
+      await saveShare(week).catch(() => null)
+      return NextResponse.redirect(new URL(`/r/${shareIdForOrg(week.orgName)}`, url.origin))
+    }
+    share = week
+  }
+
   if (url.searchParams.get('light') === '1') {
     if (token === DEMO_SHARE_ID) {
       return NextResponse.json({ ts: demoSharePayload().ts ?? 0, approved: demoApproved(), demo: true })
     }
-    const share = isShareId(token) ? await readShare(token) : readShareToken(token)
-    if (!share) return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
     return NextResponse.json({
       ts: share.ts,
       approved: isShareId(token) ? await readApprovals(token) : [],
@@ -109,13 +131,34 @@ export async function GET(_req: Request, { params }: Ctx) {
     })
   }
 
-  const share = isShareId(token) ? await readShare(token) : readShareToken(token)
-  if (!share) {
-    return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
+  const approvedIds = isShareId(token) ? await readApprovals(token) : []
+
+  /**
+   * What the client is allowed to see.
+   *
+   * Everything still ahead, plus anything already approved. A post whose time has passed
+   * and was never approved cannot be scheduled any more, so showing it would only invite
+   * a click that does nothing.
+   */
+  const now = Date.now()
+  share = {
+    ...share,
+    posts: share.posts.filter(
+      (p) => Date.parse(p.dueAt) >= now || approvedIds.includes(p.id),
+    ),
   }
 
   const threads: Record<string, ReviewNote[]> = {}
   let owner: string | undefined
+
+  // Notes live in our store as well as in Buffer, so the store says which posts even
+  // have a conversation. One link now carries months of posts; reading a Buffer thread
+  // for every one of them would be dozens of requests out of a 525-a-day budget, and
+  // most posts have none.
+  const storedNotes: Record<string, ReviewNote[]> = isShareId(token)
+    ? await readNotes(token).catch(() => ({}) as Record<string, ReviewNote[]>)
+    : {}
+  const withNotes = new Set(Object.keys(storedNotes))
 
   const cached = threadCache.get(token)
   const usingCache = !!cached && Date.now() - cached.at < THREAD_TTL
@@ -126,7 +169,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   } else if (!share.demo) {
     await Promise.all(
       share.posts
-        .filter((p) => p.contentItemId)
+        .filter((p) => p.contentItemId && withNotes.has(p.id))
         .map(async (p) => {
           try {
             threads[p.id] = await listNotes(p.contentItemId!)
@@ -165,7 +208,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   // from the store — so the stored copy is dropped when Buffer already has it. Buffer
   // prefixes a note with its author, so a suffix match is what lines the two up.
   if (isShareId(token)) {
-    const stored = await readNotes(token)
+    const stored = storedNotes
     const norm = (s: string) =>
       s
         .toLowerCase()

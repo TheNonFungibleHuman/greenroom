@@ -120,16 +120,82 @@ export async function saveShareAs(id: string, payload: SharePayload): Promise<bo
 }
 export async function saveShare(payload: SharePayload): Promise<string | null> {
   const id = shareIdFor(payload.orgName, payload.weekOffset)
-  if (r2Enabled()) {
-    const ok = await r2Put(`shares/${id}.json`, JSON.stringify(payload))
-    return ok ? id : null
-  }
-  if (kvEnabled()) {
-    const ok = await kvSetJson(`shares:${id}`, payload)
-    return ok ? id : null
-  }
-  const ok = await putJson(`shares/${id}.json`, payload)
+  // The week's own record is still written: it is how the week knows what it shares, and
+  // it is the source for the organisation-wide merge below.
+  const ok = await writeShare(id, payload)
+  if (ok) await mergeOrgShare(payload).catch(() => false)
   return ok ? id : null
+}
+
+async function writeShare(id: string, payload: SharePayload): Promise<boolean> {
+  if (r2Enabled()) return r2Put(`shares/${id}.json`, JSON.stringify(payload))
+  if (kvEnabled()) return kvSetJson(`shares:${id}`, payload)
+  return putJson(`shares/${id}.json`, payload)
+}
+
+/* ------------------------------------------------------------------ *
+ * One link per organisation, for life.
+ *
+ * A week used to be the unit of sharing, so a new week meant a new address and a post
+ * "vanished" when it was really on the other link. There is now one address per
+ * organisation: everything sent lives on it, and the page's calendar pages through
+ * months rather than weeks.
+ * ------------------------------------------------------------------ */
+
+/** The organisation's permanent link id. */
+export function shareIdForOrg(orgName: string): string {
+  return createHmac('sha256', process.env.SESSION_SECRET ?? 'greenroom')
+    .update(`${orgName}:all`)
+    .digest('base64url')
+    .slice(0, 16)
+}
+
+const orgKey = (orgId: string) => `shares/org-${orgId}.json`
+
+/** Posts older than this fall off the link; the app still holds them. */
+const TWELVE_WEEKS = 12 * 7 * 86_400_000
+
+/** The Monday 00:00 UTC a week offset begins at. */
+function weekStart(offset: number): number {
+  const now = new Date()
+  const dow = (now.getUTCDay() + 6) % 7
+  const monday =
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - dow * 86_400_000
+  return monday + offset * 7 * 86_400_000
+}
+
+/**
+ * Fold one week into the organisation's link.
+ *
+ * The week's own range is replaced rather than merged by id, so deleting a post from the
+ * week also takes it off the link. Everything older than twelve weeks is dropped.
+ */
+async function mergeOrgShare(payload: SharePayload): Promise<boolean> {
+  const orgId = shareIdForOrg(payload.orgName)
+  const existing = await loadJson<SharePayload>(orgKey(orgId)).catch(() => null)
+
+  const start = weekStart(payload.weekOffset)
+  const end = start + 7 * 86_400_000
+  const kept = (existing?.posts ?? []).filter((p) => {
+    const at = Date.parse(p.dueAt)
+    return !(at >= start && at < end)
+  })
+
+  const cutoff = Date.now() - TWELVE_WEEKS
+  const posts = [...kept, ...payload.posts]
+    .filter((p) => Date.parse(p.dueAt) >= cutoff)
+    .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+
+  return storeJson(orgKey(orgId), {
+    ...payload,
+    weekOffset: 0,
+    posts,
+    ts: Date.now(),
+  })
+}
+
+export async function readOrgShare(orgId: string): Promise<SharePayload | null> {
+  return loadJson<SharePayload>(orgKey(orgId)).catch(() => null)
 }
 
 export async function readShare(id: string): Promise<SharePayload | null> {

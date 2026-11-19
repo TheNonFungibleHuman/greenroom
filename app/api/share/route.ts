@@ -2,7 +2,7 @@
 import { randomBytes } from 'crypto'
 import { loadBrand } from '@/lib/data'
 import { createShareToken, type SharePayload, type SharedPost } from '@/lib/review'
-import { readShare, saveShare, saveShareAs } from '@/lib/share-store'
+import { readShare, saveShare, saveShareAs, shareIdForOrg } from '@/lib/share-store'
 import { DEMO_SHARE_ID } from '@/lib/demo-share'
 
 export const runtime = 'nodejs'
@@ -58,7 +58,10 @@ export async function POST(req: Request) {
 
     const id = await saveShare(payload)
     if (id) {
-      return NextResponse.json({ token: id, path: `/r/${id}`, stored: true })
+      // One link per organisation, for life. The week's own record is written so the
+      // merge knows what this week contains; the address handed back is the permanent one.
+      const orgId = shareIdForOrg(brand.orgName)
+      return NextResponse.json({ token: orgId, path: `/r/${orgId}`, stored: true })
     }
 
     const token = createShareToken(payload)
