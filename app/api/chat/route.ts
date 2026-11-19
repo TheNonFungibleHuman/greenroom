@@ -28,6 +28,8 @@ export async function POST(req: Request) {
     message?: string
     focusId?: string
     drafts?: DraftCtx[]
+    /** This week's review link, if one has been made. */
+    link?: string
   }
 
   const message = (body.message ?? '').trim()
@@ -90,6 +92,11 @@ The week so far:
 ${context}
 
 ${focus ? `The post in focus is on ${focus.service} (limit ${fallbackLimit(focus.service)} characters):\n"${focus.text}"` : ''}
+${
+  body.link
+    ? `\nThe review link for this week is ${body.link} . If asked about the link: there is one per week, it never expires, it updates as posts are sent, and only sent posts appear on it. Never invent a different address.`
+    : '\nNo review link has been made for this week yet. Sending a post to review creates one, and it is per week.'
+}
 
 Answer with JSON: {"reply": "<what you say>", "text": "<the rewritten post, or null>"}.
 

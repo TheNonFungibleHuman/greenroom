@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -224,6 +224,10 @@ export default function Week() {
       text: 'This week is empty. I can fill it from your own schedule and your own voice — six slots, four channels.',
     },
   ])
+  /** True once the stored conversation has been read, so the greeting is not saved over it. */
+  const loaded = useRef(false)
+  /** The review link for the week on screen, remembered between visits. */
+  const [linkUrl, setLinkUrl] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -908,19 +912,65 @@ export default function Week() {
    * starts a new chat, and the header button goes back to "Plan with AI".
    */
   useEffect(() => {
-    setThread([
-      {
-        kind: 'agent',
-        id: `hello-${offset}`,
-        at: Date.now(),
-        text:
-          offset === 0
-            ? 'This week is empty. I can fill it from your own schedule and your own voice — six slots, four channels.'
-            : 'Nothing planned for this week yet. Say the word and I will fill it from your schedule.',
-      },
-    ])
+    let cancelled = false
+    loaded.current = false
+
+    const greeting = (link?: string) => {
+      const base =
+        offset === 0
+          ? 'This week is empty. I can fill it from your own schedule and your own voice — six slots, four channels.'
+          : 'Nothing planned for this week yet. Say the word and I will fill it from your schedule.'
+      return link
+        ? `${base}\n\nThis week’s review link is ${link} — one link per week. It never expires, and it updates as you send.`
+        : base
+    }
+
+    let remembered: string | null = null
+    try {
+      const map = JSON.parse(localStorage.getItem('gr-share-links') || '{}') as Record<string, string>
+      remembered = map[String(offset)] ?? null
+    } catch {
+      /* a blocked store only costs the reminder */
+    }
+    setLinkUrl(remembered)
+    setThread([{ kind: 'agent', id: `hello-${offset}`, at: Date.now(), text: greeting(remembered ?? undefined) }])
     setAgentOpen(false)
+
+    // The conversation is kept per week, so coming back does not start it again.
+    ;(async () => {
+      try {
+        const res = await fetch(`/api/thread?offset=${offset}`, { cache: 'no-store' })
+        const body = await res.json()
+        if (!cancelled && Array.isArray(body?.messages) && body.messages.length > 0) {
+          setThread(body.messages as Msg[])
+        }
+      } catch {
+        /* the greeting stands in for a missing thread */
+      } finally {
+        if (!cancelled) loaded.current = true
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
   }, [offset])
+
+  // Save the conversation as it grows. Debounced, because a planning run appends steps
+  // several times a second and each save is a store write.
+  useEffect(() => {
+    if (!loaded.current || thread.length === 0) return
+    const timer = window.setTimeout(() => {
+      fetch('/api/thread', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ offset, messages: thread }),
+      }).catch(() => {
+        /* a lost save costs the history, not the work */
+      })
+    }, 1200)
+    return () => window.clearTimeout(timer)
+  }, [thread, offset])
   // Arriving here is not a request to write. The week opens as the work waiting to be
   // done — its real slots, each one writable — and the agent only starts if you ask
   // it to. Auto-planning on arrival took that choice away.
@@ -1262,6 +1312,15 @@ export default function Week() {
       if (!res.ok) throw new Error(body?.error ?? 'Could not create the link.')
       const url = `${location.origin}${body.path}`
       setShareLink(url)
+      setLinkUrl(url)
+      // One link per week, remembered so the agent can quote it on a later visit.
+      try {
+        const map = JSON.parse(localStorage.getItem('gr-share-links') || '{}') as Record<string, string>
+        map[String(offset)] = url
+        localStorage.setItem('gr-share-links', JSON.stringify(map))
+      } catch {
+        /* a blocked store only costs the reminder */
+      }
       // Remember which calendar this is, so the week can watch it for client notes.
       if (body.token) {
         try {
@@ -1274,7 +1333,7 @@ export default function Week() {
       try {
         await navigator.clipboard.writeText(url)
         flash('Link copied to your clipboard')
-        say(`Link copied. ${posts.length} ${posts.length === 1 ? 'post' : 'posts'} on it. Your client approves in the browser — no Buffer account, and they never see how the drafts were made.`)
+        say(`Link copied. ${posts.length} ${posts.length === 1 ? 'post' : 'posts'} on it. Your client approves in the browser — no Buffer account, and they never see how the drafts were made. This is the link for this week: it never expires, and sending more posts updates the same address.`)
       } catch {
         flash('Link ready — copy it from the agent panel')
         // The panel is a closed drawer; opening it is the difference between "the link
@@ -1301,6 +1360,9 @@ export default function Week() {
         body: JSON.stringify({
           message: text,
           focusId,
+          // So it can answer "where is the link?" with this week's address rather than
+          // inventing one. One per week, permanent, updated as posts are sent.
+          link: linkUrl ?? undefined,
           drafts: drafts.map((d) => ({
             id: d.id,
             service: d.service,
@@ -1448,7 +1510,7 @@ export default function Week() {
               </button>
             )}
             {brand?.accountType === 'client' && (
-              <button className="btn-ghost" data-tour="share" onClick={share} title={Object.keys(items).length === 0 ? 'Send a post to review first — the link carries what is already a draft in Buffer.' : 'Copy a review link for your client'}>
+              <button className="btn-ghost" data-tour="share" onClick={share} title={Object.keys(items).length === 0 ? 'Send a post to review first — the link carries what is already a draft in Buffer.' : 'One link per week. It never expires, and it updates as you send.'}>
                 Share with client
               </button>
             )}
