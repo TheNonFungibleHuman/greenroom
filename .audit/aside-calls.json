@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Sign out, choose personal, connect",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/api/auth/signout');\nawait new Promise(r=>setTimeout(r,7000));\nconsole.log('SIGNED OUT:', await p.evaluate(() => location.pathname));\nawait p.goto(B + '/api/begin?as=personal&next=/who');\nawait new Promise(r=>setTimeout(r,3000));\nconsole.log('PICKED PERSONAL (pre-connect):', await p.evaluate(() => location.pathname));\nawait p.goto(B + '/api/auth/start');\nawait new Promise(r=>setTimeout(r,8000));\nawait p.getByText('I recognize and trust this URL', { exact:false }).first().click({ timeout: 10000 }).catch(()=>{});\nawait new Promise(r=>setTimeout(r,800));\nawait p.getByText('Connect Greenroom', { exact:true }).first().click({ timeout: 10000 }).catch(()=>{});\nawait new Promise(r=>setTimeout(r,24000));\nconst d = await p.evaluate(async () => { const r=await fetch('/api/brand',{cache:'no-store'}); const b=await r.json().catch(()=>null); return { url: location.pathname, status:r.status, type:b?.accountType, org:b?.orgName }; });\nconsole.log('RESULT:', JSON.stringify(d));"
+      "title": "Account type and the switch",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(async () => { const r=await fetch('/api/brand',{cache:'no-store'}); const b=await r.json().catch(()=>null); return { url: location.pathname, status:r.status, type:b?.accountType, org:b?.orgName, bell: [...document.querySelectorAll('button')].some(x=>/^Notifications/.test(x.getAttribute('aria-label')||'')), share: [...document.querySelectorAll('button')].some(x=>/Share with client/i.test(x.textContent||'')) }; });\nconsole.log('ACCOUNT:', JSON.stringify(d));\nawait p.getByText('Account', { exact:true }).first().click({ timeout:8000 }).catch(()=>{});\nawait new Promise(r=>setTimeout(r,9000));\nconst profile = await p.evaluate(() => {\n  const t = document.body.innerText;\n  return { url: location.pathname, switch: /What this account is/i.test(t), current: (t.match(/CURRENT/)||[])[0]||'', client: /Client work/.test(t), personal: /Just me/.test(t) };\n});\nconsole.log('PROFILE:', JSON.stringify(profile));"
     },
-    "timeoutMs": 240000
+    "timeoutMs": 200000
   }
 ]

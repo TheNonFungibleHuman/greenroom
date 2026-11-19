@@ -1,6 +1,6 @@
-import { deleteJson, getJson, putJson } from './share-store'
+﻿import { deleteJson, getJson, putJson } from './share-store'
 import { kvDel, kvEnabled, kvGetJson, kvSetJson } from './kv'
-import { r2Delete, r2Enabled, r2Get, r2Put } from './r2'
+import { r2Delete, r2Enabled, r2Get, r2GetStrict, r2Put } from './r2'
 
 /**
  * Who has connected a Buffer account before.
@@ -26,6 +26,51 @@ export type AccountRecord = {
 const blobKey = (orgId: string) => `accounts/${encodeURIComponent(orgId)}.json`
 const r2Key = (orgId: string) => `accounts/${encodeURIComponent(orgId)}.json`
 const kvKey = (orgId: string) => `accounts:${orgId}`
+
+export type AccountLookup =
+  | { state: 'found'; record: AccountRecord }
+  | { state: 'missing' }
+  | { state: 'unavailable' }
+
+/**
+ * Read the record, and say whether "nothing" means "no account" or "could not ask".
+ *
+ * Sign in needs that difference: it decides whether to create a record. Treating a
+ * dropped request as "never been here" is how a returning account gets filed under
+ * whatever was clicked on the way in.
+ */
+export async function lookupAccount(orgId: string): Promise<AccountLookup> {
+  if (!orgId) return { state: 'missing' }
+
+  let failed = false
+
+  if (r2Enabled()) {
+    try {
+      const raw = await r2GetStrict(r2Key(orgId))
+      if (raw) return { state: 'found', record: JSON.parse(raw) as AccountRecord }
+    } catch {
+      failed = true
+    }
+  }
+
+  if (kvEnabled()) {
+    try {
+      const hit = await kvGetJson<AccountRecord>(kvKey(orgId))
+      if (hit) return { state: 'found', record: hit }
+    } catch {
+      failed = true
+    }
+  }
+
+  try {
+    const blob = await getJson<AccountRecord>(blobKey(orgId))
+    if (blob) return { state: 'found', record: blob }
+  } catch {
+    failed = true
+  }
+
+  return failed ? { state: 'unavailable' } : { state: 'missing' }
+}
 
 export async function readAccount(orgId: string): Promise<AccountRecord | null> {
   if (!orgId) return null

@@ -1,7 +1,7 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { getSession, patchSession } from '@/lib/session'
-import { readAccount, rememberAccount } from '@/lib/accounts'
+import { lookupAccount, rememberAccount } from '@/lib/accounts'
 import { readOrg } from '@/lib/data'
 
 export const runtime = 'nodejs'
@@ -121,7 +121,11 @@ export async function GET(req: Request) {
   const reusedHint = !orgId && !!hintOrg
   if (reusedHint) orgId = hintOrg
 
-  const existing = orgId ? await readAccount(orgId) : null
+  // Three outcomes, not two: found, genuinely absent, or the store could not be asked.
+  const lookup = orgId ? await lookupAccount(orgId) : ({ state: 'missing' } as const)
+  const existing = lookup.state === 'found' ? lookup.record : null
+  const unreadable = lookup.state === 'unavailable'
+
   /**
    * What this account already is, wins.
    *
@@ -135,7 +139,11 @@ export async function GET(req: Request) {
    * silently re-answer it.
    */
   const knownType =
-    existing?.accountType ?? session.accountType ?? (reusedHint ? hintType : undefined)
+    existing?.accountType ??
+    // A choice made on /who only counts when there is no record to contradict it — and
+    // when we are sure there is no record, rather than merely unable to read one.
+    (unreadable ? undefined : session.accountType) ??
+    (reusedHint ? hintType : undefined)
 
   if (session.intent === 'signup' && existing) {
     // Signing up twice is not an error worth a dead end: send them where they meant to go.
@@ -144,11 +152,11 @@ export async function GET(req: Request) {
 
   if (orgId) {
     const accountType = knownType
-    // Write only when we know something. A record that exists is refreshed; a genuine
-    // sign up creates one. A returning sign in whose record could not be read writes
-    // nothing at all — the alternative is inventing a type from a choice made before we
-    // knew who they were, which is exactly the mistake this file is recovering from.
-    if (accountType && (existing || session.intent === 'signup')) {
+    // Refresh an existing record, or create one for an account we are sure is new.
+    // When the store could not be asked, write nothing: a dropped request must not be
+    // read as "never been here" and file them under a click made before we knew who
+    // they were. That is the mistake this file is recovering from.
+    if (accountType && (existing || !unreadable)) {
       await rememberAccount({ orgId, orgName: orgName ?? '', accountType })
     }
   }

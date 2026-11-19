@@ -146,6 +146,21 @@ export async function r2Get(pathname: string): Promise<string | null> {
   }
 }
 
+/**
+ * Like `r2Get`, but tells "not there" apart from "could not ask".
+ *
+ * `r2Get` answering null for both is right when the only consequence is showing nothing.
+ * It is wrong when the answer decides whether a record gets written, because a dropped
+ * request then reads as "this account has never been here".
+ */
+export async function r2GetStrict(pathname: string): Promise<string | null> {
+  if (!r2Enabled()) return null
+  const res = await signedFetch('GET', pathname)
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`R2 read failed (${res.status})`)
+  return await res.text()
+}
+
 export async function r2Delete(pathname: string): Promise<boolean> {
   if (!r2Enabled()) return false
   try {
