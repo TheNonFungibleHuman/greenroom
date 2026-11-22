@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Note pill on the in-review row",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week?w=1');\nawait new Promise(r=>setTimeout(r,15000));\nconst d = await p.evaluate(() => {\n  const rows = [...document.querySelectorAll('.post-row')].map(r => (r.textContent||'').replace(/\\s+/g,' ').trim());\n  const withNote = rows.filter(t => /\\d+ notes?\\b/i.test(t));\n  return { anyNotePill: withNote.length > 0, samples: withNote.slice(0,3), counts: (document.body.innerText.match(/\\d+ planned[^\\n]*/)||[''])[0] };\n});\nconsole.log('PILL:', JSON.stringify(d));"
+      "title": "Which rows carry the pill",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week?w=1');\nawait new Promise(r=>setTimeout(r,16000));\nconst d = await p.evaluate(() => [...document.querySelectorAll('[title*=\"from your client\"]')].map(e => {\n  const row = e.closest('.post-row');\n  return { post: row ? row.getAttribute('data-draft-id') : 'none', pill: e.textContent.trim(), waiting: row ? /Waiting/i.test(row.textContent||'') : null };\n}));\nconsole.log('PILLS:', JSON.stringify(d));"
     },
     "timeoutMs": 200000
   }

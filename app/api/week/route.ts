@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { loadJson, storeJson } from '@/lib/share-store'
 import { readOrg } from '@/lib/data'
 
@@ -20,6 +20,10 @@ export type SavedWeek = {
   drafts: unknown[]
   sent: string[]
   items: Record<string, string>
+  /** Draft ids already promoted to Buffer — the guard against scheduling one twice. */
+  promoted?: string[]
+  /** Draft id to the Buffer post it became, so a post deleted there can be noticed. */
+  bufferPosts?: Record<string, string>
   savedAt: string
 }
 
@@ -53,6 +57,8 @@ export async function POST(req: Request) {
     drafts?: unknown[]
     sent?: string[]
     items?: Record<string, string>
+    promoted?: string[]
+    bufferPosts?: Record<string, string>
   }
 
   const offset = Number(body.offset ?? 0)
@@ -70,6 +76,8 @@ export async function POST(req: Request) {
     drafts: Array.isArray(body.drafts) ? body.drafts : [],
     sent: Array.isArray(body.sent) ? body.sent : [],
     items: body.items && typeof body.items === 'object' ? body.items : {},
+    promoted: Array.isArray(body.promoted) ? body.promoted : [],
+    bufferPosts: body.bufferPosts && typeof body.bufferPosts === 'object' ? body.bufferPosts : {},
     savedAt: new Date().toISOString(),
   }
 

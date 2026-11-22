@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -202,6 +202,16 @@ export default function Week() {
   }
   const [sent, setSent] = useState<Set<string>>(new Set())
   const [items, setItems] = useState<Record<string, string>>({})
+  /**
+   * Draft id → the Buffer post it became.
+   *
+   * Kept so a post deleted in Buffer can be noticed here. Without it the week has no way
+   * to tell "cleared and scheduled" from "cleared and since deleted in Buffer", and it
+   * happily re-promoted one, recreating a post the owner had just removed.
+   */
+  const [bufferPosts, setBufferPosts] = useState<Record<string, string>>({})
+  /** Which row is asking to be deleted twice. */
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [shareLink, setShareLink] = useState<string | null>(null)
   const [shareId, setShareId] = useState<string | null>(null)
   /** A short confirmation at the edge of the screen. The agent panel is too far away
@@ -366,7 +376,12 @@ export default function Week() {
    * stored one — the plan vanished on the next load.
    */
   const serverReadOk = useRef(false)
-  const latestWeek = useRef({ drafts: [] as Draft[], sent: [] as string[], items: {} as Record<string, string> })
+  const latestWeek = useRef({
+    drafts: [] as Draft[],
+    sent: [] as string[],
+    items: {} as Record<string, string>,
+    bufferPosts: {} as Record<string, string>,
+  })
 
   useEffect(() => {
     if (!brand) return
@@ -413,7 +428,7 @@ export default function Week() {
         if (!r.ok) throw new Error('week read failed')
         return r.json()
       })
-      .then((body: { week: { drafts?: unknown[]; sent?: string[]; items?: Record<string, string>; savedAt?: string } | null } | null) => {
+      .then((body: { week: { drafts?: unknown[]; sent?: string[]; items?: Record<string, string>; promoted?: string[]; bufferPosts?: Record<string, string>; savedAt?: string } | null } | null) => {
         if (cancelled) return
         serverReadOk.current = true
         const remote = body?.week
@@ -422,6 +437,12 @@ export default function Week() {
           setDrafts(Array.isArray(remote.drafts) ? (remote.drafts as Draft[]) : [])
           setSent(new Set(Array.isArray(remote.sent) ? remote.sent : []))
           setItems(remote.items && typeof remote.items === 'object' ? remote.items : {})
+          // Promotion is recorded on the account, not in this browser. A fresh browser
+          // used to start with an empty guard and schedule every approved post again.
+          if (Array.isArray(remote.promoted)) {
+            promotedRef.current = new Set(remote.promoted)
+          }
+          setBufferPosts(remote.bufferPosts && typeof remote.bufferPosts === 'object' ? remote.bufferPosts : {})
           try {
             localStorage.setItem(k('gr-week-saved'), remote.savedAt)
           } catch {
@@ -449,11 +470,18 @@ export default function Week() {
   }, [offset, brand, weekScope])
 
   /** Write the week to the account's own copy. Failures are silent by design. */
-  function pushWeek(week: { drafts: Draft[]; sent: string[]; items: Record<string, string> }) {
+  function pushWeek(week: { drafts: Draft[]; sent: string[]; items: Record<string, string>; bufferPosts?: Record<string, string> }) {
     fetch('/api/week', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ offset, drafts: week.drafts, sent: week.sent, items: week.items }),
+      body: JSON.stringify({
+        offset,
+        drafts: week.drafts,
+        sent: week.sent,
+        items: week.items,
+        promoted: [...promotedRef.current],
+        bufferPosts: week.bufferPosts ?? {},
+      }),
     }).catch(() => {
       /* the local copy is still correct */
     })
@@ -463,7 +491,7 @@ export default function Week() {
   // written with the drafts rather than being lost on the next visit.
   useEffect(() => {
     if (!brand) return
-    latestWeek.current = { drafts, sent: [...sent], items }
+    latestWeek.current = { drafts, sent: [...sent], items, bufferPosts }
     try {
       const k = (name: string) => `${name}-${weekScope}-${offset}`
       if (drafts.length) {
@@ -487,11 +515,11 @@ export default function Week() {
     if (loadedKey.current !== `${weekScope}-${offset}`) return
     if (!serverReadOk.current) return
     const timer = window.setTimeout(() => {
-      pushWeek({ drafts: latestWeek.current.drafts, sent: latestWeek.current.sent, items: latestWeek.current.items })
+      pushWeek({ drafts: latestWeek.current.drafts, sent: latestWeek.current.sent, items: latestWeek.current.items, bufferPosts: latestWeek.current.bufferPosts })
     }, 1200)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drafts, sent, items, offset, brand, weekScope])
+  }, [drafts, sent, items, bufferPosts, offset, brand, weekScope])
 
   // The account knows its own review link, so a browser that has never pressed Share
   // still watches for client notes. It used to depend on a remembered id.
@@ -606,6 +634,21 @@ export default function Week() {
           body: JSON.stringify({ action: 'promote', items: rows }),
         })
         if (!res.ok) return
+
+        // Keep the Buffer post id each draft became. It is how a post deleted in Buffer
+        // is noticed later, instead of being recreated on the next sign-in.
+        const done = (await res.json().catch(() => null)) as
+          | { results?: Array<{ draftId?: string; postId?: string }> }
+          | null
+        const made = (done?.results ?? []).filter((r) => r.draftId && r.postId)
+        if (made.length > 0) {
+          setBufferPosts((map) => {
+            const next = { ...map }
+            for (const r of made) next[r.draftId!] = r.postId!
+            return next
+          })
+        }
+
         for (const r of rows) promotedRef.current.add(r.draftId)
         try {
           localStorage.setItem('gr-promoted', JSON.stringify([...promotedRef.current]))
@@ -736,6 +779,34 @@ export default function Week() {
         .sort((a, c) => a.dueAt.localeCompare(c.dueAt)),
     [drafts, sent, approved],
   )
+
+  /**
+   * Cleared posts whose Buffer post is no longer in the account.
+   *
+   * The brand read already lists the account's posts, so this costs nothing extra. It is
+   * bounded by the oldest post in that read: a cleared post from before the window cannot
+   * be checked, so it is never called removed on a guess.
+   */
+  const removedInBuffer = useMemo(() => {
+    const out = new Set<string>()
+    const posts = brand?.posts ?? []
+    if (posts.length === 0) return out
+    const ids = new Set(posts.map((p) => p.id))
+    let oldest = Infinity
+    for (const p of posts) {
+      const at = Date.parse(p.dueAt ?? '')
+      if (Number.isFinite(at) && at < oldest) oldest = at
+    }
+    for (const [draftId, postId] of Object.entries(bufferPosts)) {
+      if (!postId || ids.has(postId)) continue
+      const d = drafts.find((x) => x.id === draftId)
+      if (!d) continue
+      const at = Date.parse(d.dueAt)
+      if (Number.isFinite(oldest) && at < oldest) continue
+      out.add(draftId)
+    }
+    return out
+  }, [brand, bufferPosts, drafts])
 
   /**
    * The week's open slots, as the schedule defines them.
@@ -1936,12 +2007,30 @@ export default function Week() {
                     className="btn-ghost"
                     onClick={(e) => {
                       e.stopPropagation()
+                      // Two taps: a delete that removes the post from Buffer as well is
+                      // not something to do by accident.
+                      if (confirmDelete !== d.id) {
+                        setConfirmDelete(d.id)
+                        window.setTimeout(
+                          () => setConfirmDelete((c) => (c === d.id ? null : c)),
+                          4000,
+                        )
+                        return
+                      }
+                      setConfirmDelete(null)
                       void deleteDraft(d)
                     }}
                     title="Remove this post and its Buffer draft"
-                    style={{ fontSize: 11.5, padding: '4px 10px', flex: '0 0 auto' }}
+                    style={{
+                      fontSize: 11.5,
+                      padding: '4px 10px',
+                      flex: '0 0 auto',
+                      ...(confirmDelete === d.id
+                        ? { background: 'var(--stop)', color: '#fff', borderColor: 'var(--stop)' }
+                        : {}),
+                    }}
                   >
-                    Delete
+                    {confirmDelete === d.id ? 'Confirm' : 'Delete'}
                   </button>
                 </div>
               ))}
@@ -2014,7 +2103,23 @@ export default function Week() {
                     {d.text}
                   </span>
                   <span className="pill">{d.pillar}</span>
-                  {approved.has(d.id) && (
+                  {removedInBuffer.has(d.id) ? (
+                    <span
+                      title="This post was deleted in Buffer. Greenroom kept the record."
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        color: 'var(--ink-muted)',
+                        background: 'var(--surface-2)',
+                        borderRadius: 100,
+                        padding: '3px 8px',
+                        whiteSpace: 'nowrap',
+                        flex: '0 0 auto',
+                      }}
+                    >
+                      Removed in Buffer
+                    </span>
+                  ) : approved.has(d.id) ? (
                     <span
                       title="Your client approved this one"
                       style={{
@@ -2030,7 +2135,7 @@ export default function Week() {
                     >
                       Approved
                     </span>
-                  )}
+                  ) : null}
                   {(clientNotes[d.id]?.length ?? 0) > 0 && (
                     <span
                       title={`${clientNotes[d.id]!.length} note${clientNotes[d.id]!.length === 1 ? '' : 's'} from your client`}
