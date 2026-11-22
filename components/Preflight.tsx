@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import PostPreview from './PostPreview'
@@ -43,6 +43,8 @@ export default function Preflight({
   onClose,
   onSend,
   sendLabel = 'Send to review',
+  /** Where this post already is. A sent post is not a draft waiting to be sent. */
+  postState,
   onUpdate,
   onAddVariant,
 }: {
@@ -58,6 +60,11 @@ export default function Preflight({
   onSend: (draft: Draft) => void
   /** What the send button says. A personal account schedules; a client account sends for review. */
   sendLabel?: string
+  /**
+   * Already sent, or already cleared. The button used to stay lit and only say "already
+   * sent" after a click, which reads as "this will send it again".
+   */
+  postState?: 'in-review' | 'cleared'
   /** Writes an edit back to the week as it happens, so closing the dialog does not
    *  throw the edit away. Adding an image used to be lost the moment you left. */
   onUpdate?: (patch: Partial<Draft>) => void
@@ -690,12 +697,17 @@ export default function Preflight({
           <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
             <button
               className="btn"
-              disabled={blocked}
+              disabled={blocked || !!postState}
               onClick={() => onSend({ ...draft, text, chars: text.length, imageUrl: imageUrl || undefined })}
-              style={{ width: '100%', opacity: blocked ? 0.45 : 1, cursor: blocked ? 'not-allowed' : 'pointer' }}
+              style={{
+                width: '100%',
+                opacity: blocked || postState ? 0.55 : 1,
+                cursor: blocked || postState ? 'not-allowed' : 'pointer',
+              }}
             >
-              {sendLabel}
-            </button>            {needsImage && (
+              {postState === 'cleared' ? 'Cleared' : postState === 'in-review' ? 'In review' : sendLabel}
+            </button>
+            {needsImage && (
               <>
                 {/* A proper second button, not a link. For a text-first post this is the
                     normal path, and it used to look like a disclaimer under a dead button. */}

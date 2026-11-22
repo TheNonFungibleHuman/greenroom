@@ -2180,6 +2180,15 @@ export default function Week() {
           channels={brand.channels}
           queued={queued}
           atLimit={atLimit}
+          // Already sent? Say so on the button. It stayed lit before and only explained
+          // itself after a click, which reads as "this will send it again".
+          postState={
+            approved.has(preflight.id)
+              ? 'cleared'
+              : sent.has(preflight.id)
+                ? 'in-review'
+                : undefined
+          }
           notes={
             (clientNotes[preflight.id]?.length ?? 0) > 0
               ? clientNotes[preflight.id]
