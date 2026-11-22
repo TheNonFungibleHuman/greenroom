@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Repair the account type",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,9000));\nawait p.goto(B + '/api/begin?as=client&next=/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(async () => {\n  const b = await (await fetch('/api/brand',{cache:'no-store'})).json().catch(()=>null);\n  const n = await (await fetch('/api/notifications',{cache:'no-store'})).json().catch(()=>null);\n  const rail = document.body.innerText.match(/(Client work|Personal)/);\n  return { type: b?.accountType, bellApi: n?.client, rail: rail ? rail[0] : '', bell: [...document.querySelectorAll('button')].some(x=>/^Notifications/.test(x.getAttribute('aria-label')||'')) };\n});\nconsole.log('FIXED:', JSON.stringify(d));"
+      "title": "POST persists, and can be undone",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nconst signIn = async () => {\n  await p.goto(B + '/api/auth/start');\n  await new Promise(r=>setTimeout(r,8000));\n  await p.getByText('I recognize and trust this URL', { exact:false }).first().click({ timeout: 10000 }).catch(()=>{});\n  await new Promise(r=>setTimeout(r,800));\n  await p.getByText('Connect Greenroom', { exact:true }).first().click({ timeout: 10000 }).catch(()=>{});\n  await new Promise(r=>setTimeout(r,22000));\n  return p.evaluate(async () => (await (await fetch('/api/brand',{cache:'no-store'})).json().catch(()=>null))?.accountType);\n};\nawait new Promise(r=>setTimeout(r,1200));\nconsole.log('1 SIGN IN:', await signIn());\nconst posted = await p.evaluate(async () => { const r = await fetch('/api/begin?as=personal', { method:'POST' }); return { status: r.status, body: (await r.text()).slice(0,80) }; });\nconsole.log('2 POST personal:', JSON.stringify(posted));\nawait p.goto(B + '/api/auth/signout');\nawait new Promise(r=>setTimeout(r,6000));\nconsole.log('3 SIGN IN (expect personal):', await signIn());\nconst back = await p.evaluate(async () => { const r = await fetch('/api/begin?as=client', { method:'POST' }); return r.status; });\nconsole.log('4 POST client:', back);\nawait p.goto(B + '/api/auth/signout');\nawait new Promise(r=>setTimeout(r,6000));\nconsole.log('5 SIGN IN (expect client):', await signIn());"
     },
-    "timeoutMs": 200000
+    "timeoutMs": 300000
   }
 ]

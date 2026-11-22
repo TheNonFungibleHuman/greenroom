@@ -1,4 +1,4 @@
-﻿import type { Metadata } from 'next'
+import type { Metadata } from 'next'
 import Logo from '@/components/Logo'
 import RateLimitNotice from '@/components/RateLimitNotice'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
@@ -75,26 +75,46 @@ export default function SignUp() {
           </p>
 
           <div className="au-choices">
-            <a className="au-choice" href="/api/begin?as=personal&intent=signup&next=/api/auth/start">
-              <div className="n">Just me</div>
-              <div className="d">
-                You write and you publish. Greenroom plans the week and you approve it yourself.
-              </div>
-              <div className="go">
-                Continue to Buffer <span aria-hidden>→</span>
-              </div>
-            </a>
+            {/* Forms, not links: this writes to the session, and a GET that writes can be
+                fired by a prefetch or a stray URL. */}
+            <form method="post" action="/api/begin" style={{ display: 'contents' }}>
+              <input type="hidden" name="as" value="personal" />
+              <input type="hidden" name="intent" value="signup" />
+              <input type="hidden" name="next" value="/api/auth/start" />
+              <button
+                type="submit"
+                className="au-choice"
+                style={{ width: '100%', textAlign: 'left', background: 'transparent', color: 'inherit', border: 0, font: 'inherit', cursor: 'pointer' }}
+              >
+                <div className="n">Just me</div>
+                <div className="d">
+                  You write and you publish. Greenroom plans the week and you approve it yourself.
+                </div>
+                <div className="go">
+                  Continue to Buffer <span aria-hidden>→</span>
+                </div>
+              </button>
+            </form>
 
-            <a className="au-choice" href="/api/begin?as=client&intent=signup&next=/api/auth/start">
-              <div className="n">A client</div>
-              <div className="d">
-                Somebody else approves. You send them a link, they comment and sign off without a
-                Buffer account.
-              </div>
-              <div className="go">
-                Continue to Buffer <span aria-hidden>→</span>
-              </div>
-            </a>
+            <form method="post" action="/api/begin" style={{ display: 'contents' }}>
+              <input type="hidden" name="as" value="client" />
+              <input type="hidden" name="intent" value="signup" />
+              <input type="hidden" name="next" value="/api/auth/start" />
+              <button
+                type="submit"
+                className="au-choice"
+                style={{ width: '100%', textAlign: 'left', background: 'transparent', color: 'inherit', border: 0, font: 'inherit', cursor: 'pointer' }}
+              >
+                <div className="n">A client</div>
+                <div className="d">
+                  Somebody else approves. You send them a link, they comment and sign off without a
+                  Buffer account.
+                </div>
+                <div className="go">
+                  Continue to Buffer <span aria-hidden>→</span>
+                </div>
+              </button>
+            </form>
           </div>
 
           <p className="au-fine">

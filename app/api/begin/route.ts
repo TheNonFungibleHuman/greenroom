@@ -1,20 +1,34 @@
-﻿import { NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { getSession, patchSession } from '@/lib/session'
 import { readAccount, rememberAccount } from '@/lib/accounts'
 
 export const runtime = 'nodejs'
 
-/** Records the personal/client decision and moves on. */
-export async function GET(req: Request) {
+/**
+ * Records the personal/client decision.
+ *
+ * **POST only, deliberately.** This used to be a GET reachable from `/who` and `/signup`,
+ * which is wrong twice over: a GET is supposed to be safe, and Next prefetches links — so
+ * a card could be "chosen" by a browser tidying up, and any URL that got followed re-filed
+ * the workspace. Reading never writes. The screens that need this submit a form.
+ *
+ * Nothing is persisted unless the account is already connected: before OAuth we do not
+ * know who this is, so the choice is a session note the callback reads on the way back.
+ */
+export async function POST(req: Request) {
   const url = new URL(req.url)
-  const as = url.searchParams.get('as')
-  const intentParam = url.searchParams.get('intent')
-  const next = url.searchParams.get('next') ?? '/reading'
+  const form = await req.formData().catch(() => null)
+  const pick = (key: string): string | null =>
+    (form?.get(key) as string | null) ?? url.searchParams.get(key)
+
+  const as = pick('as')
+  const intent = pick('intent')
+  const next = pick('next') ?? '/reading'
 
   if (as && as !== 'personal' && as !== 'client') {
     return NextResponse.json({ error: 'as must be personal or client' }, { status: 400 })
   }
-  if (as === null && intentParam !== 'signin') {
+  if (as === null && intent !== 'signin') {
     // Sign up must know what it is signing up for before it connects; sign in does not
     // ask, because the answer is already on file.
     return NextResponse.json({ error: 'as must be personal or client' }, { status: 400 })
@@ -24,19 +38,12 @@ export async function GET(req: Request) {
 
   await patchSession({
     ...(as ? { accountType: as as 'personal' | 'client' } : {}),
-    ...(intentParam === 'signup' || intentParam === 'signin' ? { intent: intentParam } : {}),
+    ...(intent === 'signup' || intent === 'signin' ? { intent } : {}),
   })
 
-  /**
-   * Moving a *connected* account between personal and client is a decision about the
-   * account, so it belongs on the account — but it is not done from a URL.
-   *
-   * This used to persist here, and a GET is not a decision: any link, any redirect, any
-   * scripted navigation could re-file somebody's workspace and it would stick for every
-   * future sign-in. That is how this account ended up personal. Only `POST` changes it
-   * now; `GET` is the pre-connect choice, which the callback reads from the session.
-   */
-  if (as && session.orgId && req.method === 'POST') {
+  // A connected account's type belongs to the account, not to this browser — but only a
+  // submit changes it, never a visit.
+  if (as && session.orgId) {
     const known = await readAccount(session.orgId)
     await rememberAccount({
       orgId: session.orgId,
@@ -45,11 +52,6 @@ export async function GET(req: Request) {
     })
   }
 
-  if (req.method === 'POST') return NextResponse.json({ ok: true, accountType: as ?? session.accountType })
-  return NextResponse.redirect(new URL(next, url.origin))
-}
-
-/** Changes what a connected account is. Deliberate, and only from Account. */
-export async function POST(req: Request) {
-  return GET(req)
+  // 303 so the browser follows with a GET: whatever happens next must not re-post.
+  return NextResponse.redirect(new URL(next, url.origin), 303)
 }

@@ -1,4 +1,4 @@
-﻿import type { Metadata } from 'next'
+import type { Metadata } from 'next'
 import Logo from '@/components/Logo'
 import RateLimitNotice from '@/components/RateLimitNotice'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
@@ -89,9 +89,18 @@ export default async function SignIn({
             </div>
           )}
 
-          <a className="go" href="/api/begin?intent=signin&next=/api/auth/start">
-            Connect Buffer <span aria-hidden>→</span>
-          </a>
+          {/* A form, not a link: it writes to the session. */}
+          <form method="post" action="/api/begin">
+            <input type="hidden" name="intent" value="signin" />
+            <input type="hidden" name="next" value="/api/auth/start" />
+            <button
+              type="submit"
+              className="go"
+              style={{ background: 'transparent', border: 0, font: 'inherit', cursor: 'pointer', padding: 0 }}
+            >
+              Connect Buffer <span aria-hidden>→</span>
+            </button>
+          </form>
 
           <p className="au-alt">
             Buffer handles the password. Greenroom only receives the access it needs to read the
