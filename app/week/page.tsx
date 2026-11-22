@@ -1,9 +1,9 @@
-'use client'
+﻿'use client'
+
+import { refreshThen } from '@/lib/refresh-session'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Logo from '@/components/Logo'
-import WorkspaceNav from '@/components/WorkspaceNav'
 import Curtain from '@/components/Curtain'
 import Tour from '@/components/Tour'
 import { POST_TOUR_KEY, postTour, weekTour, weekTourKey } from '@/lib/tour'
@@ -26,8 +26,6 @@ function readBrief() {
     return undefined
   }
 }
-import ThemeSwitcher from '@/components/ThemeSwitcher'
-import { platform } from '@/lib/platforms'
 import { readBrand, saveBrand, mixOf } from '@/lib/client-store'
 import type { Brand } from '@/lib/data'
 
@@ -933,7 +931,7 @@ export default function Week() {
             schedule: readSchedule(),
           }),
         })
-        if (res.status === 401) return router.replace('/api/auth/refresh?next=/week')
+        if (res.status === 401) return refreshThen('/week')
         const body = await res.json()
         if (!res.ok) throw new Error(body?.message ?? 'Could not plan this week.')
         const got: Draft[] = body.drafts ?? []
@@ -1104,7 +1102,7 @@ export default function Week() {
           drafts: [{ id: d.id, channelId: d.channelId, text: d.text, dueAt: d.dueAt, pillar: d.pillar, imageUrl: d.imageUrl }],
         }),
       })
-      if (draftRes.status === 401) return router.replace('/api/auth/refresh?next=/week')
+      if (draftRes.status === 401) return refreshThen('/week')
       const draftBody = await draftRes.json()
       const item = draftBody.results?.[0]
       if (!item || item.message) {
@@ -1208,7 +1206,7 @@ export default function Week() {
         })
         if (draftRes.status === 401) {
           setSchedulingWeek(false)
-          return router.replace('/api/auth/refresh?next=/week')
+          return refreshThen('/week')
         }
         const draftBody = await draftRes.json()
         const item = draftBody.results?.[0]

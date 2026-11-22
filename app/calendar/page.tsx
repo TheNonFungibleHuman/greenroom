@@ -1,8 +1,6 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import Logo from '@/components/Logo'
 import Rail from '@/components/Rail'
 import PlatformIcon from '@/components/PlatformIcon'
 import PostPreview from '@/components/PostPreview'
@@ -30,7 +28,6 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
  */
 export default function Calendar() {
   const [railOpen, setRailOpen] = useState(true)
-  const router = useRouter()
   const [brand, setBrand] = useState<Brand | null>(null)
   const [cursor, setCursor] = useState(() => {
     const d = new Date()

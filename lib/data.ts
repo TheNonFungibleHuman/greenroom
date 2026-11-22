@@ -1,4 +1,4 @@
-﻿import { BufferError, getAllPosts, getAccount, getChannels, getChannelsAndPosts, getPosts, type Channel, type Post } from './buffer'
+﻿import { BufferError, getAllPosts, getAccount, getChannels, getChannelsAndPosts, type Channel, type Post } from './buffer'
 import { getSession } from './session'
 import { seedFor, seedPosts, seedChannels, type AccountBrief, type Pillar } from './seed'
 import { classifyPillars, describeAccount, heuristicPillar } from './ai'

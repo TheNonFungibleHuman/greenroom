@@ -1,5 +1,7 @@
 ﻿'use client'
 
+import { refreshThen } from '@/lib/refresh-session'
+
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import StepShell from '@/components/StepShell'
@@ -54,7 +56,7 @@ export default function Voice() {
     let cancelled = false
     fetch('/api/voice', { cache: 'no-store' })
       .then(async (res) => {
-        if (res.status === 401) return router.replace('/api/auth/refresh?next=/voice')
+        if (res.status === 401) return refreshThen('/voice')
         const body = await res.json()
         if (!res.ok) throw new Error(body?.message ?? 'Could not read your writing.')
         if (cancelled) return
@@ -265,15 +267,6 @@ function Trait({ k, v }: { k: string; v: string }) {
   )
 }
 
-const shell: React.CSSProperties = {
-  minHeight: '100svh',
-  display: 'flex',
-  flexDirection: 'column',
-  padding: '28px 36px',
-}
-const head: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between' }
-const step: React.CSSProperties = { fontSize: 12.5, color: 'var(--ink-subtle)' }
-const center: React.CSSProperties = { flex: 1, display: 'grid', placeItems: 'center', padding: '20px 0' }
 const h1: React.CSSProperties = { fontSize: 'clamp(30px, 3.4vw, 38px)', fontWeight: 600, letterSpacing: '-0.035em', lineHeight: 1.1 }
 const sub: React.CSSProperties = { fontSize: 15, lineHeight: 1.55, color: 'var(--ink-muted)', maxWidth: '58ch' }
 const label: React.CSSProperties = {

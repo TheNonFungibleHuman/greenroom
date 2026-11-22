@@ -12,8 +12,11 @@ export const dynamic = 'force-dynamic'
  * organisation has connected before stays, so signing in again is recognised as
  * returning rather than treated as a stranger. Deleting the account is a separate
  * action with its own route and its own warning.
+ *
+ * **POST only.** Signing out changes state, and a GET is supposed to be safe: a
+ * prefetch, a link preview or a back button must not end somebody's session.
  */
-export async function GET(req: Request) {
+export async function POST(req: Request) {
   const url = new URL(req.url)
 
   // Leaving is the one moment the server certainly knows who this browser is, and it
@@ -36,5 +39,6 @@ export async function GET(req: Request) {
   }
 
   await clearSession()
-  return NextResponse.redirect(new URL('/', url.origin))
+  // 303 so a follow-up is a GET, never a repeat of the POST.
+  return NextResponse.redirect(new URL('/', url.origin), 303)
 }

@@ -9,7 +9,8 @@ const THEMES = [
   { id: 'cardboard', label: 'Cardboard', ground: '#C6AE86', accent: '#1F3A5F' },
 ] as const
 
-export default function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
+/** compact is kept in the signature for callers; the switcher looks the same either way. */
+export default function ThemeSwitcher(_: { compact?: boolean }) {
   const [theme, setTheme] = useState<string>('stage')
 
   useEffect(() => {

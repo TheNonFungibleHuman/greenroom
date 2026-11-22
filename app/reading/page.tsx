@@ -1,4 +1,6 @@
-'use client'
+﻿'use client'
+
+import { refreshThen } from '@/lib/refresh-session'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -56,7 +58,7 @@ export default function Reading() {
         if (cancelled) return
 
         if (res.status === 401) {
-          router.replace('/api/auth/refresh?next=/reading')
+          refreshThen('/reading')
           return
         }
         if (res.status === 403) {
@@ -343,16 +345,3 @@ const chip: React.CSSProperties = {
   padding: '4px 11px',
 }
 
-const field: React.CSSProperties = {
-  width: '100%',
-  background: 'var(--surface)',
-  border: '1px solid var(--line)',
-  borderRadius: 9,
-  padding: '10px 12px',
-  fontSize: 14,
-  lineHeight: 1.55,
-  color: 'var(--ink)',
-  outline: 'none',
-  fontFamily: 'inherit',
-  resize: 'vertical',
-}

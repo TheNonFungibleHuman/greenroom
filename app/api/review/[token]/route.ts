@@ -1,4 +1,4 @@
-﻿import { NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { readShareToken, type SharePayload, type SharedPost } from '@/lib/review'
 import {
   appendNote,
@@ -106,8 +106,14 @@ export async function GET(_req: Request, { params }: Ctx) {
     if (isShareId(token) && week.orgName) {
       // Fold this week into the permanent link, then answer from there. The redirect
       // stays inside /api so a fetch that follows it still receives JSON, not a page.
-      await saveShare(week).catch(() => null)
-      return NextResponse.redirect(new URL(`/api/review/${shareIdForOrg(week.orgName)}`, url.origin))
+      //
+      // Only when there is nothing to fold into: this is a GET, and once the migration
+      // has happened for this account it must be read-only — the same request repeated
+      // has to leave the store exactly as it found it.
+      const permanentId = shareIdForOrg(week.orgName)
+      const already = await readOrgShare(permanentId).catch(() => null)
+      if (!already) await saveShare(week).catch(() => null)
+      return NextResponse.redirect(new URL(`/api/review/${permanentId}`, url.origin))
     }
     share = week
   }

@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PlatformIcon from '@/components/PlatformIcon'
@@ -183,13 +183,6 @@ export default function ReviewClient({ token }: { token: string }) {
     () => (data ? [{ name: data.owner, role: 'Studio' }] : []),
     [data],
   )
-
-  function onNoteChange(value: string, caret: number) {
-    setNote(value)
-    // Buffer needs no mention to attach a note to the item, and an @ the client did not
-    // ask for is clutter in their own comment.
-    setMentionOpen(false)
-  }
 
   function insertMention(name: string) {
     const el = noteRef.current

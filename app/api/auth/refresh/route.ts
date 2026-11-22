@@ -1,30 +1,24 @@
 import { NextResponse } from 'next/server'
-import { getSession, patchSession } from '@/lib/session'
 import { refreshAccessToken } from '@/lib/buffer'
 
 export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
 
 /**
- * Refreshes the access token and carries on.
+ * Renews the access token.
  *
- * The exchange itself lives in `lib/buffer` (`refreshAccessToken`), because the server
- * side needs it too: an expired token used to make every write fail until the person
- * signed in again, and a redirect cannot help a request that is already running.
+ * **POST only.** Refresh tokens are single-use and rotating, so a refresh is destructive:
+ * spend one twice and the grant is revoked. As a GET it could be fired by a prefetch, a
+ * link preview, or two tabs racing — any of which would silently end the connection.
+ * Reading never renews; this is an action.
+ *
+ * The exchange itself lives in `lib/buffer`, because server-side requests need it too.
  */
-export async function GET(req: Request) {
-  const url = new URL(req.url)
-  const next = url.searchParams.get('next') ?? '/week'
-  const session = await getSession()
-
-  if (!session.tokens?.refresh) {
-    return NextResponse.redirect(new URL('/api/auth/start', url.origin))
+export async function POST() {
+  const ok = await refreshAccessToken()
+  if (!ok) {
+    // The grant is gone. The caller navigates to consent; nothing else here can fix it.
+    return NextResponse.json({ ok: false, reauth: true }, { status: 401 })
   }
-
-  if (!(await refreshAccessToken())) {
-    // The grant is gone. Sending them back through consent is the only honest path.
-    await patchSession({ tokens: undefined })
-    return NextResponse.redirect(new URL('/api/auth/start', url.origin))
-  }
-
-  return NextResponse.redirect(new URL(next, url.origin))
+  return NextResponse.json({ ok: true })
 }

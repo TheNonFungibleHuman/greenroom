@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { createHash, randomBytes } from 'crypto'
 import { base64url, patchSession } from '@/lib/session'
 
@@ -9,7 +9,7 @@ export const runtime = 'nodejs'
  * including confidential ones, so the verifier is generated here and kept in the
  * encrypted session — it never touches the browser.
  */
-export async function GET(req: Request) {
+export async function GET(_req: Request) {
   const clientId = process.env.BUFFER_CLIENT_ID
   const redirectUri = process.env.REDIRECT_URI
   if (!clientId || !redirectUri) {

@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -101,8 +101,14 @@ export default function Profile() {
   }
 
   /** End the session. The account, the connected-before record and the local setup stay. */
-  function signOut() {
-    window.location.href = '/api/auth/signout'
+  async function signOut() {
+    // POST, because ending a session changes state — a prefetch of a GET must not do it.
+    try {
+      await fetch('/api/auth/signout', { method: 'POST' })
+    } catch {
+      /* still navigate: the session cookie is the thing that matters */
+    }
+    window.location.href = '/'
   }
 
   /** The destructive one. Only this makes the account new again. */

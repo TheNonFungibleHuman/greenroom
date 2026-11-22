@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -294,9 +294,5 @@ export default function Pillars() {
   )
 }
 
-const shell: React.CSSProperties = { minHeight: '100svh', display: 'flex', flexDirection: 'column', padding: '28px 36px' }
-const head: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between' }
-const step: React.CSSProperties = { fontSize: 12.5, color: 'var(--ink-subtle)' }
-const center: React.CSSProperties = { flex: 1, display: 'grid', placeItems: 'center', padding: '20px 0' }
 const h1: React.CSSProperties = { fontSize: 'clamp(28px, 3.2vw, 36px)', fontWeight: 600, letterSpacing: '-0.035em', lineHeight: 1.1 }
 const sub: React.CSSProperties = { fontSize: 15, lineHeight: 1.55, color: 'var(--ink-muted)', maxWidth: '58ch' }
