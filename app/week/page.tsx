@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -1523,8 +1523,7 @@ export default function Week() {
                   lineHeight: 1.5,
                 }}
               >
-                Showing what was last read — Greenroom could not reach your Buffer account just now.
-                Reload to try again.
+                Syncing with Buffer — showing what was last read. This clears on its own.
               </p>
             )}
           </div>

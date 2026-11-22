@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Which rows carry the pill",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week?w=1');\nawait new Promise(r=>setTimeout(r,16000));\nconst d = await p.evaluate(() => [...document.querySelectorAll('[title*=\"from your client\"]')].map(e => {\n  const row = e.closest('.post-row');\n  return { post: row ? row.getAttribute('data-draft-id') : 'none', pill: e.textContent.trim(), waiting: row ? /Waiting/i.test(row.textContent||'') : null };\n}));\nconsole.log('PILLS:', JSON.stringify(d));"
+      "title": "Delete asks twice, week still renders",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week?w=1');\nawait new Promise(r=>setTimeout(r,15000));\nconst before = await p.evaluate(() => (document.body.innerText.match(/\\d+ planned[^\\n]*/)||[''])[0]);\nconst step1 = await p.evaluate(() => {\n  const b = [...document.querySelectorAll('button')].find(x => /^Delete$/i.test((x.textContent||'').trim()));\n  if (!b) return 'no delete button';\n  b.click();\n  return 'clicked once';\n});\nawait new Promise(r=>setTimeout(r,1200));\nconst step2 = await p.evaluate(() => {\n  const b = [...document.querySelectorAll('button')].find(x => /^Confirm$/i.test((x.textContent||'').trim()));\n  return { confirmShown: !!b, counts: (document.body.innerText.match(/\\d+ planned[^\\n]*/)||[''])[0] };\n});\nconsole.log('BEFORE:', before);\nconsole.log('FIRST CLICK:', step1);\nconsole.log('AFTER:', JSON.stringify(step2));"
     },
     "timeoutMs": 200000
   }
