@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -539,7 +539,9 @@ export default function Week() {
     pullApprovals()
     pullNotes()
     const fast = window.setInterval(pullApprovals, 5_000)
-    const slow = window.setInterval(pullNotes, 120_000)
+    // Notes come from a cached read, so this is cheap: a note left on the link shows up
+    // on the week within half a minute instead of two.
+    const slow = window.setInterval(pullNotes, 30_000)
     return () => {
       cancelled = true
       window.clearInterval(fast)
@@ -1891,6 +1893,23 @@ export default function Week() {
                     {d.text}
                   </button>
                   <span className="pill">{d.pillar}</span>
+                  {(clientNotes[d.id]?.length ?? 0) > 0 && (
+                    <span
+                      title={`${clientNotes[d.id]!.length} note${clientNotes[d.id]!.length === 1 ? '' : 's'} from your client`}
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        color: 'var(--accent-ink)',
+                        background: 'var(--accent)',
+                        borderRadius: 100,
+                        padding: '3px 8px',
+                        whiteSpace: 'nowrap',
+                        flex: '0 0 auto',
+                      }}
+                    >
+                      {clientNotes[d.id]!.length} {clientNotes[d.id]!.length === 1 ? 'note' : 'notes'}
+                    </span>
+                  )}
                   <span
                     title="A Buffer draft, waiting on your client"
                     style={{

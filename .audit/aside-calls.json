@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Approve a post in this week",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,13000));\nconst before = await p.evaluate(() => (document.body.innerText.match(/\\d+ planned[^\\n]*/)||[''])[0]);\nconsole.log('BEFORE:', before);\nconst d = await p.evaluate(async () => {\n  const id = localStorage.getItem('gr-share-id');\n  const sent = JSON.parse(localStorage.getItem('gr-week-sent-my-organization-0') || '[]');\n  const days = JSON.parse(localStorage.getItem('gr-week-drafts-my-organization-0') || '[]');\n  const target = sent[0];\n  if (!target) return { sent, note: 'nothing sent this week' };\n  const r = await fetch('/api/review/' + id, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'approve', postId: target }) });\n  return { sent, target, status: r.status, body: (await r.text()).slice(0,140) };\n});\nconsole.log('APPROVED:', JSON.stringify(d));\nawait new Promise(r=>setTimeout(r,8000));\nconst after = await p.evaluate(() => ({ counts: (document.body.innerText.match(/\\d+ planned[^\\n]*/)||[''])[0], cleared: /CLEARED/i.test(document.body.innerText) }));\nconsole.log('AFTER:', JSON.stringify(after));"
+      "title": "Check week 1 for the note pill",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week?w=1');\nawait new Promise(r=>setTimeout(r,14000));\nconst d = await p.evaluate(async () => {\n  const id = localStorage.getItem('gr-share-id');\n  const full = await (await fetch('/api/review/' + id, { cache:'no-store' })).json().catch(()=>null);\n  const threads = full?.threads || {};\n  const texts = Object.fromEntries((full?.posts||[]).map(x=>[x.id, String(x.text).slice(0,34)]));\n  const rows = [...document.querySelectorAll('.post-row')].map(r => ({ id: r.getAttribute('data-draft-id'), text: (r.textContent||'').replace(/\\s+/g,' ').trim().slice(0,60) }));\n  return { notePill: /\\d+ notes?/i.test(document.body.innerText), threads: Object.fromEntries(Object.entries(threads).map(([k,v])=>[k,(v||[]).length])), texts, rows };\n});\nconsole.log('WEEK1:', JSON.stringify(d));"
     },
-    "timeoutMs": 220000
+    "timeoutMs": 200000
   }
 ]
