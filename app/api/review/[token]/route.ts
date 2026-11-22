@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { readShareToken, type SharePayload, type SharedPost } from '@/lib/review'
 import {
   appendNote,
@@ -309,7 +309,20 @@ async function handlePost(req: Request, { params }: Ctx) {
     return NextResponse.json({ error: 'Unknown action.' }, { status: 400 })
   }
 
-  const share = isShareId(token) ? await readShare(token) : readShareToken(token)
+  // The link may be the organisation's permanent address, or a week address minted before
+  // there was one. Both have to work — and the write belongs to the permanent address, or
+  // the owner's week looks in one place while the note landed in another.
+  const orgShare = await readOrgShare(token).catch(() => null)
+  const weekShare = orgShare
+    ? null
+    : isShareId(token)
+      ? await readShare(token)
+      : readShareToken(token)
+  const share = orgShare ?? weekShare
+  if (!share) return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
+
+  /** Where this link's notes and approvals are filed. */
+  const storeId = orgShare ? token : share.orgName ? shareIdForOrg(share.orgName) : token
   if (!share) {
     return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
   }
@@ -363,9 +376,9 @@ async function handlePost(req: Request, { params }: Ctx) {
     // Store it first: the owner's week reads this to show that a note is waiting, and
     // it is the record of the conversation if Buffer is unreachable.
     if (isShareId(token)) {
-      await appendNote(token, { postId: post.id, authorName: label, text })
+      await appendNote(storeId, { postId: post.id, authorName: label, text })
       // The cached thread predates this note; drop it so the next read is the truth.
-      threadCache.delete(token)
+      threadCache.delete(storeId)
     }
 
     const orgId = await liveOrg()
@@ -445,8 +458,8 @@ async function handlePost(req: Request, { params }: Ctx) {
     // Record it whatever else happens. With no live Buffer session the promotion is
     // simulated, but the client still approved and the owner still has to be told.
     if (isShareId(token)) {
-      await approvePost(token, post.id)
-      threadCache.delete(token)
+      await approvePost(storeId, post.id)
+      threadCache.delete(storeId)
     }
 
     const orgId = await liveOrg()

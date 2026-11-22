@@ -2,9 +2,9 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Old link in a browser tab",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/r/16Rjpn_YCqSyNWKD');\nawait new Promise(r=>setTimeout(r,9000));\nconst first = await p.evaluate(() => ({ path: location.pathname, text: document.body.innerText.replace(/\\n+/g,' | ').slice(0,120) }));\nconsole.log('AFTER OLD LINK:', JSON.stringify(first));\nawait p.goto(B + '/r/FFIIkpkt4EqG8LGN');\nawait new Promise(r=>setTimeout(r,9000));\nconst second = await p.evaluate(() => ({ path: location.pathname, text: document.body.innerText.replace(/\\n+/g,' | ').slice(0,140) }));\nconsole.log('ORG LINK:', JSON.stringify(second));"
+      "title": "Reproduce: note on the org link",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,11000));\nconst d = await p.evaluate(async () => {\n  const orgId = localStorage.getItem('gr-share-id');\n  const full = await (await fetch('/api/review/' + orgId, { cache:'no-store' })).json().catch(() => null);\n  const host = document.body.innerText.match(/\\d+ planned[^\\n]*/);\n  const post = full && full.posts && full.posts[0];\n  let noteStatus = null, noteBody = null;\n  if (post) {\n    const r = await fetch('/api/review/' + orgId, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'comment', postId: post.id, text:'Probe note.', clientName:'Client' }) });\n    noteStatus = r.status; noteBody = (await r.text()).slice(0,120);\n  }\n  return { orgId, week: host ? host[0] : '', posts: full ? full.posts.length : null, approved: full ? full.approved : null, firstPost: post ? post.id : null, noteStatus, noteBody };\n});\nconsole.log('PROBE:', JSON.stringify(d));"
     },
-    "timeoutMs": 200000
+    "timeoutMs": 220000
   }
 ]
