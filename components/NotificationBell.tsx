@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -173,8 +173,10 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
     }
   }
 
-  // A personal account has nobody to hear from, so it gets no bell at all.
-  if (isClient !== true) return null
+  // A personal account has nobody to hear from, so it gets no bell at all — but only
+  // once we know that. Waiting for the answer used to render nothing at all, so a slow
+  // or failed call looked exactly like 'the bell disappeared'.
+  if (isClient === false) return null
 
   return (
     <>
