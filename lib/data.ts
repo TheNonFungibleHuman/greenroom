@@ -1,5 +1,6 @@
 ﻿import { BufferError, getAllPosts, getAccount, getChannels, getChannelsAndPosts, type Channel, type Post } from './buffer'
 import { getSession } from './session'
+import { readAccount } from './accounts'
 import { seedFor, seedPosts, seedChannels, type AccountBrief, type Pillar } from './seed'
 import { classifyPillars, describeAccount, heuristicPillar } from './ai'
 import { loadJson, storeJson } from './share-store'
@@ -135,11 +136,24 @@ export async function loadBrand(): Promise<Brand> {
   // The account type is part of the key. It is a choice the person makes, not a property
   // of the token, so a brand cached as a client account must not be served to the same
   // token after they switch to personal — the UI keys its client-only surfaces off it.
-  const key = cacheKey(['brand', token.slice(-12), session.accountType ?? 'personal'])
+  /**
+   * What this account is — asked, never assumed.
+   *
+   * A session that lost the field used to read as *personal*, so a client account that
+   * signed in on a session without the type silently became a personal one: the bell
+   * vanished, the share button vanished, and nothing said why. The record is the source
+   * of truth, so ask it before falling back.
+   */
+  const type: 'personal' | 'client' =
+    session.accountType ??
+    (session.orgId ? ((await readAccount(session.orgId).catch(() => null))?.accountType ?? 'personal') : 'personal')
+
+  // The account type is part of the key. It is a choice the person makes, not a property
+  // of the token, so a brand cached as a client account must not be served to the same
+  // token after they switch to personal — the UI keys its client-only surfaces off it.
+  const key = cacheKey(['brand', token.slice(-12), type])
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < TTL) return hit.value
-
-  const type = session.accountType ?? 'personal'
   const scope = token.slice(-12)
 
   // Who owns this token. A sign-in records the organisation on the session, so most
@@ -233,7 +247,7 @@ export async function loadBrand(): Promise<Brand> {
 
     const value: Brand = {
       mode: 'real',
-      accountType: session.accountType ?? 'personal',
+      accountType: type,
       orgId: org.id,
       orgName: org.name,
       // The person running the account is not the brand. Buffer tells us the org; the
