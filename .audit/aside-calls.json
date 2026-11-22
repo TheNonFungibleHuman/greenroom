@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Check week 1 for the note pill",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week?w=1');\nawait new Promise(r=>setTimeout(r,14000));\nconst d = await p.evaluate(async () => {\n  const id = localStorage.getItem('gr-share-id');\n  const full = await (await fetch('/api/review/' + id, { cache:'no-store' })).json().catch(()=>null);\n  const threads = full?.threads || {};\n  const texts = Object.fromEntries((full?.posts||[]).map(x=>[x.id, String(x.text).slice(0,34)]));\n  const rows = [...document.querySelectorAll('.post-row')].map(r => ({ id: r.getAttribute('data-draft-id'), text: (r.textContent||'').replace(/\\s+/g,' ').trim().slice(0,60) }));\n  return { notePill: /\\d+ notes?/i.test(document.body.innerText), threads: Object.fromEntries(Object.entries(threads).map(([k,v])=>[k,(v||[]).length])), texts, rows };\n});\nconsole.log('WEEK1:', JSON.stringify(d));"
+      "title": "Note pill on the in-review row",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week?w=1');\nawait new Promise(r=>setTimeout(r,15000));\nconst d = await p.evaluate(() => {\n  const rows = [...document.querySelectorAll('.post-row')].map(r => (r.textContent||'').replace(/\\s+/g,' ').trim());\n  const withNote = rows.filter(t => /\\d+ notes?\\b/i.test(t));\n  return { anyNotePill: withNote.length > 0, samples: withNote.slice(0,3), counts: (document.body.innerText.match(/\\d+ planned[^\\n]*/)||[''])[0] };\n});\nconsole.log('PILL:', JSON.stringify(d));"
     },
     "timeoutMs": 200000
   }

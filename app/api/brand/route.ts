@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { BufferError } from '@/lib/buffer'
 import { loadBrand } from '@/lib/data'
+import { shareIdForOrg } from '@/lib/share-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -8,11 +9,17 @@ export const dynamic = 'force-dynamic'
 /**
  * The read endpoint. It answers with the brand, or with the one thing the client
  * needs to do next — reconnect or wait — rather than a stack trace.
+ *
+ * It also says what this account's review link is. The link is one per organisation and
+ * derived, so the week can always find it — it used to depend on the browser having
+ * remembered the id from the last time somebody pressed Share, which meant a new browser
+ * silently stopped watching for client notes.
  */
 export async function GET() {
   try {
     const brand = await loadBrand()
-    return NextResponse.json(brand)
+    const shareId = brand.mode === 'real' && brand.orgName ? shareIdForOrg(brand.orgName) : null
+    return NextResponse.json({ ...brand, shareId })
   } catch (err) {
     if (err instanceof BufferError) {
       const status =

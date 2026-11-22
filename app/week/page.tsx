@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -492,6 +492,13 @@ export default function Week() {
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drafts, sent, items, offset, brand, weekScope])
+
+  // The account knows its own review link, so a browser that has never pressed Share
+  // still watches for client notes. It used to depend on a remembered id.
+  useEffect(() => {
+    if (shareId || !brand?.shareId) return
+    setShareId(brand.shareId)
+  }, [brand, shareId])
 
   // A client's note has to reach the person who has to act on it. Once a calendar
   // has been shared, this watches it and surfaces what came back.

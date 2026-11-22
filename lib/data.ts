@@ -22,6 +22,8 @@ export type Brand = {
   classified: boolean
   /** ISO time this data was read, so the UI can be honest about freshness. */
   readAt: string
+  /** This account's permanent review link id. Derived, so no store read is needed. */
+  shareId?: string | null
 }
 
 /**
