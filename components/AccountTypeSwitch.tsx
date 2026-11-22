@@ -1,6 +1,7 @@
 'use client'
 
-import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useState } from 'react'
 
 /**
  * Changing what this account is.
@@ -8,9 +9,15 @@ import Link from 'next/link'
  * The choice used to exist only on the screen shown *before* connecting — which is also
  * the screen that used to overwrite the account's real setting. Now that a returning
  * account keeps what it already is, changing it has to be possible somewhere, and
- * somewhere is here: an explicit act, on the account it belongs to.
+ * somewhere is here: a deliberate click, posted, on the account it belongs to.
+ *
+ * It is a POST on purpose. As a link, any navigation to the URL re-filed the workspace —
+ * and it stuck for every future sign-in.
  */
 export default function AccountTypeSwitch({ accountType }: { accountType: 'personal' | 'client' }) {
+  const router = useRouter()
+  const [busy, setBusy] = useState<'personal' | 'client' | null>(null)
+
   const options = [
     {
       key: 'personal' as const,
@@ -24,6 +31,17 @@ export default function AccountTypeSwitch({ accountType }: { accountType: 'perso
     },
   ]
 
+  async function choose(key: 'personal' | 'client') {
+    if (key === accountType || busy) return
+    setBusy(key)
+    try {
+      await fetch(`/api/begin?as=${key}`, { method: 'POST' })
+      router.refresh()
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div>
@@ -36,10 +54,12 @@ export default function AccountTypeSwitch({ accountType }: { accountType: 'perso
         {options.map((o) => {
           const active = o.key === accountType
           return (
-            <Link
+            <button
               key={o.key}
-              href={`/api/begin?as=${o.key}&next=/profile`}
+              type="button"
+              onClick={() => choose(o.key)}
               aria-current={active ? 'true' : undefined}
+              disabled={active || busy !== null}
               className="card"
               style={{
                 padding: '13px 15px',
@@ -47,8 +67,11 @@ export default function AccountTypeSwitch({ accountType }: { accountType: 'perso
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 4,
-                textDecoration: 'none',
+                textAlign: 'left',
+                background: 'transparent',
                 color: 'inherit',
+                cursor: active ? 'default' : 'pointer',
+                opacity: busy === o.key ? 0.6 : 1,
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
@@ -61,7 +84,7 @@ export default function AccountTypeSwitch({ accountType }: { accountType: 'perso
                 )}
               </span>
               <span style={{ fontSize: 12, color: 'var(--ink-muted)', lineHeight: 1.45 }}>{o.blurb}</span>
-            </Link>
+            </button>
           )
         })}
       </div>

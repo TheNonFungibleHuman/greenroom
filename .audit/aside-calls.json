@@ -2,8 +2,8 @@
   {
     "name": "repl",
     "arguments": {
-      "title": "Delete asks twice, week still renders",
-      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week?w=1');\nawait new Promise(r=>setTimeout(r,15000));\nconst before = await p.evaluate(() => (document.body.innerText.match(/\\d+ planned[^\\n]*/)||[''])[0]);\nconst step1 = await p.evaluate(() => {\n  const b = [...document.querySelectorAll('button')].find(x => /^Delete$/i.test((x.textContent||'').trim()));\n  if (!b) return 'no delete button';\n  b.click();\n  return 'clicked once';\n});\nawait new Promise(r=>setTimeout(r,1200));\nconst step2 = await p.evaluate(() => {\n  const b = [...document.querySelectorAll('button')].find(x => /^Confirm$/i.test((x.textContent||'').trim()));\n  return { confirmShown: !!b, counts: (document.body.innerText.match(/\\d+ planned[^\\n]*/)||[''])[0] };\n});\nconsole.log('BEFORE:', before);\nconsole.log('FIRST CLICK:', step1);\nconsole.log('AFTER:', JSON.stringify(step2));"
+      "title": "Repair the account type",
+      "code": "const B='https://greenroom-sepia.vercel.app';\nconst p = await openTab('about:blank');\nawait new Promise(r=>setTimeout(r,1200));\nawait p.goto(B + '/week');\nawait new Promise(r=>setTimeout(r,9000));\nawait p.goto(B + '/api/begin?as=client&next=/week');\nawait new Promise(r=>setTimeout(r,12000));\nconst d = await p.evaluate(async () => {\n  const b = await (await fetch('/api/brand',{cache:'no-store'})).json().catch(()=>null);\n  const n = await (await fetch('/api/notifications',{cache:'no-store'})).json().catch(()=>null);\n  const rail = document.body.innerText.match(/(Client work|Personal)/);\n  return { type: b?.accountType, bellApi: n?.client, rail: rail ? rail[0] : '', bell: [...document.querySelectorAll('button')].some(x=>/^Notifications/.test(x.getAttribute('aria-label')||'')) };\n});\nconsole.log('FIXED:', JSON.stringify(d));"
     },
     "timeoutMs": 200000
   }

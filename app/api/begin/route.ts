@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
 import { getSession, patchSession } from '@/lib/session'
 import { readAccount, rememberAccount } from '@/lib/accounts'
 
@@ -27,11 +27,16 @@ export async function GET(req: Request) {
     ...(intentParam === 'signup' || intentParam === 'signin' ? { intent: intentParam } : {}),
   })
 
-  // Switching after connecting is a decision about the account, not about this browser.
-  // It used to live only in the session, so the next sign-in restored the old type and
-  // the switch quietly undid itself. /who runs before connecting and has no org yet, so
-  // this only fires for a signed-in account — which is exactly the case that persists.
-  if (as && session.orgId) {
+  /**
+   * Moving a *connected* account between personal and client is a decision about the
+   * account, so it belongs on the account — but it is not done from a URL.
+   *
+   * This used to persist here, and a GET is not a decision: any link, any redirect, any
+   * scripted navigation could re-file somebody's workspace and it would stick for every
+   * future sign-in. That is how this account ended up personal. Only `POST` changes it
+   * now; `GET` is the pre-connect choice, which the callback reads from the session.
+   */
+  if (as && session.orgId && req.method === 'POST') {
     const known = await readAccount(session.orgId)
     await rememberAccount({
       orgId: session.orgId,
@@ -40,5 +45,11 @@ export async function GET(req: Request) {
     })
   }
 
+  if (req.method === 'POST') return NextResponse.json({ ok: true, accountType: as ?? session.accountType })
   return NextResponse.redirect(new URL(next, url.origin))
+}
+
+/** Changes what a connected account is. Deliberate, and only from Account. */
+export async function POST(req: Request) {
+  return GET(req)
 }
