@@ -1,6 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+
+gsap.registerPlugin(ScrollTrigger)
 
 type DemoKind = 'client' | 'preflight' | 'composer'
 
@@ -16,18 +20,18 @@ interface ShotDemoProps {
 }
 
 const CONFETTI = [
-  { x: -64, y: -54, r: -42, tone: 'accent' },
-  { x: -34, y: -72, r: 28, tone: 'ok' },
-  { x: -8, y: -80, r: -18, tone: 'wait' },
-  { x: 24, y: -74, r: 44, tone: 'accent' },
-  { x: 58, y: -52, r: -35, tone: 'ok' },
-  { x: 74, y: -20, r: 62, tone: 'wait' },
-  { x: -74, y: -18, r: -58, tone: 'ok' },
-  { x: -52, y: 16, r: 30, tone: 'wait' },
-  { x: 52, y: 18, r: -26, tone: 'accent' },
-  { x: 18, y: -44, r: 16, tone: 'ink' },
-  { x: -22, y: -40, r: -24, tone: 'ink' },
-  { x: 40, y: -32, r: 52, tone: 'wait' },
+  { x: -68, y: -56, r: -48, tone: 'accent' },
+  { x: -36, y: -76, r: 32, tone: 'ok' },
+  { x: -8, y: -86, r: -20, tone: 'wait' },
+  { x: 26, y: -78, r: 46, tone: 'accent' },
+  { x: 60, y: -54, r: -38, tone: 'ok' },
+  { x: 78, y: -22, r: 64, tone: 'wait' },
+  { x: -78, y: -18, r: -60, tone: 'ok' },
+  { x: -54, y: 18, r: 34, tone: 'wait' },
+  { x: 54, y: 20, r: -28, tone: 'accent' },
+  { x: 20, y: -48, r: 18, tone: 'ink' },
+  { x: -24, y: -44, r: -26, tone: 'ink' },
+  { x: 42, y: -34, r: 54, tone: 'wait' },
 ] as const
 
 const CONFIG: Record<
@@ -44,33 +48,31 @@ const CONFIG: Record<
 > = {
   client: {
     cursorLabel: 'Dana',
-    start: [64, 48],
-    mid: [76, 57],
-    end: [84, 73],
+    start: [0.62, 0.46],
+    mid: [0.76, 0.57],
+    end: [0.84, 0.73],
     typedText: 'Looks great, love the Porto angle.',
     toastText: 'Approved. Moved to Buffer queue.',
     confetti: true,
   },
   preflight: {
     cursorLabel: 'You',
-    start: [56, 56],
-    mid: [66, 66],
-    end: [80, 86],
+    start: [0.54, 0.54],
+    mid: [0.66, 0.66],
+    end: [0.8, 0.86],
     toastText: 'Visual attached and sent to review.',
     confetti: false,
   },
   composer: {
     cursorLabel: 'You',
-    start: [14, 18],
-    mid: [24, 28],
-    end: [91, 95],
+    start: [0.14, 0.18],
+    mid: [0.24, 0.28],
+    end: [0.91, 0.95],
     typedText: 'Add Porto in October too.',
     toastText: '3 live previews added to the week.',
     confetti: false,
   },
 }
-
-type Phase = 'idle' | 'move-1' | 'act-1' | 'move-2' | 'click' | 'done'
 
 export default function ShotDemo({
   kind,
@@ -84,88 +86,159 @@ export default function ShotDemo({
 }: ShotDemoProps) {
   const cfg = CONFIG[kind]
   const rootRef = useRef<HTMLElement>(null)
-  const hasAutoPlayed = useRef(false)
-  const timersRef = useRef<number[]>([])
-  const [phase, setPhase] = useState<Phase>('idle')
-  const [typedCount, setTypedCount] = useState(0)
-  const [runId, setRunId] = useState(0)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const cursorRef = useRef<HTMLDivElement>(null)
+  const cursorSvgRef = useRef<SVGSVGElement>(null)
+  const typeboxRef = useRef<HTMLDivElement>(null)
+  const badgeRef = useRef<HTMLDivElement>(null)
+  const rippleRef = useRef<HTMLSpanElement>(null)
+  const confettiOriginRef = useRef<HTMLDivElement>(null)
+  const toastRef = useRef<HTMLDivElement>(null)
 
-  const clearTimers = () => {
-    for (const id of timersRef.current) window.clearTimeout(id)
-    timersRef.current = []
-  }
-
-  const startSequence = () => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    clearTimers()
-    setRunId((n) => n + 1)
-    setTypedCount(0)
-    setPhase('move-1')
-
-    const queue = (fn: () => void, ms: number) => {
-      const id = window.setTimeout(fn, ms)
-      timersRef.current.push(id)
-    }
-
-    const text = cfg.typedText || ''
-    queue(() => {
-      setPhase('act-1')
-      if (text) {
-        for (let i = 1; i <= text.length; i++) {
-          queue(() => setTypedCount(i), i * 36)
-        }
-      }
-    }, 650)
-
-    const afterAct = 650 + (text ? text.length * 36 + 380 : 750)
-    queue(() => setPhase('move-2'), afterAct)
-    queue(() => setPhase('click'), afterAct + 680)
-    queue(() => setPhase('done'), afterAct + 1020)
-  }
+  const [typedText, setTypedText] = useState('')
+  const [typingActive, setTypingActive] = useState(false)
+  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
-    const node = rootRef.current
-    if (!node) return
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (reduced.matches) return
+    const root = rootRef.current
+    const stage = stageRef.current
+    if (!root || !stage) return
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!hasAutoPlayed.current && entries.some((e) => e.isIntersecting)) {
-          hasAutoPlayed.current = true
-          startSequence()
-          observer.disconnect()
-        }
-      },
-      { threshold: 0.4 }
-    )
-    observer.observe(node)
+    const mm = gsap.matchMedia()
+
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      setMounted(true)
+
+      ScrollTrigger.create({
+        trigger: root,
+        start: 'top 64%',
+        once: true,
+        onEnter: () => {
+          const w = () => stage.clientWidth || 800
+          const h = () => stage.clientHeight || 500
+          const cursor = cursorRef.current
+          const cursorSvg = cursorSvgRef.current
+          const typebox = typeboxRef.current
+          const badge = badgeRef.current
+          const ripple = rippleRef.current
+          const confettiOrigin = confettiOriginRef.current
+          const toast = toastRef.current
+          if (!cursor) return
+
+          const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+
+          // Initial off-rest states set imperatively inside GSAP (never CSS opacity:0 at rest)
+          gsap.set(cursor, {
+            x: cfg.start[0] * w(),
+            y: cfg.start[1] * h(),
+            scale: 0.94,
+            autoAlpha: 0,
+          })
+          if (typebox) gsap.set(typebox, { autoAlpha: 0, y: 6, scale: 0.97 })
+          if (badge) gsap.set(badge, { autoAlpha: 0, y: 6, scale: 0.95 })
+          if (ripple) gsap.set(ripple, { x: cfg.end[0] * w(), y: cfg.end[1] * h(), autoAlpha: 0, scale: 0.6 })
+          if (toast) gsap.set(toast, { autoAlpha: 0, y: 12, scale: 0.96 })
+          if (confettiOrigin) {
+            gsap.set(confettiOrigin, { x: cfg.end[0] * w(), y: cfg.end[1] * h() })
+            gsap.set(confettiOrigin.children, { autoAlpha: 0, x: 0, y: 0, scale: 0.9, rotation: 0 })
+          }
+
+          // 1. Cursor enters and glides to first target
+          tl.addLabel('enter')
+            .to(cursor, { autoAlpha: 1, scale: 1, duration: 0.28, ease: 'power2.out' })
+            .to(
+              cursor,
+              {
+                x: () => cfg.mid[0] * w(),
+                y: () => cfg.mid[1] * h(),
+                duration: 0.62,
+                ease: 'power3.inOut',
+              },
+              '<0.06'
+            )
+
+          // 2. First action: type comment / compose text or attach visual
+          tl.addLabel('act')
+          if (cfg.typedText && typebox) {
+            const fullText = cfg.typedText
+            const proxy = { count: 0 }
+            tl.to(typebox, { autoAlpha: 1, y: 0, scale: 1, duration: 0.24 })
+              .call(() => setTypingActive(true))
+              .to(proxy, {
+                count: fullText.length,
+                duration: Math.max(0.75, fullText.length * 0.032),
+                ease: 'none',
+                onUpdate: () => setTypedText(fullText.slice(0, Math.round(proxy.count))),
+              })
+              .call(() => setTypingActive(false))
+            if (badge) {
+              tl.to(badge, { autoAlpha: 1, y: 0, scale: 1, duration: 0.3 }, '<0.35')
+            }
+          } else if (badge && cursorSvg) {
+            tl.to(cursorSvg, { scale: 0.85, duration: 0.1, ease: 'power2.in' })
+              .to(cursorSvg, { scale: 1, duration: 0.2, ease: 'back.out(2)' })
+              .to(badge, { autoAlpha: 1, y: 0, scale: 1, duration: 0.3 }, '<0.04')
+          }
+
+          // 3. Glide to primary action button and click
+          tl.addLabel('move', '+=0.22')
+            .to(cursor, {
+              x: () => cfg.end[0] * w(),
+              y: () => cfg.end[1] * h(),
+              duration: 0.68,
+              ease: 'power3.inOut',
+            })
+            .addLabel('click')
+
+          if (cursorSvg) {
+            tl.to(cursorSvg, { scale: 0.84, duration: 0.1, ease: 'power2.in' })
+              .to(cursorSvg, { scale: 1, duration: 0.22, ease: 'back.out(2.2)' })
+          }
+
+          if (ripple) {
+            tl.fromTo(
+              ripple,
+              { autoAlpha: 0.85, scale: 0.6 },
+              { autoAlpha: 0, scale: 2.2, duration: 0.48, ease: 'power2.out' },
+              'click+=0.06'
+            )
+          }
+
+          // 4. Confetti burst (client Approve) + Sonner-smooth toast settle
+          if (cfg.confetti && confettiOrigin) {
+            const bits = [...confettiOrigin.children]
+            tl.fromTo(
+              bits,
+              { autoAlpha: 1, x: 0, y: 0, scale: 0.9, rotation: 0 },
+              {
+                autoAlpha: 0,
+                x: (i) => CONFETTI[i]?.x ?? 0,
+                y: (i) => CONFETTI[i]?.y ?? -40,
+                rotation: (i) => CONFETTI[i]?.r ?? 0,
+                scale: 0.95,
+                duration: 0.95,
+                stagger: { each: 0.014, from: 'center' },
+                ease: 'power3.out',
+              },
+              'click+=0.08'
+            )
+          }
+
+          if (toast) {
+            tl.to(
+              toast,
+              { autoAlpha: 1, y: 0, scale: 1, duration: 0.42, ease: 'power3.out' },
+              'click+=0.14'
+            )
+          }
+        },
+      })
+    })
+
     return () => {
-      observer.disconnect()
-      clearTimers()
+      mm.revert()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind])
-
-  const pos =
-    phase === 'move-1' || phase === 'idle'
-      ? cfg.start
-      : phase === 'act-1'
-        ? cfg.mid
-        : cfg.end
-
-  const active = phase !== 'idle'
-  const showTyping =
-    (kind === 'client' || kind === 'composer') &&
-    (phase === 'act-1' || phase === 'move-2' || phase === 'click' || phase === 'done')
-  const showVisualChecked =
-    kind === 'preflight' &&
-    (phase === 'act-1' || phase === 'move-2' || phase === 'click' || phase === 'done')
-  const showSyncPulse =
-    kind === 'composer' &&
-    (phase === 'act-1' || phase === 'move-2' || phase === 'click' || phase === 'done')
-  const showClick = phase === 'click'
-  const showDone = phase === 'done'
+  }, [cfg, kind])
 
   return (
     <figure
@@ -176,93 +249,52 @@ export default function ShotDemo({
       data-reveal=""
       data-reveal-media=""
     >
-      <div className="gr-demo-stage">
-        <img
-          src={src}
-          alt={alt}
-          width={width}
-          height={height}
-          decoding="async"
-        />
+      <div ref={stageRef} className="gr-demo-stage">
+        <img src={src} alt={alt} width={width} height={height} decoding="async" />
 
-        {active && (
-          <div key={runId} className="gr-demo-overlay" aria-hidden="true">
-            {kind === 'client' && showTyping && (
-              <div className="gr-demo-typebox is-client">
-                <span>{(cfg.typedText || '').slice(0, typedCount)}</span>
-                {phase === 'act-1' && <span className="gr-demo-caret" />}
+        {mounted && (
+          <div className="gr-demo-overlay" aria-hidden="true">
+            {(kind === 'client' || kind === 'composer') && (
+              <div
+                ref={typeboxRef}
+                className={`gr-demo-typebox ${kind === 'client' ? 'is-client' : 'is-composer'}`}
+              >
+                <span>{typedText}</span>
+                {typingActive && <span className="gr-demo-caret" />}
               </div>
             )}
 
-            {kind === 'composer' && showTyping && (
-              <div className="gr-demo-typebox is-composer">
-                <span>{(cfg.typedText || '').slice(0, typedCount)}</span>
-                {phase === 'act-1' && <span className="gr-demo-caret" />}
-              </div>
-            )}
-
-            {kind === 'composer' && showSyncPulse && (
-              <div className="gr-demo-sync-badge">
+            {kind === 'composer' && (
+              <div ref={badgeRef} className="gr-demo-sync-badge">
                 <span className="gr-lamp gr-lamp-ok" />
                 <span>LinkedIn, X, Threads synced</span>
               </div>
             )}
 
-            {kind === 'preflight' && showVisualChecked && (
-              <div className="gr-demo-check-pill">
+            {kind === 'preflight' && (
+              <div ref={badgeRef} className="gr-demo-check-pill">
                 <span className="gr-lamp gr-lamp-ok" />
                 <span>Visual attached</span>
               </div>
             )}
 
-            {showClick && (
-              <div
-                className="gr-confetti-origin"
-                style={{
-                  transform: `translate3d(${cfg.end[0]}cqw, ${cfg.end[1]}cqh, 0)`,
-                }}
-              >
-                <span className="gr-demo-ripple" />
-              </div>
-            )}
+            <span ref={rippleRef} className="gr-demo-ripple" />
 
-            {cfg.confetti && showDone && (
-              <div
-                className="gr-confetti-origin"
-                style={{
-                  transform: `translate3d(${cfg.end[0]}cqw, ${cfg.end[1]}cqh, 0)`,
-                }}
-              >
+            {cfg.confetti && (
+              <div ref={confettiOriginRef} className="gr-confetti-origin">
                 {CONFETTI.map((piece, idx) => (
-                  <span
-                    key={idx}
-                    className={`gr-confetti-bit is-${piece.tone}`}
-                    style={
-                      {
-                        '--cx': `${piece.x}px`,
-                        '--cy': `${piece.y}px`,
-                        '--cr': `${piece.r}deg`,
-                      } as React.CSSProperties
-                    }
-                  />
+                  <span key={idx} className={`gr-confetti-bit is-${piece.tone}`} />
                 ))}
               </div>
             )}
 
-            {showDone && (
-              <div className="gr-demo-toast">
-                <span className="gr-lamp gr-lamp-ok" />
-                <span>{cfg.toastText}</span>
-              </div>
-            )}
+            <div ref={toastRef} className="gr-demo-toast">
+              <span className="gr-lamp gr-lamp-ok" />
+              <span>{cfg.toastText}</span>
+            </div>
 
-            <div
-              className={`gr-figma-cursor ${showClick ? 'is-clicking' : ''}`}
-              style={{
-                transform: `translate3d(${pos[0]}cqw, ${pos[1]}cqh, 0)`,
-              }}
-            >
-              <svg width="18" height="20" viewBox="0 0 18 20" fill="none">
+            <div ref={cursorRef} className="gr-figma-cursor">
+              <svg ref={cursorSvgRef} width="18" height="20" viewBox="0 0 18 20" fill="none">
                 <path
                   d="M1.5 1.5L15.5 8.5L9.2 10.6L6.6 17.5L1.5 1.5Z"
                   fill="currentColor"
@@ -277,17 +309,7 @@ export default function ShotDemo({
         )}
       </div>
 
-      <figcaption className="gr-caption gr-caption-bar">
-        <span>{caption}</span>
-        <button
-          type="button"
-          className="gr-replay-btn"
-          onClick={startSequence}
-          aria-label={`Replay ${kind} demo animation`}
-        >
-          Replay
-        </button>
-      </figcaption>
+      <figcaption className="gr-caption">{caption}</figcaption>
     </figure>
   )
 }

@@ -158,19 +158,21 @@
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
-  transition: opacity var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+  transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.gr-btn:hover {
-  opacity: 0.92;
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .gr-btn:hover {
+    opacity: 0.92;
+    transform: translateY(-1px);
+  }
 }
 
 .gr-btn:active {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
-:is(.gr-btn, .gr-gate-action, .gr-tab, .gr-step-btn, .gr-replay-btn):disabled {
+:is(.gr-btn, .gr-gate-action, .gr-tab, .gr-step-btn):disabled {
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
@@ -267,7 +269,6 @@
   filter: grayscale(1) contrast(1.06) brightness(1.02);
   mix-blend-mode: multiply;
   opacity: 0.44;
-  transform: translate3d(0, var(--hero-shift, 0px), 0) scale(1.05);
   will-change: transform;
 }
 
@@ -464,15 +465,17 @@
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
+  transition: background-color 160ms ease-out, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.gr-gate-action:hover {
-  background: var(--ground);
+@media (hover: hover) and (pointer: fine) {
+  .gr-gate-action:hover {
+    background: var(--ground);
+  }
 }
 
 .gr-gate-action:active {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 .gr-gate-queue {
@@ -819,41 +822,7 @@
   color: var(--ink-muted);
 }
 
-.gr-caption-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
-}
-
-.gr-replay-btn {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 var(--space-md);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  color: var(--ink);
-  font-family: var(--font-display);
-  font-size: var(--text-caption);
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
-}
-
-.gr-replay-btn:hover {
-  background: var(--ground);
-}
-
-.gr-replay-btn:active {
-  transform: translateY(1px);
-}
-
-/* Interactive first-scroll product demos */
+/* Interactive first-scroll product demos (choreographed via GSAP + ScrollTrigger) */
 .gr-demo-stage {
   position: relative;
   overflow: hidden;
@@ -866,7 +835,6 @@
   inset: 0;
   z-index: var(--z-raised);
   pointer-events: none;
-  container-type: size;
 }
 
 .gr-figma-cursor {
@@ -877,17 +845,13 @@
   align-items: flex-start;
   gap: var(--space-2xs);
   color: var(--accent);
-  transition: transform 620ms var(--ease-out);
+  visibility: hidden;
   will-change: transform;
-}
-
-.gr-figma-cursor.is-clicking svg {
-  transform: scale(0.84);
 }
 
 .gr-figma-cursor svg {
   display: block;
-  transition: transform var(--dur-micro) var(--ease-out);
+  transform-origin: 2px 2px;
 }
 
 .gr-figma-tag {
@@ -913,9 +877,10 @@
   outline: 1px solid var(--accent);
   outline-offset: -1px;
   font-family: var(--font-display);
-  font-size: clamp(0.6875rem, 1.35cqw, 0.875rem);
+  font-size: clamp(0.6875rem, 1.15vw, 0.875rem);
   line-height: 1.4;
-  animation: gr-stage-swap 220ms var(--ease-out) both;
+  visibility: hidden;
+  will-change: transform, opacity;
 }
 
 .gr-demo-typebox.is-client {
@@ -954,9 +919,10 @@
   color: var(--ink);
   outline: 1px solid var(--ok);
   outline-offset: -1px;
-  font-size: clamp(0.6875rem, 1.25cqw, 0.8125rem);
+  font-size: clamp(0.6875rem, 1.05vw, 0.8125rem);
   font-weight: 600;
-  animation: gr-stage-swap 260ms var(--ease-out) both;
+  visibility: hidden;
+  will-change: transform, opacity;
 }
 
 .gr-demo-sync-badge {
@@ -972,9 +938,10 @@
   color: var(--ink);
   outline: 1px solid var(--ok);
   outline-offset: -1px;
-  font-size: clamp(0.6875rem, 1.25cqw, 0.8125rem);
+  font-size: clamp(0.6875rem, 1.05vw, 0.8125rem);
   font-weight: 600;
-  animation: gr-stage-swap 260ms var(--ease-out) both;
+  visibility: hidden;
+  will-change: transform, opacity;
 }
 
 .gr-demo-ripple {
@@ -986,7 +953,8 @@
   margin: calc(-1 * var(--space-md)) 0 0 calc(-1 * var(--space-md));
   border-radius: 50%;
   outline: 2px solid var(--accent);
-  animation: gr-click-ripple 420ms var(--ease-out) forwards;
+  visibility: hidden;
+  will-change: transform, opacity;
 }
 
 .gr-confetti-origin {
@@ -1004,7 +972,8 @@
   width: 7px;
   height: 5px;
   border-radius: 2px;
-  animation: gr-confetti-pop 920ms var(--ease-out) forwards;
+  visibility: hidden;
+  will-change: transform, opacity;
 }
 
 .gr-confetti-bit.is-accent {
@@ -1037,7 +1006,8 @@
   font-size: var(--text-caption);
   font-weight: 600;
   line-height: 1.2;
-  animation: gr-toast-in 360ms var(--ease-out) both;
+  visibility: hidden;
+  will-change: transform, opacity;
 }
 
 /* 5. Preflight & manual Write one craft */
@@ -1464,18 +1434,7 @@
   }
 }
 
-/* Motion: transform and opacity only, reduced-motion safe */
-@keyframes gr-hero-enter {
-  from {
-    opacity: 0.01;
-    transform: translate3d(0, 14px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
+/* Motion: GSAP + ScrollTrigger drives reveals, parallax, and timelines; CSS keeps ambient lamp & caret only */
 @keyframes gr-lamp-pulse {
   0%,
   100% {
@@ -1510,87 +1469,13 @@
   }
 }
 
-@keyframes gr-click-ripple {
-  from {
-    opacity: 0.9;
-    transform: scale(0.5);
-  }
-  to {
-    opacity: 0;
-    transform: scale(2.1);
-  }
-}
-
-@keyframes gr-confetti-pop {
-  0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
-  }
-  70% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(var(--cx), var(--cy), 0) rotate(var(--cr)) scale(0.85);
-  }
-}
-
-@keyframes gr-toast-in {
-  from {
-    opacity: 0.01;
-    transform: translate3d(0, 10px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .gr-hero-copy {
-    animation: gr-hero-enter 540ms var(--ease-out) both;
-  }
-
-  .gr-hero-visual {
-    animation: gr-hero-enter 600ms var(--ease-out) 110ms both;
-  }
-
   .gr-lamp-wait {
-    animation: gr-lamp-pulse 2.6s var(--ease-in-out) infinite;
+    animation: gr-lamp-pulse 2.6s cubic-bezier(0.77, 0, 0.175, 1) infinite;
   }
 
   .gr-gate-swap {
-    animation: gr-stage-swap 280ms var(--ease-out) both;
-  }
-
-  .gr-stage-body {
-    animation: gr-stage-swap 300ms var(--ease-out) both;
-  }
-
-  .js [data-reveal][data-reveal-state='pending'] {
-    opacity: 0;
-    transform: translate3d(0, 22px, 0);
-  }
-
-  .js [data-reveal][data-reveal-media][data-reveal-state='pending'] {
-    opacity: 0;
-    transform: translate3d(0, 26px, 0) scale(0.985);
-  }
-
-  .js [data-reveal][data-reveal-state='visible'] {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-    transition:
-      opacity 520ms var(--ease-out),
-      transform 620ms var(--ease-out);
-  }
-
-  .js [data-reveal][data-reveal-delay='1'][data-reveal-state='visible'] {
-    transition-delay: 80ms;
-  }
-
-  .js [data-reveal][data-reveal-delay='2'][data-reveal-state='visible'] {
-    transition-delay: 160ms;
+    animation: gr-stage-swap 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
   }
 }
 
@@ -1602,29 +1487,14 @@
   .gr-gate-action,
   .gr-tab,
   .gr-step-btn,
-  .gr-footer-links a,
-  [data-reveal] {
+  .gr-footer-col a {
     transition: none;
   }
 
-  .gr-hero-copy,
-  .gr-hero-visual,
   .gr-lamp-wait,
   .gr-gate-swap,
-  .gr-stage-body,
-  .gr-demo-typebox,
-  .gr-demo-caret,
-  .gr-demo-check-pill,
-  .gr-demo-sync-badge,
-  .gr-demo-ripple,
-  .gr-confetti-bit,
-  .gr-demo-toast {
+  .gr-demo-caret {
     animation: none;
-  }
-
-  .gr-figma-cursor,
-  .gr-replay-btn {
-    transition: none;
   }
 
   .gr-loop-track {
@@ -1636,9 +1506,7 @@
     min-height: auto;
   }
 
-  .gr-hero-plate,
-  [data-reveal] {
-    opacity: 1;
+  .gr-hero-plate {
     transform: none;
   }
 

@@ -1,69 +1,94 @@
 'use client'
 
 import { useEffect } from 'react'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+
+gsap.registerPlugin(ScrollTrigger)
 
 export default function ScrollMotion() {
   useEffect(() => {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (reduced.matches) return
+    const mm = gsap.matchMedia()
 
-    document.documentElement.classList.add('js')
-    const targets = [...document.querySelectorAll<HTMLElement>('[data-reveal]')]
-    const vh = window.innerHeight || 800
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      // 1. Hero entrance choreography (crisp power3.out)
+      const heroTl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+      heroTl
+        .from('.gr-hero-copy > *', {
+          y: 18,
+          opacity: 0,
+          duration: 0.62,
+          stagger: 0.07,
+          clearProps: 'transform,opacity',
+        })
+        .from(
+          '.gr-hero-visual',
+          {
+            y: 22,
+            scale: 0.975,
+            opacity: 0,
+            duration: 0.7,
+            clearProps: 'transform,opacity',
+          },
+          '-=0.42'
+        )
 
-    for (const el of targets) {
-      const rect = el.getBoundingClientRect()
-      if (rect.top > vh * 0.94) {
-        el.dataset.revealState = 'pending'
-      } else {
-        el.dataset.revealState = 'visible'
-      }
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue
-          const node = entry.target as HTMLElement
-          node.dataset.revealState = 'visible'
-          observer.unobserve(node)
+      // 2. Smooth scrubbed hero backdrop parallax (direct transform, no CSS var recalc)
+      gsap.fromTo(
+        '.gr-hero-plate',
+        { yPercent: 0, scale: 1.06 },
+        {
+          yPercent: 8,
+          scale: 1.06,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: '.gr-hero',
+            start: 'top top',
+            end: 'bottom top',
+            scrub: 0.6,
+          },
         }
-      },
-      { threshold: 0.12, rootMargin: '0px 0px -6% 0px' }
-    )
+      )
 
-    for (const el of targets) {
-      if (el.dataset.revealState === 'pending') {
-        observer.observe(el)
+      // 3. Batched on-scroll reveals for elements below the initial fold
+      const vh = window.innerHeight || 800
+      const targets = [...document.querySelectorAll<HTMLElement>('[data-reveal]')].filter(
+        (el) => el.getBoundingClientRect().top > vh * 0.94
+      )
+
+      if (targets.length) {
+        gsap.set(targets, {
+          opacity: 0,
+          y: 22,
+          scale: (_i, el: HTMLElement) => (el.hasAttribute('data-reveal-media') ? 0.975 : 1),
+        })
+
+        ScrollTrigger.batch(targets, {
+          start: 'top 86%',
+          once: true,
+          interval: 0.08,
+          onEnter: (batch) => {
+            gsap.to(batch, {
+              opacity: 1,
+              y: 0,
+              scale: 1,
+              duration: 0.68,
+              stagger: 0.065,
+              ease: 'power3.out',
+              overwrite: 'auto',
+              clearProps: 'transform,opacity',
+            })
+          },
+        })
       }
-    }
 
-    const hero = document.querySelector<HTMLElement>('.gr-hero')
-    const plate = document.querySelector<HTMLElement>('.gr-hero-plate')
-    let rafId = 0
-
-    const updateParallax = () => {
-      rafId = 0
-      if (!hero || !plate) return
-      const rect = hero.getBoundingClientRect()
-      if (rect.bottom < 0 || rect.top > window.innerHeight) return
-      const progress = Math.max(0, Math.min(1, -rect.top / Math.max(1, rect.height)))
-      const shift = Math.round(progress * 38 * 10) / 10
-      plate.style.setProperty('--hero-shift', `${shift}px`)
-    }
-
-    const onScroll = () => {
-      if (rafId) return
-      rafId = window.requestAnimationFrame(updateParallax)
-    }
-
-    updateParallax()
-    window.addEventListener('scroll', onScroll, { passive: true })
+      if (document.fonts?.ready) {
+        document.fonts.ready.then(() => ScrollTrigger.refresh())
+      }
+    })
 
     return () => {
-      observer.disconnect()
-      window.removeEventListener('scroll', onScroll)
-      if (rafId) window.cancelAnimationFrame(rafId)
+      mm.revert()
     }
   }, [])
 

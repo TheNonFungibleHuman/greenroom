@@ -1,7 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import PlatformIcon from '../PlatformIcon'
+
+gsap.registerPlugin(ScrollTrigger)
 
 type StageId = 'read' | 'draft' | 'check' | 'approve'
 
@@ -39,49 +43,73 @@ const STAGES: {
 
 export default function LoopStepper() {
   const [stage, setStage] = useState<StageId>('read')
-  const [stepProgress, setStepProgress] = useState(0)
   const trackRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const barRefs = useRef<(HTMLSpanElement | null)[]>([])
+  const stageIdxRef = useRef(0)
 
   useEffect(() => {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const desktop = window.matchMedia('(min-width: 961px)')
-    let rafId = 0
+    const track = trackRef.current
+    if (!track) return
 
-    const syncFromScroll = () => {
-      rafId = 0
-      const track = trackRef.current
-      if (!track || reduced.matches || !desktop.matches) return
+    const mm = gsap.matchMedia()
+    mm.add('(min-width: 961px) and (prefers-reduced-motion: no-preference)', () => {
+      const quickBars = barRefs.current.map((bar) =>
+        bar ? gsap.quickTo(bar, 'scaleX', { duration: 0.22, ease: 'power2.out' }) : null
+      )
 
-      const rect = track.getBoundingClientRect()
-      const scrollable = Math.max(1, track.offsetHeight - window.innerHeight)
-      const raw = Math.max(0, Math.min(1, -rect.top / scrollable))
-      const scaled = raw * STAGES.length
-      const idx = Math.min(STAGES.length - 1, Math.floor(scaled))
-      const local = idx === STAGES.length - 1 && raw >= 0.999 ? 1 : scaled - idx
+      const updateBars = (rawProgress: number) => {
+        const scaled = rawProgress * STAGES.length
+        const idx = Math.min(STAGES.length - 1, Math.floor(scaled))
+        const local = idx === STAGES.length - 1 && rawProgress >= 0.999 ? 1 : scaled - idx
 
-      setStage(STAGES[idx].id)
-      setStepProgress(Math.max(0.08, Math.min(1, local)))
-    }
+        if (idx !== stageIdxRef.current) {
+          stageIdxRef.current = idx
+          setStage(STAGES[idx].id)
+        }
 
-    const onScroll = () => {
-      if (rafId) return
-      rafId = window.requestAnimationFrame(syncFromScroll)
-    }
+        quickBars.forEach((fn, i) => {
+          if (!fn) return
+          if (i < idx) fn(1)
+          else if (i === idx) fn(Math.max(0.08, Math.min(1, local)))
+          else fn(0)
+        })
+      }
 
-    syncFromScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll, { passive: true })
+      updateBars(0)
+
+      ScrollTrigger.create({
+        trigger: track,
+        start: 'top top',
+        end: 'bottom bottom',
+        scrub: 0.55,
+        onUpdate: (self) => updateBars(self.progress),
+      })
+    })
 
     return () => {
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
-      if (rafId) window.cancelAnimationFrame(rafId)
+      mm.revert()
     }
   }, [])
 
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const tween = gsap.fromTo(
+      panel,
+      { y: 10, opacity: 0 },
+      { y: 0, opacity: 1, duration: 0.32, ease: 'power3.out', clearProps: 'transform,opacity' }
+    )
+    return () => {
+      tween.kill()
+    }
+  }, [stage])
+
   const selectStage = (id: StageId) => {
-    setStage(id)
     const idx = STAGES.findIndex((s) => s.id === id)
+    stageIdxRef.current = idx
+    setStage(id)
+
     const track = trackRef.current
     const desktop = window.matchMedia('(min-width: 961px)').matches
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -89,7 +117,7 @@ export default function LoopStepper() {
     if (track && desktop && !reduced) {
       const scrollable = Math.max(1, track.offsetHeight - window.innerHeight)
       const trackTop = track.getBoundingClientRect().top + window.scrollY
-      const target = trackTop + ((idx + 0.15) / STAGES.length) * scrollable
+      const target = trackTop + ((idx + 0.14) / STAGES.length) * scrollable
       window.scrollTo({ top: target, behavior: 'smooth' })
     }
   }
@@ -105,8 +133,6 @@ export default function LoopStepper() {
     document.getElementById(`loop-tab-${STAGES[next].id}`)?.focus()
   }
 
-  const activeIdx = STAGES.findIndex((s) => s.id === stage)
-
   return (
     <div ref={trackRef} className="gr-loop-track">
       <div className="gr-loop-sticky">
@@ -120,14 +146,14 @@ export default function LoopStepper() {
             <ol className="gr-steps">
               {STAGES.map((item, idx) => {
                 const active = stage === item.id
-                const passed = idx < activeIdx
-                const fill = passed ? 1 : active ? stepProgress : 0
                 return (
                   <li key={item.id} className={`gr-step ${active ? 'is-active' : ''}`}>
                     <span
+                      ref={(el) => {
+                        barRefs.current[idx] = el
+                      }}
                       className="gr-step-bar"
                       aria-hidden="true"
-                      style={{ transform: `scaleX(${fill})` }}
                     />
                     <h3 className="gr-step-heading">
                       <button
@@ -166,7 +192,7 @@ export default function LoopStepper() {
               </div>
 
               <div
-                key={stage}
+                ref={panelRef}
                 id={`loop-panel-${stage}`}
                 role="tabpanel"
                 aria-labelledby={`loop-tab-${stage}`}
