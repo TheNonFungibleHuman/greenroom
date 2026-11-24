@@ -1,287 +1,377 @@
+import './landing.css'
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import Logo from '@/components/Logo'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
-import ScrollDemo from '@/components/landing/ScrollDemo'
-import HeroWindow from '@/components/landing/HeroWindow'
+import WaitingPostGate from '@/components/landing/WaitingPostGate'
+import LoopStepper from '@/components/landing/LoopStepper'
+import ScrollMotion from '@/components/landing/ScrollMotion'
+import ShotDemo from '@/components/landing/ShotDemo'
 import { getSession } from '@/lib/session'
 
-/**
- * The landing page.
- *
- * The pitch is the approval loop, not the writing. A freelancer's real problem is not
- * coming up with six posts, it is getting a client to look at them in time. So the page
- * leads with the shared calendar and the approval gate, and the AI is one route into it
- * rather than the headline.
- *
- * It uses the app's own themes rather than a separate marketing palette, so the page
- * that introduces the product is made of the same four grounds, typefaces and accent.
- */
 export const dynamic = 'force-dynamic'
 
-export default async function Landing() {
-  // A browser that is already signed in should not be shown the pitch again. Signing out
-  // clears the session, so the way back to this page is signing out — which is what
-  // "sign out" means.
+const BROKEN_CHANNELS = [
+  {
+    title: 'Email thread',
+    body: 'Replies split across threads and half the copy stalls.',
+  },
+  {
+    title: 'Shared doc',
+    body: 'Edits stack in comments while another draft waits.',
+  },
+  {
+    title: 'Direct message',
+    body: 'Clients send voice notes and details get missed.',
+  },
+]
+
+const CHANNEL_LIMITS = [
+  { channel: 'LinkedIn', limit: '3,000' },
+  { channel: 'X', limit: '280' },
+  { channel: 'Instagram', limit: '2,196' },
+  { channel: 'Threads', limit: '500' },
+]
+
+const REFUSALS = [
+  {
+    title: 'Publish without approval',
+    body: 'Drafts enter your queue only after approval.',
+  },
+  {
+    title: 'Invent a number',
+    body: 'Demo posts show sample copy with zero metrics.',
+  },
+  {
+    title: 'See your password',
+    body: 'Login runs through Buffer OAuth and disconnects anytime.',
+  },
+]
+
+export default async function HomePage() {
   const session = await getSession()
   if (session.mode === 'real' && session.tokens?.access) redirect('/week')
 
   return (
-    <main className="lp">
-      <style>{`
-        .lp { background: var(--ground); color: var(--ink); min-height: 100svh; font-family: var(--font-display); -webkit-font-smoothing: antialiased; }
-        .lp a { color: inherit; text-decoration: none; }
-        .lp a.lp-btn-primary { color: var(--accent-ink); }
-        .lp a.lp-btn-ghost { color: var(--ink); }
-        .lp-wrap { max-width: 1180px; margin: 0 auto; padding: 0 40px; }
+    <div className="gr-shell">
+      <ScrollMotion />
+      <a href="#main" className="gr-skip">
+        Skip to content
+      </a>
 
-        .lp-nav { display: flex; align-items: center; gap: 12px; padding: 26px 0; }
-        .lp-nav-name { font-size: 17px; font-weight: 700; letter-spacing: -0.03em; }
-        .lp-nav-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+      <header className="gr-header">
+        <div className="gr-container gr-nav">
+          <Link href="/" className="gr-brand" aria-label="Greenroom home">
+            <Logo size={24} />
+            <span>Greenroom</span>
+          </Link>
 
-        .lp-btn {
-          display: inline-flex; align-items: center; gap: 8px;
-          padding: 12px 22px; border-radius: 100px; font-size: 14px; font-weight: 600;
-          border: 1px solid transparent; cursor: pointer;
-          transition: transform .16s ease, background .16s ease, border-color .16s ease;
-          font-family: inherit;
-        }
-        .lp-btn:hover { transform: translateY(-1px); }
-        .lp-btn-primary { background: var(--accent); color: var(--accent-ink); }
-        .lp-btn-ghost { border-color: var(--line); color: var(--ink); background: transparent; }
-        .lp-link { font-size: 13.5px; color: var(--ink-muted); padding: 10px 4px; }
-        .lp-link:hover { color: var(--ink); }
-
-        .lp-hero { display: grid; grid-template-columns: minmax(0, .96fr) minmax(0, 1.04fr); gap: 48px; align-items: center; padding: 46px 0 70px; }
-        .lp-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-subtle); margin-bottom: 24px; }
-        .lp-eyebrow::before { content: ''; width: 22px; height: 1px; background: var(--accent); display: block; }
-        .lp-h1 { font-family: var(--font-prose); font-size: clamp(38px, 4.9vw, 64px); line-height: 1.04; letter-spacing: -0.024em; font-weight: 500; margin: 0; max-width: 15ch; }
-        .lp-h1 em { font-style: italic; color: var(--accent); }
-        .lp-sub { font-size: clamp(15px, 1.35vw, 17.5px); line-height: 1.65; color: var(--ink-muted); max-width: 48ch; margin: 24px 0 0; }
-        .lp-cta-row { display: flex; align-items: center; gap: 10px; margin-top: 32px; flex-wrap: wrap; }
-        .lp-fine { font-size: 12.5px; color: var(--ink-subtle); margin-top: 18px; }
-
-        .lp-hero-art { position: relative; }
-        @keyframes lpFloat { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-7px) } }
-        .lp-chip-float { position: absolute; z-index: 3; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; box-shadow: 0 18px 40px -18px rgba(0,0,0,.45); display: flex; align-items: center; gap: 9px; font-size: 12.5px; font-weight: 600; animation: lpFloat 6s ease-in-out infinite; }
-        .lp-chip-float .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
-
-        .lp-divider { height: 1px; background: var(--line); }
-        .lp-section { padding: 74px 0; }
-        .lp-h2 { font-family: var(--font-prose); font-size: clamp(28px, 3.2vw, 42px); line-height: 1.1; letter-spacing: -0.02em; font-weight: 500; margin: 0 0 12px; }
-        .lp-lede { font-size: 15.5px; line-height: 1.65; color: var(--ink-muted); max-width: 52ch; margin: 0; }
-
-        .lp-cols { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 40px; margin-top: 40px; }
-        .lp-col h3 { font-size: 14px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.01em; }
-        .lp-col p { font-size: 13.5px; line-height: 1.65; color: var(--ink-muted); margin: 0; }
-
-        .lp-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 38px; }
-        .lp-mode { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 26px; }
-        .lp-mode .tag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 12px; }
-        .lp-mode h3 { font-family: var(--font-prose); font-size: 21px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 10px; }
-        .lp-mode p { font-size: 13.5px; line-height: 1.65; color: var(--ink-muted); margin: 0; }
-
-        .lp-band { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-        .lp-band-in { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 40px; align-items: center; padding: 66px 0; }
-        .lp-foot { display: flex; align-items: center; gap: 12px; padding: 30px 0 56px; font-size: 12px; color: var(--ink-subtle); }
-
-        @media (max-width: 900px) {
-          .lp-hero { grid-template-columns: 1fr; gap: 40px; padding-top: 24px; }
-          .lp-cols, .lp-modes { grid-template-columns: 1fr; gap: 26px; }
-          .lp-band-in { grid-template-columns: 1fr; }
-          .lp-wrap { padding: 0 22px; }
-          .lp-chip-float { display: none; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .lp-chip-float { animation: none; }
-          .lp-btn:hover { transform: none; }
-        }
-      `}</style>
-
-      <div className="lp-wrap">
-        <nav className="lp-nav">
-          <Logo size={26} />
-          <span className="lp-nav-name">Greenroom</span>
-          <div className="lp-nav-right">
+          <div className="gr-nav-right">
             <ThemeSwitcher compact />
-            <a className="lp-link" href="/demo">
-              Demo
-            </a>
-            <a className="lp-btn lp-btn-ghost" href="/signin">
-              Sign in
-            </a>
-            <a className="lp-btn lp-btn-primary" href="/signup">
-              Sign up
-            </a>
-          </div>
-        </nav>
-
-        <header className="lp-hero">
-          <div>
-            <div className="lp-eyebrow">For freelancers and social media managers</div>
-            <h1 className="lp-h1">
-              One calendar you and your <em>client</em> both work on.
-            </h1>
-            <p className="lp-sub">
-              You plan the week. Your client opens the same calendar, leaves a note on any post, and
-              approves it. Nothing reaches Buffer until they do. No screenshots in a thread, no
-              chasing, no wondering whether it was signed off.
-            </p>
-            <div className="lp-cta-row">
-              <a className="lp-btn lp-btn-primary" href="/signup">
-                Sign up
-              </a>
-              <a className="lp-btn lp-btn-ghost" href="/signin">
+            <nav className="gr-nav-links" aria-label="Primary">
+              <Link href="/demo" className="gr-nav-link">
+                Demo
+              </Link>
+              <Link href="/signin" className="gr-nav-link">
                 Sign in
-              </a>
-              <a className="lp-link" href="/demo">
-                Or look at the demo
-              </a>
-            </div>
-            <p className="lp-fine">No password. Buffer handles the sign in and Greenroom never sees it.</p>
-          </div>
-
-          <div className="lp-hero-art">
-            <div className="lp-chip-float" style={{ top: 18, right: -14 }}>
-              <span className="dot" />
-              Client approved 3 of 6
-            </div>
-            <HeroWindow />
-          </div>
-        </header>
-
-        <div className="lp-divider" />
-      </div>
-
-      <section className="lp-section">
-        <div className="lp-wrap">
-          <h2 className="lp-h2">Approval is the part that breaks</h2>
-          <p className="lp-lede">
-            Writing six posts is not the hard bit. Getting a client to look at them before the week
-            starts is.
-          </p>
-          <div className="lp-cols">
-            <div className="lp-col">
-              <h3>The approval lives in five places</h3>
-              <p>
-                A draft in email, a screenshot in a thread, a voice note, a call, a document. Nobody
-                knows which one is the current version.
-              </p>
-            </div>
-            <div className="lp-col">
-              <h3>The client sees it late</h3>
-              <p>
-                The post waits on a message nobody opened. By the time they reply, the slot has gone
-                and the week is already half written.
-              </p>
-            </div>
-            <div className="lp-col">
-              <h3>You cannot tell what is signed off</h3>
-              <p>
-                So you either hold everything back, or post and hope. Neither is a way to run an
-                account somebody is paying you for.
-              </p>
-            </div>
+              </Link>
+              <Link href="/signup" className="gr-nav-cta">
+                Sign up
+              </Link>
+            </nav>
           </div>
         </div>
-      </section>
+      </header>
 
-      <section className="lp-section" style={{ paddingTop: 0 }}>
-        <div className="lp-wrap">
-          <h2 className="lp-h2">What happens after you connect</h2>
-          <p className="lp-lede">Four steps, in this order, on a real account.</p>
-          <ScrollDemo />
-        </div>
-      </section>
+      <main id="main">
+        {/* 1. Hero — Option A full-bleed monochrome plate + waiting post gate */}
+        <section className="gr-hero">
+          <div
+            className="gr-hero-backdrop"
+            data-slot="hero-plate"
+            data-alt="Monochrome architectural greenroom threshold and grazing studio light"
+            aria-hidden="true"
+          >
+            <img
+              className="gr-hero-plate"
+              src="/landing/hero-greenroom.png"
+              alt=""
+              width={1376}
+              height={768}
+              fetchPriority="high"
+              decoding="async"
+            />
+          </div>
 
-      <div className="lp-band">
-        <div className="lp-wrap">
-          <section className="lp-section">
-            <h2 className="lp-h2">Use the AI or skip it</h2>
-            <p className="lp-lede">
-              The shared calendar, the notes and the approval all work the same way. The AI only
-              decides who writes the first draft.
-            </p>
-            <div className="lp-modes">
-              <div className="lp-mode">
-                <span className="tag">With AI</span>
-                <h3>Let it plan the week</h3>
-                <p>
-                  Greenroom reads the account, describes what it is for and how it sounds, then
-                  fills the schedule it already keeps. You edit every draft before it leaves.
-                </p>
+          <div className="gr-container gr-hero-grid">
+            <div className="gr-hero-copy">
+              <h1>Get client approval before Buffer.</h1>
+              <p className="gr-lead">
+                Plan your client’s social week. Posts hold as Buffer drafts until approved.
+              </p>
+              <div className="gr-hero-actions">
+                <Link href="/signup" className="gr-btn">
+                  Sign up
+                </Link>
+                <Link href="/demo" className="gr-text-link">
+                  See the demo
+                </Link>
               </div>
-              <div className="lp-mode">
-                <span className="tag">Without AI</span>
-                <h3>Write the week yourself</h3>
-                <p>
-                  Open the empty slots, write into them, attach the image. Send it to your client
-                  exactly the same way, and get the same approval back.
-                </p>
-              </div>
+              <p className="gr-hero-note">Free to use. Connects through Buffer OAuth.</p>
             </div>
-          </section>
-        </div>
-      </div>
 
-      <div className="lp-wrap">
-        <section className="lp-section">
-          <h2 className="lp-h2">What it will not do</h2>
-          <div className="lp-cols">
-            <div className="lp-col">
-              <h3>It will not publish without your client</h3>
-              <p>
-                Every post is created in Buffer as a draft. It only gets scheduled once your client
-                approves it on the shared calendar.
-              </p>
-            </div>
-            <div className="lp-col">
-              <h3>It will not invent a number</h3>
-              <p>
-                Drafts come from the account&apos;s own posts and its own description. If the
-                account never said it, the draft does not either.
-              </p>
-            </div>
-            <div className="lp-col">
-              <h3>It will not write the week six times</h3>
-              <p>
-                Each slot gets a different subject from the account&apos;s list, so a week of posts
-                cannot all make the same point.
-              </p>
+            <div className="gr-hero-visual">
+              <WaitingPostGate variant="hero" />
             </div>
           </div>
         </section>
 
-        <section className="lp-section" style={{ paddingTop: 0 }}>
-          <div className="lp-band-in">
-            <div>
-              <h2 className="lp-h2" style={{ marginBottom: 14 }}>
-                Connect a Buffer account and share the week.
-              </h2>
-              <p className="lp-lede">
-                Sign up takes one question and one Buffer login. If you have connected before, sign
-                in instead and you land on this week, not back at the start.
+        {/* 2. Why approval breaks */}
+        <section className="gr-broken" aria-labelledby="broken-title">
+          <div className="gr-container">
+            <div className="gr-head-block" data-reveal="">
+              <h2 id="broken-title">Approval breaks in threads and docs</h2>
+              <p className="gr-lead">
+                When sign off scatters, nobody knows which draft is live.
               </p>
             </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <a className="lp-btn lp-btn-primary" href="/signup">
-                Sign up
-              </a>
-              <a className="lp-btn lp-btn-ghost" href="/signin">
-                Sign in
-              </a>
-              <a className="lp-btn lp-btn-ghost" href="/demo">
-                See the demo
-              </a>
+
+            <div className="gr-broken-grid">
+              {BROKEN_CHANNELS.map((item, idx) => (
+                <article
+                  key={item.title}
+                  className="gr-broken-item"
+                  data-reveal=""
+                  data-reveal-delay={String(idx)}
+                >
+                  <h3>{item.title}</h3>
+                  <p>{item.body}</p>
+                </article>
+              ))}
             </div>
           </div>
         </section>
 
-        <footer className="lp-foot">
-          <Logo size={18} />
-          Greenroom reads and writes through the Buffer API. It does not store your Buffer password,
-          and nothing publishes without a client approving it.
-        </footer>
-      </div>
-    </main>
+        {/* 3. The four-step loop (signature use 2: passing, scroll-pinned) */}
+        <section id="loop" className="gr-loop" aria-labelledby="loop-title">
+          <LoopStepper />
+        </section>
+
+        {/* 4. The client review surface (2x real capture + first-scroll choreography) */}
+        <section id="client" className="gr-client" aria-labelledby="client-title">
+          <div className="gr-container">
+            <div className="gr-head-block" data-reveal="">
+              <h2 id="client-title">One link, and no Buffer account</h2>
+              <p className="gr-lead">
+                Clients open the month, leave notes, and click approve.
+              </p>
+            </div>
+
+            <ShotDemo
+              kind="client"
+              slot="client-view"
+              className="gr-shot"
+              src="/landing/client-review.png"
+              alt="Demo client review link showing Dana Whitfield's November 2026 calendar, notes, and Approve button"
+              width={2560}
+              height={1600}
+              caption="Demo workspace: Dana Whitfield’s review link for Meridian Travel."
+            />
+          </div>
+        </section>
+
+        {/* 5. Preflight checks and manual Write one composer */}
+        <section id="craft" className="gr-craft" aria-labelledby="craft-title">
+          <div className="gr-container">
+            <div className="gr-head-block" data-reveal="">
+              <h2 id="craft-title">Every channel previewed and checked</h2>
+              <p className="gr-lead">
+                UTF-16 limits, channel timezones, and visuals before anyone reviews.
+              </p>
+            </div>
+
+            <div className="gr-craft-rows">
+              <div className="gr-craft-split">
+                <ShotDemo
+                  kind="preflight"
+                  slot="preflight-view"
+                  src="/landing/preflight-editor.png"
+                  alt="Demo preflight editor showing a live Threads preview, UTF-16 character counter, visual guidance, and Send to review controls"
+                  width={2638}
+                  height={1583}
+                  caption="Demo: Threads preflight checks and UTF-16 ruler."
+                />
+
+                <div className="gr-craft-spec" data-reveal="" data-reveal-delay="1">
+                  <dl className="gr-limits">
+                    {CHANNEL_LIMITS.map((row) => (
+                      <div key={row.channel} className="gr-limit-row">
+                        <dt>{row.channel}</dt>
+                        <dd>{row.limit}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="gr-craft-note">Over the limit locks Send to review.</p>
+                </div>
+              </div>
+
+              <div className="gr-craft-split is-composer">
+                <div className="gr-craft-copy" data-reveal="">
+                  <h3>Write without AI</h3>
+                  <p>
+                    Skip AI anytime. Pick channels and watch live previews update together.
+                  </p>
+                </div>
+
+                <ShotDemo
+                  kind="composer"
+                  slot="composer-view"
+                  src="/landing/composer-multi.png"
+                  alt="Demo Write one manual composer showing live simultaneous previews across LinkedIn, X, and Threads"
+                  width={2240}
+                  height={1580}
+                  caption="Demo: Write one view across LinkedIn, X, and Threads."
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. Two modes */}
+        <section id="modes" className="gr-modes" aria-labelledby="modes-title">
+          <div className="gr-container">
+            <div className="gr-head-block" data-reveal="">
+              <h2 id="modes-title">Client gate or your own queue</h2>
+              <p className="gr-lead">Client gate or solo queue, same checks.</p>
+            </div>
+
+            <div className="gr-modes-grid">
+              <article className="gr-mode-card" data-reveal="" data-reveal-delay="0">
+                <h3>Client work</h3>
+                <p className="gr-mode-copy">
+                  Posts hold as Buffer drafts until approved on the shared link.
+                </p>
+                <dl className="gr-mode-spec">
+                  <div className="gr-mode-row">
+                    <dt>Gate</dt>
+                    <dd>Client link approval</dd>
+                  </div>
+                  <div className="gr-mode-row">
+                    <dt>Queue</dt>
+                    <dd>Waits as Buffer draft</dd>
+                  </div>
+                </dl>
+              </article>
+
+              <article className="gr-mode-card" data-reveal="" data-reveal-delay="1">
+                <h3>Just me</h3>
+                <p className="gr-mode-copy">
+                  Same preflight checks, straight to your Buffer queue.
+                </p>
+                <dl className="gr-mode-spec">
+                  <div className="gr-mode-row">
+                    <dt>Gate</dt>
+                    <dd>Skipped</dd>
+                  </div>
+                  <div className="gr-mode-row">
+                    <dt>Queue</dt>
+                    <dd>Scheduled straight to Buffer</dd>
+                  </div>
+                </dl>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        {/* 7. Three refusals */}
+        <section className="gr-refusals" aria-labelledby="refusals-title">
+          <div className="gr-container">
+            <div className="gr-head-block" data-reveal="">
+              <h2 id="refusals-title">Three things Greenroom will not do</h2>
+            </div>
+
+            <ul className="gr-rows">
+              {REFUSALS.map((item, idx) => (
+                <li
+                  key={item.title}
+                  className="gr-row"
+                  data-reveal=""
+                  data-reveal-delay={String(idx)}
+                >
+                  <h3>{item.title}</h3>
+                  <p>{item.body}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        {/* 8. Close (signature use 3: passed, quiet) */}
+        <section className="gr-close" aria-labelledby="close-title">
+          <div className="gr-container gr-close-grid">
+            <div className="gr-close-copy" data-reveal="">
+              <h2 id="close-title">Connect Buffer and share the week</h2>
+              <p className="gr-lead">Free to use. One Buffer login, then your week.</p>
+              <div className="gr-close-actions">
+                <Link href="/signup" className="gr-btn">
+                  Sign up
+                </Link>
+                <Link href="/demo" className="gr-text-link">
+                  See the demo
+                </Link>
+                <Link href="/signin" className="gr-text-link">
+                  Sign in
+                </Link>
+              </div>
+            </div>
+
+            <div className="gr-close-visual" data-reveal="" data-reveal-delay="1">
+              <WaitingPostGate variant="passed" />
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="gr-footer">
+        <div className="gr-container">
+          <div className="gr-footer-top">
+            <div className="gr-footer-brand">
+              <Link href="/" className="gr-footer-lockup" aria-label="Greenroom home">
+                <Logo size={28} />
+                <span>Greenroom</span>
+              </Link>
+              <p className="gr-footer-statement">
+                Plan the week, hold for client sign off, then hand it to Buffer.
+              </p>
+              <div className="gr-footer-theme">
+                <ThemeSwitcher compact />
+              </div>
+            </div>
+
+            <div className="gr-footer-cols">
+              <nav className="gr-footer-col" aria-label="Product links">
+                <p className="gr-footer-heading">Start</p>
+                <Link href="/signup">Sign up</Link>
+                <Link href="/demo">See the demo</Link>
+                <Link href="/signin">Sign in</Link>
+              </nav>
+
+              <nav className="gr-footer-col" aria-label="Page sections">
+                <p className="gr-footer-heading">Overview</p>
+                <a href="#loop">The loop</a>
+                <a href="#client">Client link</a>
+                <a href="#craft">Preflight</a>
+                <a href="#modes">Two modes</a>
+              </nav>
+            </div>
+          </div>
+
+          <div className="gr-footer-bottom">
+            <p className="gr-footer-truth">Greenroom reads and writes through the Buffer API.</p>
+            <p className="gr-footer-free">Free to use.</p>
+          </div>
+        </div>
+      </footer>
+    </div>
   )
 }

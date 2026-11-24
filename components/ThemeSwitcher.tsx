@@ -14,7 +14,8 @@ export default function ThemeSwitcher(_: { compact?: boolean }) {
   const [theme, setTheme] = useState<string>('stage')
 
   useEffect(() => {
-    const stored = localStorage.getItem('gr-theme') || 'stage'
+    const fallback = window.location.pathname === '/' ? 'paper' : 'stage'
+    const stored = localStorage.getItem('gr-theme') || fallback
     setTheme(stored)
     // The layout's bootstrap sets this before paint; re-applying is harmless and covers
     // any entry point that rendered outside it.

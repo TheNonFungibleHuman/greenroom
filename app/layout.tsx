@@ -9,8 +9,8 @@ export const metadata: Metadata = {
   icons: { icon: '/icon.svg' },
 }
 
-// Set the theme before paint so a Paper user never sees a flash of Stage.
-const themeScript = `(function(){try{var t=localStorage.getItem('gr-theme')||'stage';document.documentElement.setAttribute('data-theme',t)}catch(e){}})()`
+// Set the theme before paint: the landing page opens in Paper unless a theme is saved; app routes default to Stage.
+const themeScript = `(function(){try{var s=localStorage.getItem('gr-theme');var t=s||(location.pathname==='/'?'paper':'stage');document.documentElement.setAttribute('data-theme',t)}catch(e){}})()`
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
