@@ -25,7 +25,9 @@ const STAGES: {
     id: 'draft',
     label: 'Draft',
     title: 'Draft from brief',
-    summary: 'Use notes or write manually.',
+    // The stage below shows a finished draft with a character count, so it describes
+    // drafting, not note-taking: the agent writes from the brief, or you write it.
+    summary: 'AI drafts it, or write it yourself.',
   },
   {
     id: 'check',
