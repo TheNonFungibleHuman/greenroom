@@ -34,3 +34,12 @@ docs/buffer/_submit_raw.html
 # Local production build used for verification
 .local-server.*
 
+
+# Local media and build artefacts — never in the repo
+cinema-output/
+*.mp4
+*.webm
+*.mov
+tsconfig.tsbuildinfo
+.audit/**/*.png
+.audit/**/*.jpg

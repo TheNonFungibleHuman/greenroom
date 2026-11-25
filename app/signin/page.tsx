@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+﻿import type { Metadata } from 'next'
 import Logo from '@/components/Logo'
 import RateLimitNotice from '@/components/RateLimitNotice'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
@@ -45,17 +45,17 @@ export default async function SignIn({
 
         .au-notice { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 16px 18px; font-size: 14px; line-height: 1.62; margin-bottom: 26px; color: var(--ink); }
 
-        .au a.go {
+        .au .go {
           display: inline-flex; align-items: center; gap: 9px; background: var(--accent); color: var(--accent-ink);
           border-radius: 100px; padding: 14px 27px; font-size: 14.5px; font-weight: 600;
           transition: transform .16s ease, filter .16s ease;
         }
-        .au a.go:hover { transform: translateY(-1px); filter: brightness(1.06); }
+        .au .go:hover { transform: translateY(-1px); filter: brightness(1.06); }
         .au-alt { margin-top: 22px; font-size: 13px; color: var(--ink-subtle); line-height: 1.7; max-width: 52ch; }
         .au a.ul { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 
         @media (max-width: 720px) { .au-body { padding-top: 48px; } .au-wrap { padding: 22px 22px 48px; } }
-        @media (prefers-reduced-motion: reduce) { .au a.go:hover { transform: none; } }
+        @media (prefers-reduced-motion: reduce) { .au .go:hover { transform: none; } }
       `}</style>
 
       <div className="au-wrap">
@@ -96,7 +96,7 @@ export default async function SignIn({
             <button
               type="submit"
               className="go"
-              style={{ background: 'transparent', border: 0, font: 'inherit', cursor: 'pointer', padding: 0 }}
+              style={{ font: 'inherit', cursor: 'pointer', border: 0 }}
             >
               Connect Buffer <span aria-hidden>→</span>
             </button>

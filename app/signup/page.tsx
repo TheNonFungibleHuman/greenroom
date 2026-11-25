@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+﻿import type { Metadata } from 'next'
 import Logo from '@/components/Logo'
 import RateLimitNotice from '@/components/RateLimitNotice'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
@@ -84,7 +84,7 @@ export default function SignUp() {
               <button
                 type="submit"
                 className="au-choice"
-                style={{ width: '100%', textAlign: 'left', background: 'transparent', color: 'inherit', border: 0, font: 'inherit', cursor: 'pointer' }}
+                style={{ width: '100%', textAlign: 'left', color: 'inherit', font: 'inherit', cursor: 'pointer' }}
               >
                 <div className="n">Just me</div>
                 <div className="d">
@@ -103,7 +103,7 @@ export default function SignUp() {
               <button
                 type="submit"
                 className="au-choice"
-                style={{ width: '100%', textAlign: 'left', background: 'transparent', color: 'inherit', border: 0, font: 'inherit', cursor: 'pointer' }}
+                style={{ width: '100%', textAlign: 'left', color: 'inherit', font: 'inherit', cursor: 'pointer' }}
               >
                 <div className="n">A client</div>
                 <div className="d">

@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -68,7 +68,6 @@ export default function AccountTypeSwitch({ accountType }: { accountType: 'perso
                 flexDirection: 'column',
                 gap: 4,
                 textAlign: 'left',
-                background: 'transparent',
                 color: 'inherit',
                 cursor: active ? 'default' : 'pointer',
                 opacity: busy === o.key ? 0.6 : 1,

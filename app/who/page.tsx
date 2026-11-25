@@ -112,7 +112,6 @@ export default async function Who({ searchParams }: { searchParams: Promise<{ er
                     flexDirection: 'column',
                     gap: 9,
                     border: '1px solid transparent',
-                    background: 'transparent',
                     color: 'inherit',
                     textAlign: 'left',
                     cursor: 'pointer',
