@@ -1,4 +1,4 @@
-﻿import type { Metadata } from 'next'
+import type { Metadata } from 'next'
 import { Toaster } from '@yusufceng1z/ding-react'
 import './globals.css'
 
@@ -16,6 +16,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" data-theme="stage" suppressHydrationWarning>
       <head>
+        {/* The page owns its scheme now, so native controls (scrollbars, date
+            pickers, autofill) follow `color-scheme` on the active palette. */}
+        <meta name="color-scheme" content="light dark" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -26,6 +29,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         {children}
+        {/* ding's own light/dark palette is overridden by the `.tst-viewport`
+            token bindings in globals.css, so a toast always wears the active
+            Gestalt palette rather than the OS preference. */}
         <Toaster position="bottom-center" theme="system" />
       </body>
     </html>

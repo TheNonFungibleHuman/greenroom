@@ -5,6 +5,8 @@ import { refreshThen } from '@/lib/refresh-session'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import StepShell from '@/components/StepShell'
+import { readBrand } from '@/lib/client-store'
+import type { AccountBrief } from '@/lib/seed'
 
 type Declaration = {
   summary: string
@@ -25,6 +27,7 @@ type Traits = {
   sample: string
   source: 'ai' | 'derived'
   posts: number
+  brief?: AccountBrief
   declaration: Declaration
 }
 
@@ -85,212 +88,293 @@ export default function Voice() {
     } catch {
       /* the declaration still applies for this visit */
     }
+    // Sync edited voice back into gr-brief so /week and /api/plan receive it.
+    try {
+      const rawBrief = localStorage.getItem('gr-brief')
+      const baseBrief = rawBrief
+        ? (JSON.parse(rawBrief) as AccountBrief & Record<string, unknown>)
+        : (t?.brief ?? readBrand()?.brief)
+      if (baseBrief) {
+        localStorage.setItem(
+          'gr-brief',
+          JSON.stringify({
+            ...baseBrief,
+            goal: next.goal,
+            summary: next.summary,
+            voice: next,
+          }),
+        )
+      }
+    } catch {
+      /* storage may be blocked; declaration still applies for this visit */
+    }
   }
 
   const d = draft
 
   return (
-    <StepShell step="Step 1 of 3" width={760}>
+    <StepShell step="Step 1 of 3" width={720}>
+      <style>{`
+        .gr-voice-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+        }
+        @media (max-width: 600px) {
+          .gr-voice-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
+
+      <div>
+        <h1 style={h1}>This is how you sound.</h1>
+        {t && (
+          <p style={{ ...sub, marginTop: 10 }}>
+            Read from <span style={{ fontVariantNumeric: 'tabular-nums' }}>{t.posts}</span> posts.
+            Edit anything that is wrong — every draft after this leans on it.
+          </p>
+        )}
+      </div>
+
+      {error && (
+        <section
+          className="card"
+          style={{
+            padding: '18px 20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+            boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--stop) 35%, var(--line))',
+          }}
+        >
+          <p style={{ ...sub, color: 'var(--ink)' }}>{error}</p>
           <div>
-            <h1 style={h1}>This is how you sound.</h1>
-            {t && (
-              <p style={{ ...sub, marginTop: 10 }}>
-                Read from {t.posts} posts. Edit anything that is wrong — every draft after this leans
-                on it.
-              </p>
-            )}
+            <button type="button" className="btn" onClick={() => location.reload()}>
+              Try again
+            </button>
           </div>
+        </section>
+      )}
 
-          {error && (
-            <>
-              <p style={{ ...sub, color: 'var(--stop)' }}>{error}</p>
-              <div>
-                <button className="btn" onClick={() => location.reload()}>
-                  Try again
-                </button>
-              </div>
-            </>
-          )}
+      {/* skeleton — the page pauses on a real request, so it holds the shape */}
+      {!t && !error && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-hidden="true">
+          <div className="skeleton" style={{ height: 96, borderRadius: 'var(--gr-r-card)' }} />
+          <div className="gr-voice-grid">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="skeleton" style={{ height: 76, borderRadius: 'var(--gr-r-card)' }} />
+            ))}
+          </div>
+          <div className="skeleton" style={{ height: 120, borderRadius: 'var(--gr-r-card)' }} />
+        </div>
+      )}
 
-          {/* skeleton — the page pauses on a real request, so it holds the shape */}
-          {!t && !error && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-hidden>
-              <div className="skeleton" style={{ height: 96, borderRadius: 14 }} />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                {[0, 1, 2, 3].map((i) => (
-                  <div key={i} className="skeleton" style={{ height: 76, borderRadius: 12 }} />
-                ))}
-              </div>
-              <div className="skeleton" style={{ height: 120, borderRadius: 14 }} />
+      {t && d && (
+        <>
+          {/* the declaration */}
+          <div
+            className="card"
+            style={{
+              padding: 'clamp(18px, 3vw, 24px)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 18,
+            }}
+          >
+            <div>
+              <div style={label}>What this account is for</div>
+              {editing ? (
+                <input
+                  className="gr-input"
+                  value={d.goal}
+                  onChange={(e) => save({ ...d, goal: e.target.value })}
+                  style={{ marginTop: 8, fontSize: 17, fontFamily: 'var(--font-prose)' }}
+                  aria-label="Goal"
+                />
+              ) : (
+                <p className="prose" style={{ fontSize: 20, lineHeight: 1.4, marginTop: 6 }}>
+                  {d.goal}
+                </p>
+              )}
             </div>
-          )}
 
-          {t && d && (
-            <>
-              {/* the declaration */}
-              <div className="card" style={{ padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-                <div>
-                  <div style={label}>What this account is for</div>
-                  {editing ? (
-                    <input
-                      value={d.goal}
-                      onChange={(e) => save({ ...d, goal: e.target.value })}
-                      style={{ ...field, marginTop: 7, fontSize: 17, fontFamily: 'var(--font-prose)' }}
-                      aria-label="Goal"
-                    />
-                  ) : (
-                    <p className="prose" style={{ fontSize: 20, lineHeight: 1.4, marginTop: 6 }}>
-                      {d.goal}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <div style={label}>In one sentence</div>
-                  {editing ? (
-                    <textarea
-                      value={d.summary}
-                      onChange={(e) => save({ ...d, summary: e.target.value })}
-                      rows={2}
-                      style={{ ...field, marginTop: 7, resize: 'vertical', fontFamily: 'var(--font-prose)', lineHeight: 1.5 }}
-                      aria-label="Summary"
-                    />
-                  ) : (
-                    <p style={{ fontSize: 14.5, lineHeight: 1.55, color: 'var(--ink-muted)', marginTop: 5 }}>
-                      {d.summary}
-                    </p>
-                  )}
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                  <div>
-                    <div style={label}>Who we are</div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
-                      {d.weAre.map((x) => (
-                        <span key={x} style={chip}>
-                          {x}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <div style={label}>Who we are not</div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
-                      {d.weArent.map((x) => (
-                        <span key={x} style={{ ...chip, color: 'var(--ink-subtle)' }}>
-                          {x}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                  <div>
-                    <div style={label}>Words we use</div>
-                    <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--ink-muted)', marginTop: 6 }}>
-                      {d.wordsUse.join(' · ')}
-                    </p>
-                  </div>
-                  <div>
-                    <div style={label}>Words we avoid</div>
-                    <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--ink-subtle)', marginTop: 6 }}>
-                      {d.wordsAvoid.join(' · ') || 'Nothing yet'}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setEditing((e) => !e)}
+            <div>
+              <div style={label}>In one sentence</div>
+              {editing ? (
+                <textarea
+                  className="gr-input"
+                  value={d.summary}
+                  onChange={(e) => save({ ...d, summary: e.target.value })}
+                  rows={2}
                   style={{
-                    alignSelf: 'flex-start',
-                    background: 'none',
-                    border: 0,
-                    color: 'var(--accent)',
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    padding: 0,
+                    marginTop: 8,
+                    resize: 'vertical',
+                    fontFamily: 'var(--font-prose)',
+                    lineHeight: 1.5,
+                  }}
+                  aria-label="Summary"
+                />
+              ) : (
+                <p
+                  style={{
+                    fontSize: 14.5,
+                    lineHeight: 1.55,
+                    color: 'var(--ink-muted)',
+                    marginTop: 5,
                   }}
                 >
-                  {editing ? 'Done editing' : 'Edit the declaration'}
-                </button>
-              </div>
+                  {d.summary}
+                </p>
+              )}
+            </div>
 
-              {/* how it measures */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <Trait k="Sentence length" v={`${t.avgWords} words a post, between ${t.shortest} and ${t.longest}.`} />
-                <Trait
-                  k="Pronouns"
-                  v={t.weVsI >= 1 ? `“We” ${t.weVsI}× as often as “I”.` : `“I” slightly ahead of “we”.`}
-                />
-                <Trait k="Questions" v={t.questions === 0 ? 'You never ask one. You tell.' : `${t.questions} across ${t.posts} posts.`} />
-                <Trait k="Hashtags" v={t.hashtags === 0 ? 'None. You do not bother.' : `${t.hashtags} in ${t.posts} posts.`} />
-              </div>
-
-              <div className="card" style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 9 }}>
-                <div style={label}>
-                  {t.source === 'ai' ? 'A post in your voice' : 'Your longest post, as the sample'}
-                </div>
-                <div className="prose" style={{ fontSize: 17, lineHeight: 1.5 }}>
-                  {t.sample}
+            <div className="gr-voice-grid">
+              <div>
+                <div style={label}>Who we are</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                  {d.weAre.map((x) => (
+                    <span key={x} className="gr-chip">
+                      {x}
+                    </span>
+                  ))}
                 </div>
               </div>
-
-              <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
-                {inWorkspace ? (
-                  <a className="btn" href="/week">
-                    Done
-                  </a>
-                ) : (
-                  <>
-                    <a className="btn" href="/pillars">
-                      Looks right
-                    </a>
-                    <a className="btn-ghost" href="/reading">
-                      Back
-                    </a>
-                  </>
-                )}
+              <div>
+                <div style={label}>Who we are not</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                  {d.weArent.map((x) => (
+                    <span key={x} className="gr-chip" style={{ color: 'var(--ink-muted)' }}>
+                      {x}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </>
-          )}
+            </div>
+
+            <div className="gr-voice-grid">
+              <div>
+                <div style={label}>Words we use</div>
+                <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'var(--ink-muted)', marginTop: 6 }}>
+                  {d.wordsUse.join(' · ')}
+                </p>
+              </div>
+              <div>
+                <div style={label}>Words we avoid</div>
+                <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'var(--ink-subtle)', marginTop: 6 }}>
+                  {d.wordsAvoid.join(' · ') || 'Nothing yet'}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => setEditing((e) => !e)}
+              >
+                {editing ? 'Done editing' : 'Edit the declaration'}
+              </button>
+            </div>
+          </div>
+
+          {/* how it measures */}
+          <div className="gr-voice-grid">
+            <Trait
+              k="Sentence length"
+              v={`${t.avgWords} words a post, between ${t.shortest} and ${t.longest}.`}
+            />
+            <Trait
+              k="Pronouns"
+              v={t.weVsI >= 1 ? `“We” ${t.weVsI}× as often as “I”.` : `“I” slightly ahead of “we”.`}
+            />
+            <Trait
+              k="Questions"
+              v={
+                t.questions === 0
+                  ? 'You never ask one. You tell.'
+                  : `${t.questions} across ${t.posts} posts.`
+              }
+            />
+            <Trait
+              k="Hashtags"
+              v={t.hashtags === 0 ? 'None. You do not bother.' : `${t.hashtags} in ${t.posts} posts.`}
+            />
+          </div>
+
+          <div
+            className="card"
+            style={{
+              padding: 'clamp(18px, 3vw, 22px)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 9,
+            }}
+          >
+            <div style={label}>
+              {t.source === 'ai' ? 'A post in your voice' : 'Your longest post, as the sample'}
+            </div>
+            <div className="prose" style={{ fontSize: 17, lineHeight: 1.5 }}>
+              {t.sample}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 2 }}>
+            {inWorkspace ? (
+              <a className="btn" href="/week">
+                Done
+              </a>
+            ) : (
+              <>
+                <a className="btn" href="/pillars">
+                  Looks right
+                </a>
+                <a className="btn-ghost" href="/reading">
+                  Back
+                </a>
+              </>
+            )}
+          </div>
+        </>
+      )}
     </StepShell>
   )
 }
 
 function Trait({ k, v }: { k: string; v: string }) {
   return (
-    <div className="card" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 5 }}>
+    <div
+      className="card"
+      style={{
+        padding: '16px 18px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+        fontVariantNumeric: 'tabular-nums',
+      }}
+    >
       <div style={label}>{k}</div>
       <div style={{ fontSize: 14, fontWeight: 500, lineHeight: 1.45 }}>{v}</div>
     </div>
   )
 }
 
-const h1: React.CSSProperties = { fontSize: 'clamp(30px, 3.4vw, 38px)', fontWeight: 600, letterSpacing: '-0.035em', lineHeight: 1.1 }
-const sub: React.CSSProperties = { fontSize: 15, lineHeight: 1.55, color: 'var(--ink-muted)', maxWidth: '58ch' }
+const h1: React.CSSProperties = {
+  fontSize: 'clamp(28px, 3.4vw, 36px)',
+  fontWeight: 600,
+  letterSpacing: '-0.025em',
+  lineHeight: 1.12,
+}
+const sub: React.CSSProperties = {
+  fontSize: 15,
+  lineHeight: 1.55,
+  color: 'var(--ink-muted)',
+  maxWidth: '58ch',
+}
 const label: React.CSSProperties = {
-  fontSize: 10.5,
-  fontWeight: 700,
-  letterSpacing: '.08em',
+  fontSize: 11,
+  fontWeight: 600,
+  letterSpacing: '0.08em',
   textTransform: 'uppercase',
   color: 'var(--ink-subtle)',
-}
-const chip: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 500,
-  color: 'var(--ink-muted)',
-  background: 'var(--surface-2)',
-  borderRadius: 100,
-  padding: '4px 11px',
-}
-const field: React.CSSProperties = {
-  width: '100%',
-  background: 'var(--surface-2)',
-  border: '1px solid var(--line)',
-  borderRadius: 8,
-  padding: '9px 11px',
-  fontSize: 14,
-  color: 'var(--ink)',
-  outline: 'none',
 }

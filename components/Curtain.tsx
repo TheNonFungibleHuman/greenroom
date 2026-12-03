@@ -6,8 +6,9 @@ import { useEffect, useState } from 'react'
  * The curtain.
  *
  * A greenroom is the room you wait in before you go on. Opening the workspace
- * should feel like the curtain going up rather than a page appearing, so two green
- * panels part from the centre, the wordmark holds for a beat, and then it is gone.
+ * should feel like the curtain going up rather than a page appearing, so two
+ * near-black panels part from the centre, the cue light holds for a beat, and
+ * then it is gone.
  *
  * It plays once per session: a flourish that repeats every time you click "Week"
  * stops being a flourish and becomes a delay.
@@ -58,20 +59,21 @@ export default function Curtain() {
     top: 0,
     bottom: 0,
     width: '50.5%',
-    background: 'linear-gradient(180deg, #14432F 0%, #0C2E20 100%)',
+    background: 'linear-gradient(180deg, #0F1613 0%, #090D0B 100%)',
     transition: 'transform 900ms cubic-bezier(.76,0,.24,1)',
     willChange: 'transform',
   }
 
   return (
     <div
-      aria-hidden
+      aria-hidden="true"
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 200,
         pointerEvents: open ? 'none' : 'auto',
         overflow: 'hidden',
+        background: '#090D0B',
       }}
     >
       <div style={{ ...panel, left: 0, transform: open ? 'translateX(-101%)' : 'translateX(0)' }} />
@@ -99,20 +101,56 @@ export default function Curtain() {
           display: 'grid',
           placeItems: 'center',
           opacity: open ? 0 : 1,
-          transform: open ? 'scale(1.04)' : 'none',
+          transform: open ? 'scale(1.03)' : 'none',
           transition: 'opacity 420ms ease, transform 620ms ease',
         }}
       >
+        {/* the amber cue-light bloom: one flat radial, no filter to smear the lamp */}
         <div
           style={{
-            fontSize: 13,
-            letterSpacing: '.34em',
-            textTransform: 'uppercase',
-            fontWeight: 600,
-            color: 'rgba(246,243,236,.72)',
+            position: 'absolute',
+            top: '50%',
+            left: '50%',
+            width: 'min(520px, 78vw)',
+            height: 'min(520px, 78vw)',
+            transform: 'translate(-50%, -54%)',
+            background:
+              'radial-gradient(circle, rgba(233,180,76,.26) 0%, rgba(233,180,76,.07) 38%, transparent 68%)',
+            pointerEvents: 'none',
+          }}
+        />
+
+        <div
+          style={{
+            position: 'relative',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 18,
           }}
         >
-          Greenroom
+          <span
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: 999,
+              background:
+                'radial-gradient(circle at 36% 30%, #FFF0CC 0, #F3C465 32%, #E9B44C 55%, #8E621B 100%)',
+              boxShadow:
+                '0 0 0 4px rgba(12,17,14,.9), 0 0 0 5px rgba(233,180,76,.22), 0 0 18px 3px rgba(233,180,76,.5)',
+            }}
+          />
+          <div
+            style={{
+              fontSize: 13,
+              letterSpacing: '.34em',
+              textTransform: 'uppercase',
+              fontWeight: 600,
+              color: 'rgba(246,243,236,.72)',
+            }}
+          >
+            Greenroom
+          </div>
         </div>
       </div>
     </div>

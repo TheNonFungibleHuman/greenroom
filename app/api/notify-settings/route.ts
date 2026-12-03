@@ -15,6 +15,15 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  // Only a client account is ever offered webhook settings, so only a client account may
+  // change them — matching GET above.
+  if (!(await sessionIsClient())) {
+    return NextResponse.json(
+      { error: 'Notifications are available for client accounts.' },
+      { status: 403 },
+    )
+  }
+
   const orgId = await sessionOrg()
   if (!orgId) return NextResponse.json({ ok: false, reason: 'no-account' })
 

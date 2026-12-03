@@ -1,4 +1,5 @@
 ﻿import type { Channel, Post } from './buffer'
+import type { PostEventKind, PostEventRole } from './audit'
 import { addDays, mondayIn, zonedInstant } from './tz'
 
 export type Pillar = 'Educational' | 'Product' | 'Personal' | 'Opinion'
@@ -322,6 +323,112 @@ export function seedPosts(accountType: 'personal' | 'client' = 'personal'): Seed
       pillar,
     }
   })
+}
+
+export type SeedAuditEvent = {
+  postId: string
+  kind: PostEventKind
+  actor: string
+  actorRole: PostEventRole
+  detail?: string
+  at: string
+}
+
+/**
+ * The history of the seeded account, so a fresh browser's History tab is not empty.
+ *
+ * Only posts that are already in the past get events, and every timestamp is derived
+ * from the post's own due time — so nothing in the demo claims a scheduled post was
+ * drafted tomorrow. Meridian Travel's account includes the client's side of the
+ * conversation; Maya Chen's is self-reviewed, so it has no client events.
+ */
+export function seedAuditEvents(
+  accountType: 'personal' | 'client' = 'personal',
+): SeedAuditEvent[] {
+  const posts = seedPosts(accountType)
+  const now = Date.now()
+  const day = 86_400_000
+  const owner = seedFor(accountType).ownerName
+  const client = accountType === 'client' ? 'Sofia Marchetti' : null
+
+  // Posts at least three days old, so every event below can sit before now.
+  const settled = posts
+    .filter((p) => {
+      const due = p.dueAt ? Date.parse(p.dueAt) : NaN
+      return Number.isFinite(due) && due < now - 3 * day
+    })
+    .slice(-3)
+  const out: SeedAuditEvent[] = []
+
+  for (const [index, post] of settled.entries()) {
+    const due = Date.parse(post.dueAt ?? '')
+    const at = (offset: number) => new Date(due + offset).toISOString()
+
+    out.push({
+      postId: post.id,
+      kind: 'drafted',
+      actor: 'Greenroom AI',
+      actorRole: 'ai',
+      detail: 'Drafted from the account brief',
+      at: at(-48 * 3_600_000),
+    })
+    out.push({
+      postId: post.id,
+      kind: 'sent',
+      actor: owner,
+      actorRole: 'owner',
+      detail: 'Sent for review',
+      at: at(-24 * 3_600_000),
+    })
+
+    // One settled post keeps the full conversation, so the History tab has more than
+    // a mechanical drafted → published line to show.
+    if (index === settled.length - 1 && client) {
+      out.push({
+        postId: post.id,
+        kind: 'edited',
+        actor: owner,
+        actorRole: 'owner',
+        detail: 'Tightened the opening line',
+        at: at(-22 * 3_600_000),
+      })
+      out.push({
+        postId: post.id,
+        kind: 'commented',
+        actor: client,
+        actorRole: 'client',
+        detail: 'Could we lead with the slower pace here?',
+        at: at(-20 * 3_600_000),
+      })
+      out.push({
+        postId: post.id,
+        kind: 'approved',
+        actor: client,
+        actorRole: 'client',
+        detail: 'Approved',
+        at: at(-18 * 3_600_000),
+      })
+    }
+
+    out.push({
+      postId: post.id,
+      kind: 'promoted',
+      actor: owner,
+      actorRole: 'owner',
+      detail: 'Approved and scheduled in Buffer',
+      at: at(-16 * 3_600_000),
+    })
+    out.push({
+      postId: post.id,
+      kind: 'published',
+      actor: 'Buffer',
+      actorRole: 'system',
+      detail: 'Published',
+      at: at(5 * 60_000),
+    })
+  }
+
+  return out
 }
 
 export function seedChannels(accountType: 'personal' | 'client' = 'personal'): Channel[] {

@@ -3,7 +3,14 @@ import { randomBytes } from 'crypto'
 import { loadBrand } from '@/lib/data'
 import { createShareToken, type SharePayload, type SharedPost } from '@/lib/review'
 import { readShare, saveShare, saveShareAs, shareIdForOrg } from '@/lib/share-store'
+import { appendShareAuditEvent, readAuditForShare, recordAuditEvent, type PostEvent } from '@/lib/audit'
 import { DEMO_SHARE_ID } from '@/lib/demo-share'
+
+const SHARED_DETAIL = 'Shared with the client'
+
+function hasSharedEvent(events: PostEvent[] | undefined): boolean {
+  return (events ?? []).some((e) => e.kind === 'sent' && e.detail === SHARED_DETAIL)
+}
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -53,6 +60,36 @@ export async function POST(req: Request) {
       for (let attempt = 0; attempt < 5 && (await readShare(id)); attempt++) id = newId()
       const stored = await saveShareAs(id, payload)
       const chosen = stored ? id : DEMO_SHARE_ID
+
+      // "Sent" means shared with the client, which is a different act from the draft
+      // that created the Buffer item. It goes to the week's history and to this demo
+      // link's own history, deduplicated so background syncs do not flood the cap.
+      const existing = await readAuditForShare(
+        chosen,
+        payload.posts.map((p) => p.id),
+        { demo: true },
+      ).catch(() => ({}) as Record<string, PostEvent[]>)
+      const actor = payload.ownerName ?? brand.ownerName ?? payload.orgName
+      const shared = payload.posts
+        .filter((p) => !hasSharedEvent(existing[p.id]))
+        .map((p) => ({
+          postId: p.id,
+          kind: 'sent' as const,
+          actor,
+          actorRole: 'owner' as const,
+          detail: SHARED_DETAIL,
+        }))
+      if (shared.length > 0) {
+        await Promise.allSettled(
+          shared.map((event) => recordAuditEvent(brand.orgId, event, { demo: true })),
+        )
+        if (stored) {
+          await Promise.allSettled(
+            shared.map((event) => appendShareAuditEvent(chosen, event)),
+          )
+        }
+      }
+
       return NextResponse.json({ token: chosen, path: `/r/${chosen}`, stored })
     }
 
@@ -61,6 +98,27 @@ export async function POST(req: Request) {
       // One link per organisation, for life. The week's own record is written so the
       // merge knows what this week contains; the address handed back is the permanent one.
       const orgId = shareIdForOrg(brand.orgName)
+      const actor = payload.ownerName ?? brand.ownerName ?? payload.orgName
+      const existing = await readAuditForShare(
+        orgId,
+        payload.posts.map((p) => p.id),
+      ).catch(() => ({}) as Record<string, PostEvent[]>)
+      const toAppend = payload.posts.filter((p) => !hasSharedEvent(existing[p.id]))
+      // Filed against the share: the owner's audit read merges this log, and the
+      // anonymous client's read has nothing else to merge.
+      if (toAppend.length > 0) {
+        await Promise.allSettled(
+          toAppend.map((p) =>
+            appendShareAuditEvent(orgId, {
+              postId: p.id,
+              kind: 'sent',
+              actor,
+              actorRole: 'owner',
+              detail: SHARED_DETAIL,
+            }),
+          ),
+        )
+      }
       return NextResponse.json({ token: orgId, path: `/r/${orgId}`, stored: true })
     }
 

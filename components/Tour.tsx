@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 export type TourStep = {
   id: string
@@ -17,173 +17,407 @@ export type TourStep = {
   side?: 'top' | 'bottom'
   /**
    * Run when the step is shown. Used to put the screen into the state a step is
-   * describing — opening the agent panel, for instance — so the tour shows the real
+   * describing — opening the assistant panel, for instance — so the tour shows the real
    * thing rather than an outline of a closed door.
    */
   onEnter?: () => void
 }
 
 type Rect = { top: number; left: number; width: number; height: number }
+type Size = { width: number; height: number }
+
+const VIEWPORT_MARGIN = 12
+const CARD_MAX_WIDTH = 360
+const SPOTLIGHT_GAP = 14
+const SCRIM = 'color-mix(in srgb, var(--ground) 24%, rgba(5, 8, 6, 0.56))'
+
+function isEditableElement(el: Element | null): boolean {
+  if (!(el instanceof HTMLElement)) return false
+  if (el.isContentEditable) return true
+  const tag = el.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+}
+
+function isInteractiveElement(el: Element | null): boolean {
+  if (!(el instanceof HTMLElement)) return false
+  return Boolean(
+    el.closest(
+      'button, a[href], input, textarea, select, [role="button"], [role="link"], [contenteditable="true"], [contenteditable=""]',
+    ),
+  )
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function isElementVisible(node: HTMLElement): boolean {
+  const r = node.getBoundingClientRect()
+  return r.width > 0 || r.height > 0
+}
+
+function resolveTarget(step: TourStep): HTMLElement | null {
+  if (!step.target) return null
+  const selectors = [step.target, ...(step.fallbacks ?? [])]
+
+  const resolve = (selector: string): HTMLElement | null => {
+    if (!selector.startsWith('text:')) {
+      const candidates = document.querySelectorAll<HTMLElement>(selector)
+      for (const node of candidates) {
+        if (isElementVisible(node)) return node
+      }
+      return null
+    }
+    const wanted = selector.slice(5).toLowerCase()
+    const starts = (node: Element) => (node.textContent ?? '').trim().toLowerCase().startsWith(wanted)
+    return (
+      ([...document.querySelectorAll<HTMLElement>('button, a')].find(
+        (node) => starts(node) && isElementVisible(node),
+      ) ?? null) ??
+      ([...document.querySelectorAll<HTMLElement>('body *')]
+        .filter((node) => starts(node) && node.children.length <= 2 && isElementVisible(node))
+        .sort((a, b) => (a.textContent ?? '').length - (b.textContent ?? '').length)[0] ?? null)
+    )
+  }
+
+  for (const selector of selectors) {
+    const el = resolve(selector)
+    if (el) return el
+  }
+  return null
+}
+
+function sameRect(a: Rect | null, b: Rect | null): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    Math.abs(a.top - b.top) < 0.5 &&
+    Math.abs(a.left - b.left) < 0.5 &&
+    Math.abs(a.width - b.width) < 0.5 &&
+    Math.abs(a.height - b.height) < 0.5
+  )
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), Math.max(min, max))
+}
 
 /**
- * A tour you watch, not one you operate.
+ * A non-modal guided tour popover with a spotlight frame.
  *
- * The whole screen is covered by a click-blocking layer; the only things above it are the
- * dimming frame and the card. That is deliberate: the point is to explain what the screen
- * does, and a hole you can click through turns an explanation into a treasure hunt. The
- * card is the only interactive element, and only its buttons work.
- *
- * Built here rather than pulled in: the library I wanted (`@hamur/react/tour`) has no
- * release on npm yet, and this is the subset of it the product actually uses.
+ * Uses `role="dialog"` with `aria-modal="false"`, remembers and restores invoker focus
+ * without hijacking active text inputs on background auto-open, clamps strictly inside
+ * the viewport from 390px to 1440px, and lets native buttons handle Enter/Space.
  */
 export default function Tour({
   steps,
   open,
   onClose,
+  storageKey,
 }: {
   steps: TourStep[]
   open: boolean
   onClose: () => void
+  storageKey?: string
 }) {
   const [index, setIndex] = useState(0)
-  const fired = useRef<string | null>(null)
   const [rect, setRect] = useState<Rect | null>(null)
+  const [viewport, setViewport] = useState<Size>({ width: 1200, height: 800 })
+  const [cardSize, setCardSize] = useState<Size>({ width: CARD_MAX_WIDTH, height: 220 })
+  const [reducedMotion, setReducedMotion] = useState(false)
+
+  const titleId = useId()
+  const bodyId = useId()
+
+  const cardRef = useRef<HTMLDivElement>(null)
+  const nextBtnRef = useRef<HTMLButtonElement>(null)
+  const invokerRef = useRef<HTMLElement | null>(null)
+  const wasOpenRef = useRef(false)
+  const targetElRef = useRef<HTMLElement | null>(null)
+  const firedRef = useRef<string | null>(null)
+  const scrolledRef = useRef<string | null>(null)
 
   const step = steps[index]
 
-  const measure = useCallback(() => {
-    if (!open || !step) return
-    if (!step.target) {
-      setRect(null)
-      return
+  const handleClose = useCallback(() => {
+    if (storageKey) {
+      try {
+        localStorage.setItem(storageKey, '1')
+      } catch {
+        /* storage may be blocked; the tour still closes */
+      }
     }
-
-    // `text:` finds a control by what it says. Buttons here are written in one place and
-    // styled elsewhere, so their labels are the most stable handle they have. Labels are
-    // tried as controls first, then as the smallest element that carries the words.
-    const resolve = (selector: string): HTMLElement | null => {
-      if (!selector.startsWith('text:')) return document.querySelector<HTMLElement>(selector)
-      const wanted = selector.slice(5).toLowerCase()
-      const starts = (node: Element) => (node.textContent ?? '').trim().toLowerCase().startsWith(wanted)
-      return (
-        ([...document.querySelectorAll<HTMLElement>('button, a')].find(starts) ?? null) ??
-        ([...document.querySelectorAll<HTMLElement>('body *')]
-          .filter((node) => starts(node) && node.children.length <= 2)
-          .sort((a, b) => (a.textContent ?? '').length - (b.textContent ?? '').length)[0] ?? null)
-      )
-    }
-
-    let el: HTMLElement | null = null
-    for (const selector of [step.target, ...(step.fallbacks ?? [])]) {
-      el = resolve(selector)
-      if (el) break
-    }
-    if (!el) {
-      // Nothing to point at: centre the card instead of pointing at nothing.
-      setRect(null)
-      return
-    }
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    const r = el.getBoundingClientRect()
-    setRect({ top: r.top, left: r.left, width: r.width, height: r.height })
-  }, [open, step])
-
-  useLayoutEffect(() => {
-    measure()
-  }, [measure])
-
-  useEffect(() => {
-    if (!open) return
-    const onResize = () => measure()
-    window.addEventListener('resize', onResize)
-    window.addEventListener('scroll', onResize, true)
-    return () => {
-      window.removeEventListener('resize', onResize)
-      window.removeEventListener('scroll', onResize, true)
-    }
-  }, [open, measure])
-
-  useEffect(() => {
-    if (!open) return
-    setIndex(0)
-  }, [open])
+    onClose()
+  }, [onClose, storageKey])
 
   const next = useCallback(() => {
     if (index >= steps.length - 1) {
-      onClose()
+      handleClose()
       return
     }
     setIndex((i) => i + 1)
-  }, [index, steps.length, onClose])
+  }, [index, steps.length, handleClose])
 
+  const prev = useCallback(() => {
+    setIndex((i) => {
+      const targetIndex = Math.max(0, i - 1)
+      if (targetIndex === 0) {
+        // Back unmounts on step 0; keep keyboard focus inside the tour card.
+        requestAnimationFrame(() => {
+          if (!cardRef.current?.contains(document.activeElement)) {
+            nextBtnRef.current?.focus({ preventScroll: true })
+          }
+        })
+      }
+      return targetIndex
+    })
+  }, [])
+
+  const measure = useCallback(
+    (scrollIfNewStep: boolean) => {
+      if (!open || !step) return
+
+      setViewport((cur) => {
+        const w = window.innerWidth
+        const h = window.innerHeight
+        return cur.width === w && cur.height === h ? cur : { width: w, height: h }
+      })
+
+      const el = resolveTarget(step)
+      targetElRef.current = el
+      if (!el) {
+        setRect((cur) => (cur === null ? cur : null))
+        return
+      }
+
+      const stepMark = `${index}:${step.id}`
+      if (scrollIfNewStep && scrolledRef.current !== stepMark) {
+        scrolledRef.current = stepMark
+        el.scrollIntoView({
+          behavior: prefersReducedMotion() ? 'instant' : 'smooth',
+          block: 'nearest',
+          inline: 'nearest',
+        })
+      }
+
+      const r = el.getBoundingClientRect()
+      const nextRect: Rect = { top: r.top, left: r.left, width: r.width, height: r.height }
+      setRect((cur) => (sameRect(cur, nextRect) ? cur : nextRect))
+    },
+    [open, step, index],
+  )
+
+  useEffect(() => {
+    setReducedMotion(prefersReducedMotion())
+  }, [])
+
+  // Manage open/close transitions: reset step index, capture invoker, move/restore focus.
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      wasOpenRef.current = true
+      setIndex(0)
+      firedRef.current = null
+      scrolledRef.current = null
+
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      invokerRef.current = active
+
+      if (!isEditableElement(active)) {
+        requestAnimationFrame(() => {
+          ;(nextBtnRef.current ?? cardRef.current)?.focus({ preventScroll: true })
+        })
+      }
+      return
+    }
+
+    if (!open && wasOpenRef.current) {
+      wasOpenRef.current = false
+      firedRef.current = null
+      scrolledRef.current = null
+      targetElRef.current = null
+
+      const invoker = invokerRef.current
+      invokerRef.current = null
+      if (invoker && invoker.isConnected && invoker !== document.body) {
+        invoker.focus({ preventScroll: true })
+      }
+    }
+  }, [open])
+
+  // Fire step.onEnter once per step transition, then measure.
+  useEffect(() => {
+    if (!open || !step) return
+    const mark = `${index}:${step.id}`
+    if (firedRef.current !== mark) {
+      firedRef.current = mark
+      step.onEnter?.()
+    }
+    const raf = requestAnimationFrame(() => measure(true))
+    const settle = window.setTimeout(() => measure(false), 340)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.clearTimeout(settle)
+    }
+  }, [open, index, step, measure])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    measure(true)
+    if (cardRef.current) {
+      const cr = cardRef.current.getBoundingClientRect()
+      if (cr.width > 0 && cr.height > 0) {
+        setCardSize((cur) =>
+          Math.abs(cur.width - cr.width) < 0.5 && Math.abs(cur.height - cr.height) < 0.5
+            ? cur
+            : { width: cr.width, height: cr.height },
+        )
+      }
+    }
+  }, [open, index, step?.title, step?.body, measure])
+
+  // Recompute spotlight and card geometry on resize, scroll, and layout changes.
+  useEffect(() => {
+    if (!open) return
+
+    const onReflow = () => measure(false)
+    window.addEventListener('resize', onReflow, { passive: true })
+    window.addEventListener('scroll', onReflow, { passive: true, capture: true })
+
+    let observer: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        onReflow()
+        if (cardRef.current) {
+          const cr = cardRef.current.getBoundingClientRect()
+          if (cr.width > 0 && cr.height > 0) {
+            setCardSize((cur) =>
+              Math.abs(cur.width - cr.width) < 0.5 && Math.abs(cur.height - cr.height) < 0.5
+                ? cur
+                : { width: cr.width, height: cr.height },
+            )
+          }
+        }
+      })
+      observer.observe(document.documentElement)
+      if (cardRef.current) observer.observe(cardRef.current)
+      if (targetElRef.current) observer.observe(targetElRef.current)
+    }
+
+    return () => {
+      window.removeEventListener('resize', onReflow)
+      window.removeEventListener('scroll', onReflow, true)
+      observer?.disconnect()
+    }
+  }, [open, index, measure])
+
+  // Keyboard navigation: Esc closes, Arrows step, Enter advances only outside interactive controls.
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-      if (e.key === 'ArrowRight' || e.key === 'Enter') next()
-      if (e.key === 'ArrowLeft') setIndex((i) => Math.max(0, i - 1))
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        handleClose()
+        return
+      }
+      const active = document.activeElement
+      if (e.key === 'ArrowRight' && !isEditableElement(active)) {
+        e.preventDefault()
+        next()
+        return
+      }
+      if (e.key === 'ArrowLeft' && !isEditableElement(active)) {
+        e.preventDefault()
+        prev()
+        return
+      }
+      if (e.key === 'Enter' && !isInteractiveElement(active)) {
+        e.preventDefault()
+        next()
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open, onClose, next])
-
-  useEffect(() => {
-    if (!open) {
-      fired.current = null
-      return
-    }
-    const current = steps[index]
-    if (!current) return
-    // Once per step, even though the caller may rebuild the array on every render.
-    const mark = `${index}:${current.id}`
-    if (fired.current === mark) return
-    fired.current = mark
-    current.onEnter?.()
-  }, [open, index, steps])
+  }, [open, handleClose, next, prev])
 
   if (!open || !step) return null
 
-  const pad = 8
+  const vw = viewport.width
+  const vh = viewport.height
+  const pad = 6
   const hole: Rect | null = rect
-    ? {
-        top: Math.max(0, rect.top - pad),
-        left: Math.max(0, rect.left - pad),
-        width: rect.width + pad * 2,
-        height: rect.height + pad * 2,
-      }
+    ? (() => {
+        const left = Math.max(4, rect.left - pad)
+        const top = Math.max(4, rect.top - pad)
+        const right = Math.min(vw - 4, rect.left + rect.width + pad)
+        const bottom = Math.min(vh - 4, rect.top + rect.height + pad)
+        const width = Math.max(0, right - left)
+        const height = Math.max(0, bottom - top)
+        return width > 0 && height > 0 ? { top, left, width, height } : null
+      })()
     : null
 
-  // Card placement: under the target when there is room, above it otherwise.
-  const cardW = Math.min(340, (typeof window !== 'undefined' ? window.innerWidth : 360) - 28)
-  const vh = typeof window !== 'undefined' ? window.innerHeight : 800
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 400
-  const below = hole ? hole.top + hole.height + 14 : 0
-  const wantsTop = !!hole && below + 190 > vh
-  const cardTop = hole
-    ? wantsTop
-      ? Math.max(12, hole.top - 14 - 190)
-      : Math.min(below, vh - 200)
-    : Math.max(12, vh / 2 - 120)
-  const cardLeft = hole
-    ? Math.min(Math.max(12, hole.left + hole.width / 2 - cardW / 2), vw - cardW - 12)
-    : Math.max(12, vw / 2 - cardW / 2)
+  const cardMaxW = Math.min(CARD_MAX_WIDTH, Math.max(240, vw - VIEWPORT_MARGIN * 2))
+  const cardW = Math.min(cardSize.width || cardMaxW, cardMaxW)
+  const cardH = cardSize.height || 220
+  const maxLeft = Math.max(VIEWPORT_MARGIN, vw - cardW - VIEWPORT_MARGIN)
+  const maxTop = Math.max(VIEWPORT_MARGIN, vh - cardH - VIEWPORT_MARGIN)
+
+  let cardTop: number
+  let cardLeft: number
+
+  if (!hole) {
+    cardLeft = clamp((vw - cardW) / 2, VIEWPORT_MARGIN, maxLeft)
+    cardTop = clamp((vh - cardH) / 2, VIEWPORT_MARGIN, maxTop)
+  } else {
+    const spaceBelow = vh - (hole.top + hole.height + SPOTLIGHT_GAP) - VIEWPORT_MARGIN
+    const spaceAbove = hole.top - SPOTLIGHT_GAP - VIEWPORT_MARGIN
+    const spaceRight = vw - (hole.left + hole.width + SPOTLIGHT_GAP) - VIEWPORT_MARGIN
+    const spaceLeft = hole.left - SPOTLIGHT_GAP - VIEWPORT_MARGIN
+
+    const centeredLeft = clamp(hole.left + hole.width / 2 - cardW / 2, VIEWPORT_MARGIN, maxLeft)
+    const centeredTop = clamp(hole.top + hole.height / 2 - cardH / 2, VIEWPORT_MARGIN, maxTop)
+
+    if (step.side === 'top' && spaceAbove >= cardH) {
+      cardTop = hole.top - SPOTLIGHT_GAP - cardH
+      cardLeft = centeredLeft
+    } else if (step.side === 'bottom' && spaceBelow >= cardH) {
+      cardTop = hole.top + hole.height + SPOTLIGHT_GAP
+      cardLeft = centeredLeft
+    } else if (spaceBelow >= cardH) {
+      cardTop = hole.top + hole.height + SPOTLIGHT_GAP
+      cardLeft = centeredLeft
+    } else if (spaceAbove >= cardH) {
+      cardTop = hole.top - SPOTLIGHT_GAP - cardH
+      cardLeft = centeredLeft
+    } else if (spaceRight >= cardW) {
+      cardLeft = hole.left + hole.width + SPOTLIGHT_GAP
+      cardTop = centeredTop
+    } else if (spaceLeft >= cardW) {
+      cardLeft = hole.left - SPOTLIGHT_GAP - cardW
+      cardTop = centeredTop
+    } else {
+      cardTop =
+        spaceBelow >= spaceAbove
+          ? hole.top + hole.height + SPOTLIGHT_GAP
+          : hole.top - SPOTLIGHT_GAP - cardH
+      cardLeft = centeredLeft
+    }
+
+    cardLeft = clamp(cardLeft, VIEWPORT_MARGIN, maxLeft)
+    cardTop = clamp(cardTop, VIEWPORT_MARGIN, maxTop)
+  }
 
   return (
     <>
-      {/* Swallows every click and keystroke on the page beneath. It carries the dimming
-          only when there is nothing to reveal; otherwise the hole draws it, so the
-          target is genuinely uncovered rather than merely outlined. */}
       <div
         aria-hidden="true"
-        onClick={(e) => {
-          e.stopPropagation()
-          e.preventDefault()
-        }}
+        onClick={handleClose}
         style={{
           position: 'fixed',
           inset: 0,
           zIndex: 400,
-          background: hole ? 'transparent' : 'rgba(12,16,14,.55)',
+          background: hole ? 'transparent' : SCRIM,
           cursor: 'default',
         }}
       />
@@ -197,32 +431,36 @@ export default function Tour({
             left: hole.left,
             width: hole.width,
             height: hole.height,
-            borderRadius: 12,
-            // The ring first, then a shadow that spreads to the edges of the screen:
-            // the element itself stays clear, which is what makes a real hole.
-            boxShadow: '0 0 0 2px var(--accent), 0 0 0 9999px rgba(12,16,14,.55)',
+            borderRadius: 'var(--gr-r-card)',
+            boxShadow: `0 0 0 2px var(--lamp-wait), 0 0 0 9999px ${SCRIM}`,
             pointerEvents: 'none',
             zIndex: 401,
-            transition: 'all 220ms ease',
+            transition: reducedMotion
+              ? 'none'
+              : 'top 200ms var(--gr-ease), left 200ms var(--gr-ease), width 200ms var(--gr-ease), height 200ms var(--gr-ease)',
           }}
         />
       )}
 
       <div
+        ref={cardRef}
         role="dialog"
-        aria-modal="true"
-        aria-label={step.title}
+        aria-modal="false"
+        aria-labelledby={titleId}
+        aria-describedby={bodyId}
+        tabIndex={-1}
         style={{
           position: 'fixed',
           top: cardTop,
           left: cardLeft,
-          width: cardW,
+          width: 'min(360px, calc(100vw - 24px))',
+          maxWidth: 'min(360px, calc(100vw - 24px))',
           zIndex: 402,
-          background: 'var(--ground)',
-          border: '1px solid var(--line)',
-          borderRadius: 14,
-          padding: '16px 18px',
-          boxShadow: '0 18px 50px rgba(0,0,0,.32)',
+          background: 'var(--solid)',
+          color: 'var(--ink)',
+          borderRadius: 'var(--gr-r-card)',
+          padding: '18px 20px',
+          boxShadow: 'inset 0 0 0 1px var(--line-2), var(--gr-float-shadow, 0 24px 60px rgba(0, 0, 0, 0.42))',
         }}
       >
         <div
@@ -230,50 +468,113 @@ export default function Tour({
             display: 'flex',
             alignItems: 'center',
             gap: 8,
-            fontSize: 10.5,
-            fontWeight: 700,
-            letterSpacing: '.08em',
-            textTransform: 'uppercase',
-            color: 'var(--ink-subtle)',
             marginBottom: 8,
           }}
         >
-          Step {index + 1} of {steps.length}
+          <span
+            className="lamp lamp-wait"
+            aria-hidden="true"
+            style={{ width: 7, height: 7 }}
+          />
+          <span
+            style={{
+              fontSize: 11,
+              fontWeight: 600,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+              fontVariantNumeric: 'tabular-nums',
+              color: 'var(--ink-subtle)',
+            }}
+          >
+            Step {index + 1} of {steps.length}
+          </span>
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close the tour"
+            onClick={handleClose}
+            aria-label="Close tour"
             style={{
               marginLeft: 'auto',
+              display: 'inline-grid',
+              placeItems: 'center',
+              minWidth: 28,
+              minHeight: 28,
+              padding: 0,
               border: 0,
+              borderRadius: 'var(--gr-r-ctl)',
               background: 'transparent',
               color: 'var(--ink-subtle)',
-              cursor: 'pointer',
-              fontSize: 15,
+              fontSize: 16,
               lineHeight: 1,
-              padding: 2,
             }}
           >
             ×
           </button>
         </div>
 
-        <div style={{ fontSize: 15.5, fontWeight: 600, letterSpacing: '-0.01em' }}>{step.title}</div>
-        <p style={{ margin: '6px 0 0', fontSize: 13, lineHeight: 1.55, color: 'var(--ink-muted)' }}>
+        <div
+          aria-hidden="true"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            marginBottom: 12,
+          }}
+        >
+          {steps.map((s, i) => {
+            const active = i === index
+            const done = i < index
+            return (
+              <span
+                key={s.id}
+                style={{
+                  height: 4,
+                  width: active ? 18 : 6,
+                  borderRadius: 'var(--gr-r-pill)',
+                  background: active ? 'var(--lamp-wait)' : done ? 'var(--ok)' : 'var(--line-2)',
+                  transition: reducedMotion
+                    ? 'none'
+                    : 'width 180ms var(--gr-ease), background-color 180ms var(--gr-ease)',
+                }}
+              />
+            )
+          })}
+        </div>
+
+        <h2
+          id={titleId}
+          style={{
+            margin: 0,
+            fontSize: 15.5,
+            fontWeight: 600,
+            letterSpacing: '-0.02em',
+            lineHeight: 1.3,
+            color: 'var(--ink)',
+          }}
+        >
+          {step.title}
+        </h2>
+        <p
+          id={bodyId}
+          style={{
+            margin: '6px 0 0',
+            fontSize: 13.5,
+            lineHeight: 1.55,
+            color: 'var(--ink-muted)',
+          }}
+        >
           {step.body}
         </p>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 16 }}>
           <button
             type="button"
-            onClick={onClose}
+            className="btn-ghost"
+            onClick={handleClose}
             style={{
-              border: 0,
-              background: 'transparent',
-              color: 'var(--ink-subtle)',
-              fontSize: 12,
-              cursor: 'pointer',
-              padding: '6px 0',
+              fontSize: 12.5,
+              padding: '6px 11px',
+              minHeight: 32,
+              color: 'var(--ink-muted)',
             }}
           >
             Skip
@@ -283,13 +584,27 @@ export default function Tour({
             <button
               type="button"
               className="btn-ghost"
-              onClick={() => setIndex((i) => Math.max(0, i - 1))}
-              style={{ fontSize: 12, padding: '6px 12px' }}
+              onClick={prev}
+              style={{
+                fontSize: 12.5,
+                padding: '6px 12px',
+                minHeight: 32,
+              }}
             >
               Back
             </button>
           )}
-          <button type="button" className="btn" onClick={next} style={{ fontSize: 12, padding: '6px 14px' }}>
+          <button
+            ref={nextBtnRef}
+            type="button"
+            className="btn"
+            onClick={next}
+            style={{
+              fontSize: 12.5,
+              padding: '6px 14px',
+              minHeight: 32,
+            }}
+          >
             {index === steps.length - 1 ? 'Done' : 'Next'}
           </button>
         </div>

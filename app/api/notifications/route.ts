@@ -17,6 +17,15 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  // The bell only exists for a client account, so its write must be gated the same way
+  // GET is: a personal account has no client notes to mark read.
+  if (!(await sessionIsClient())) {
+    return NextResponse.json(
+      { error: 'Notifications are available for client accounts.' },
+      { status: 403 },
+    )
+  }
+
   const orgId = await sessionOrg()
   if (!orgId) return NextResponse.json({ ok: false, reason: 'no-account' })
 

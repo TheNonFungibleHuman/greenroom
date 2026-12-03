@@ -1,81 +1,230 @@
-/* Greenroom Ã¢â‚¬â€ tokens, themes, base.
+/* Greenroom — Gestalt token layer, four palettes, and the shared primitives.
    The four skins are the same structure with different values. Nothing below
-   branches on theme; only the variables change. */
+   branches on theme; only the variables change.
+
+   Gestalt's grammar: hairlines are inset shadows (they never consume layout),
+   radii are 20 / 12 / 8 / 5 / 999, controls are 8px rectangles (not 100px
+   pills), and colour carries meaning — amber is "now", mint is "done",
+   ivory/solid is "primary". */
+
+/* ---------- themes ---------- */
 
 :root,
 [data-theme='stage'] {
-  --ground: #0d1310;
-  --surface: #131b16;
-  --surface-2: #1b2520;
-  --line: #26332c;
-  --ink: #e8ede9;
-  --ink-muted: #9ba9a1;
-  --ink-subtle: #828f87;
+  color-scheme: dark;
+  accent-color: var(--accent);
+  scrollbar-color: var(--line-2) transparent;
+
+  --ground: #090d0b;
+  --surface: #121814;
+  --surface-2: #161c18;
+  --solid: #1b221d;
+
+  --line: rgba(226, 238, 230, 0.08);
+  --line-2: rgba(226, 238, 230, 0.14);
+
+  --ink: #e9ece6;
+  --ink-muted: #8b958e;
+  --ink-subtle: #7f8a83;
+
   --accent: #e9b44c;
-  --ok: #52b788;
-  --stop: #e2564a;
-  --lamp-wait: #e9b44c;
-  --lamp-ok: #52b788;
-  --lamp-stop: #e2564a;
-  --accent-ink: #0d1310;
+  --accent-ink: #0b0f0d;
   --btn-ink: var(--accent-ink);
+  --gr-accent-text: var(--accent);
+
+  --ok: #7cc6a0;
+  --ok-ink: #0b0f0d;
+  --stop: #e2564a;
+  --stop-ink: #0b0f0d;
+
+  --lamp-wait: #e9b44c;
+  --gr-now-ink: var(--lamp-wait);
+  --lamp-ok: #7cc6a0;
+  --lamp-stop: #e2564a;
+
+  --gr-primary-bg: linear-gradient(180deg, #f4f1e7 0%, #e3dfd2 100%);
+  --gr-primary-bg-hover: linear-gradient(180deg, #fbf8ef 0%, #e9e5d8 100%);
+  --gr-primary-ink: #0b0f0d;
+  --gr-emerald: #1d4b3b;
+  --gr-lift-1: rgba(226, 238, 230, 0.035);
+  --gr-lift-2: rgba(226, 238, 230, 0.06);
+  --gr-lift-3: rgba(226, 238, 230, 0.095);
+  --gr-well: rgba(0, 0, 0, 0.32);
+  --gr-selected: rgba(255, 244, 224, 0.06);
+  --gr-float-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  --gr-hi: rgba(255, 255, 255, 0.07);
 }
 
 [data-theme='paper'] {
+  color-scheme: light;
+  accent-color: var(--accent);
+  scrollbar-color: var(--line-2) transparent;
+
   --ground: #f6f3ec;
   --surface: #fbf8f2;
   --surface-2: #efebe2;
-  --line: #e0d8c9;
+  --solid: #fffdf9;
+
+  --line: rgba(23, 20, 15, 0.1);
+  --line-2: rgba(23, 20, 15, 0.18);
+
   --ink: #17140f;
   --ink-muted: #56503f;
   --ink-subtle: #6a6258;
+
   --accent: #1d4b3c;
-  --ok: #2e7d4f;
-  --stop: #b3402f;
-  --lamp-wait: #b8791a;
-  --lamp-ok: #2e7d4f;
-  --lamp-stop: #b3402f;
   --accent-ink: #f6f3ec;
   --btn-ink: var(--accent-ink);
+  --gr-accent-text: var(--accent);
+
+  --ok: #2e7d4f;
+  --ok-ink: #fffdf9;
+  --stop: #b3402f;
+  --stop-ink: #fffdf9;
+
+  --lamp-wait: #925c0b;
+  --gr-now-ink: #8f5908;
+  --lamp-ok: #2e7d4f;
+  --lamp-stop: #b3402f;
+
+  --gr-primary-bg: #17140f;
+  --gr-primary-bg-hover: #2a251d;
+  --gr-primary-ink: #f6f3ec;
+  --gr-emerald: #1d4b3b;
+  --gr-lift-1: rgba(23, 20, 15, 0.025);
+  --gr-lift-2: rgba(23, 20, 15, 0.05);
+  --gr-lift-3: rgba(23, 20, 15, 0.085);
+  --gr-well: rgba(23, 20, 15, 0.05);
+  --gr-selected: rgba(23, 20, 15, 0.045);
+  --gr-float-shadow: 0 18px 44px rgba(23, 20, 15, 0.16);
+  --gr-hi: rgba(255, 255, 255, 0.6);
 }
 
 [data-theme='navy'] {
-  --ground: #10305a;
-  --surface: #173b69;
-  --surface-2: #1e467a;
-  --line: #2a5288;
+  color-scheme: dark;
+  accent-color: var(--accent);
+  scrollbar-color: var(--line-2) transparent;
+
+  --ground: #0b2140;
+  --surface: #112c52;
+  --surface-2: #173866;
+  --solid: #1b4175;
+
+  --line: rgba(226, 236, 255, 0.11);
+  --line-2: rgba(226, 236, 255, 0.2);
+
   --ink: #f1f3f6;
-  --ink-muted: #c6d4e6;
-  --ink-subtle: #a7b8d0;
+  --ink-muted: #c2d1e6;
+  --ink-subtle: #97afcf;
+
   --accent: #ff5a36;
+  --accent-ink: #08172b;
+  --btn-ink: #08172b;
+  --gr-accent-text: #ff8c73;
+
   --ok: #3fcb8e;
+  --ok-ink: #08172b;
   --stop: #ff8a7b;
+  --stop-ink: #08172b;
+
   --lamp-wait: #ffc15e;
+  --gr-now-ink: var(--lamp-wait);
   --lamp-ok: #3fcb8e;
   --lamp-stop: #ff8a7b;
-  --accent-ink: #ffffff;
-  --btn-ink: #08172b;
+
+  --gr-primary-bg: #ff5a36;
+  --gr-primary-bg-hover: #ff7051;
+  --gr-primary-ink: #08172b;
+  --gr-emerald: #1d4b3b;
+  --gr-lift-1: rgba(226, 236, 255, 0.04);
+  --gr-lift-2: rgba(226, 236, 255, 0.075);
+  --gr-lift-3: rgba(226, 236, 255, 0.12);
+  --gr-well: rgba(4, 12, 24, 0.34);
+  --gr-selected: rgba(255, 244, 224, 0.07);
+  --gr-float-shadow: 0 18px 44px rgba(4, 12, 24, 0.5);
+  --gr-hi: rgba(255, 255, 255, 0.09);
 }
 
 [data-theme='cardboard'] {
+  color-scheme: light;
+  accent-color: var(--accent);
+  scrollbar-color: var(--line-2) transparent;
+
   --ground: #c6ae86;
   --surface: #d3be9c;
   --surface-2: #b99f78;
-  --line: #a88e68;
+  --solid: #dcc9a9;
+
+  --line: rgba(34, 26, 17, 0.14);
+  --line-2: rgba(34, 26, 17, 0.24);
+
   --ink: #221a11;
-  --ink-muted: #332715;
-  --ink-subtle: #45351f;
+  --ink-muted: #3a2c19;
+  --ink-subtle: #44341e;
+
   --accent: #1f3a5f;
-  --ok: #3f6b3a;
-  --stop: #a8321f;
-  --lamp-wait: #8a5a12;
-  --lamp-ok: #3f6b3a;
-  --lamp-stop: #a8321f;
   --accent-ink: #f6f3ec;
   --btn-ink: var(--accent-ink);
+  --gr-accent-text: var(--accent);
+
+  --ok: #1e4b28;
+  --ok-ink: #fffdf9;
+  --stop: #7d1d10;
+  --stop-ink: #fffdf9;
+
+  --lamp-wait: #512f03;
+  --gr-now-ink: #512f03;
+  --lamp-ok: #1e4b28;
+  --lamp-stop: #7d1d10;
+
+  --gr-primary-bg: #1f3a5f;
+  --gr-primary-bg-hover: #294b78;
+  --gr-primary-ink: #f6f3ec;
+  --gr-emerald: #1d4b3b;
+  --gr-lift-1: rgba(34, 26, 17, 0.035);
+  --gr-lift-2: rgba(34, 26, 17, 0.07);
+  --gr-lift-3: rgba(34, 26, 17, 0.11);
+  --gr-well: rgba(34, 26, 17, 0.08);
+  --gr-selected: rgba(34, 26, 17, 0.06);
+  --gr-float-shadow: 0 18px 44px rgba(34, 26, 17, 0.22);
+  --gr-hi: rgba(255, 255, 255, 0.35);
 }
 
+/* ---------- derived tokens ---------- */
+
 :root {
+  /* Gestalt semantic bindings. --gr-now is the waiting lamp, never --accent:
+     amber means "now" in every palette, while --accent means "the brand acts". */
+  --gr-now: var(--lamp-wait);
+  --gr-done: var(--ok);
+  --gr-stop: var(--stop);
+  --gr-stop-ink: var(--stop-ink);
+  --gr-ok-ink: var(--ok-ink);
+  --gr-surface: var(--surface);
+  --gr-surface-2: var(--surface-2);
+  --gr-solid: var(--solid);
+  --gr-line: var(--line);
+  --gr-line-2: var(--line-2);
+  --gr-ink: var(--ink);
+  --gr-ink-muted: var(--ink-muted);
+  --gr-ink-subtle: var(--ink-subtle);
+
+  /* Gestalt geometry, type and motion. */
+  --gr-r-panel: 20px;
+  --gr-r-card: 12px;
+  --gr-r-ctl: 8px;
+  --gr-r-in: 5px;
+  --gr-r-pill: 999px;
+
+  --gr-fs-s: 12px;
+  --gr-fs-m: 14px;
+  --gr-fs-l: 24px;
+
+  --gr-ease: cubic-bezier(0.3, 0.7, 0.2, 1);
+  --ease-emil-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-emil-inout: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-emil-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
   --font-display: 'Archivo', system-ui, -apple-system, sans-serif;
   --font-prose: 'Newsreader', Georgia, serif;
 
@@ -154,6 +303,8 @@
   --shadow-lift: 0 1px 2px color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
+/* ---------- base ---------- */
+
 * {
   margin: 0;
   box-sizing: border-box;
@@ -169,10 +320,12 @@ body {
   background: var(--ground);
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: var(--text-base);
+  font-size: var(--gr-fs-m);
   line-height: 1.5;
+  font-variant-numeric: tabular-nums;
   caret-color: var(--accent);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   transition: background-color 200ms ease, color 200ms ease;
 }
 
@@ -181,14 +334,22 @@ a {
   text-decoration: none;
 }
 
-button {
+button,
+input,
+select,
+textarea {
   font-family: inherit;
+}
+
+button {
   cursor: pointer;
 }
 
+/* One visible ring, everywhere: a 1.5px ink line, never a browser-coloured halo. */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 1.5px solid color-mix(in srgb, var(--ink) 50%, transparent);
   outline-offset: 2px;
+  border-radius: var(--gr-r-in);
 }
 
 ::selection {
@@ -196,7 +357,49 @@ button {
   color: var(--accent-ink);
 }
 
-/* ---- primitives ---- */
+/* ---------- atmosphere (dark palettes only) ---------- */
+
+[data-theme='stage'] body::before,
+[data-theme='navy'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(980px 560px at 24% -12%, rgba(54, 132, 101, 0.18), transparent 64%),
+    radial-gradient(760px 620px at 104% 104%, rgba(40, 98, 77, 0.1), transparent 62%);
+}
+
+[data-theme='navy'] body::before {
+  background:
+    radial-gradient(980px 560px at 24% -12%, rgba(52, 110, 196, 0.2), transparent 64%),
+    radial-gradient(760px 620px at 104% 104%, rgba(30, 78, 150, 0.14), transparent 62%);
+}
+
+/* A 4% film grain, above the page but never in front of a pointer. It is why
+   large flat surfaces do not band. */
+[data-theme='stage'] body::after,
+[data-theme='navy'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  opacity: 0.04;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme] body::before,
+  [data-theme] body::after {
+    content: none;
+  }
+}
+
+/* ---------- primitives ---------- */
 
 .brand {
   font-weight: 700;
@@ -209,40 +412,95 @@ button {
 }
 
 .btn {
-  background: var(--accent);
-  color: var(--accent-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--gr-primary-bg);
+  color: var(--gr-primary-ink);
   border: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  padding: 12px 22px;
-  border-radius: var(--radius-pill);
+  font-size: var(--gr-fs-m);
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 10px 16px;
+  border-radius: var(--gr-r-ctl);
   letter-spacing: -0.01em;
-  transition: transform 120ms ease, opacity 120ms ease;
+  box-shadow: inset 0 1px 0 var(--gr-hi), 0 1px 2px color-mix(in srgb, var(--ink) 18%, transparent);
+  transition:
+    background 150ms var(--ease-emil-out),
+    transform 140ms var(--ease-emil-out),
+    opacity 120ms ease;
 }
-.btn:hover {
-  opacity: 0.9;
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) {
+    background: var(--gr-primary-bg-hover);
+  }
 }
-.btn:active {
-  transform: translateY(1px);
+.btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-ghost {
-  background: transparent;
-  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--gr-lift-2);
   color: var(--ink);
-  font-size: var(--text-sm);
+  border: 1px solid transparent;
+  font-size: var(--gr-fs-m);
   font-weight: 500;
-  padding: 12px 22px;
-  border-radius: var(--radius-pill);
-  transition: background-color 120ms ease;
+  line-height: 1.2;
+  padding: 10px 16px;
+  border-radius: var(--gr-r-ctl);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition:
+    transform 140ms var(--ease-emil-out),
+    background-color 150ms var(--ease-emil-out),
+    color 150ms var(--ease-emil-out);
 }
-.btn-ghost:hover {
-  background: var(--surface);
+@media (hover: hover) and (pointer: fine) {
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--gr-lift-3);
+  }
+}
+.btn-ghost:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--stop);
+  color: var(--stop-ink);
+  border: 0;
+  font-size: var(--gr-fs-m);
+  font-weight: 500;
+  padding: 10px 16px;
+  border-radius: var(--gr-r-ctl);
+  transition:
+    transform 140ms var(--ease-emil-out),
+    filter 150ms var(--ease-emil-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn-danger:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+}
+.btn-danger:not(:disabled):active {
+  transform: scale(0.97);
 }
 
 .card {
   background: var(--surface);
-  border-radius: var(--radius-md);
+  border-radius: var(--gr-r-card);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .pill {
@@ -255,7 +513,736 @@ button {
   white-space: nowrap;
 }
 
-/* The cue lamp: the product's state device. */
+/* ---------- Gestalt primitives ---------- */
+
+/* A floating panel: one inset hairline plus a soft drop, no border box. */
+.gr-panel {
+  background: var(--surface);
+  border-radius: var(--gr-r-panel);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px 0 var(--gr-hi),
+    var(--gr-float-shadow);
+}
+
+/* An inset surface for fields, segmented controls and wells. */
+.gr-well {
+  background: var(--gr-well);
+  border-radius: var(--gr-r-ctl);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px 2px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.gr-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--gr-r-ctl);
+  background: var(--gr-well);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px 2px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.gr-seg > button,
+.gr-seg > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--gr-r-in);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: var(--gr-fs-m);
+  font-weight: 500;
+  transition:
+    transform 140ms var(--ease-emil-out),
+    color 150ms var(--ease-emil-out),
+    background-color 150ms var(--ease-emil-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .gr-seg > button:hover,
+  .gr-seg > a:hover {
+    color: var(--ink);
+  }
+}
+.gr-seg button:active,
+.gr-seg > a:active {
+  transform: scale(0.97);
+}
+.gr-seg > [aria-pressed='true'],
+.gr-seg > [aria-selected='true'],
+.gr-seg > [aria-current='page'] {
+  background: var(--gr-lift-3);
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px 0 var(--gr-hi);
+}
+
+/* A compact status/channel chip. No heavy outer border, one hairline. Tone is
+   carried by a lamp dot, never by tinted text: every palette's `--stop` and
+   `--lamp-wait` fail 4.5:1 as small type on their own tint, while ink on that
+   tint clears it by a wide margin. */
+.gr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--gr-r-in);
+  background: var(--gr-lift-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.gr-chip[data-tone='ok'],
+.gr-chip[data-tone='wait'],
+.gr-chip[data-tone='stop'] {
+  color: var(--ink);
+}
+.gr-chip[data-tone='ok'] {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+.gr-chip[data-tone='wait'] {
+  background: color-mix(in srgb, var(--lamp-wait) 12%, transparent);
+}
+.gr-chip[data-tone='stop'] {
+  background: color-mix(in srgb, var(--stop) 12%, transparent);
+}
+.gr-chip[data-tone='ok']::before,
+.gr-chip[data-tone='wait']::before,
+.gr-chip[data-tone='stop']::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--gr-r-pill);
+}
+.gr-chip[data-tone='ok']::before {
+  background: var(--ok);
+}
+.gr-chip[data-tone='wait']::before {
+  background: var(--lamp-wait);
+}
+.gr-chip[data-tone='stop']::before {
+  background: var(--stop);
+}
+
+/* The cue lamp. Geometry lives here; colour comes from .lamp-wait/.lamp-ok. */
+.gr-lamp {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--gr-r-pill);
+  flex: 0 0 auto;
+  display: inline-block;
+  background: var(--ink-subtle);
+}
+.gr-lamp-wait {
+  background: var(--lamp-wait);
+}
+.gr-lamp-ok {
+  background: var(--lamp-ok);
+}
+
+/* A count is a number first: pill, tabular, ink chosen for its own fill. */
+.gr-count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--gr-r-pill);
+  background: var(--ok);
+  color: var(--ok-ink);
+  font-size: var(--gr-fs-s);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.gr-input {
+  width: 100%;
+  background: var(--gr-well);
+  color: var(--ink);
+  border: 0;
+  border-radius: var(--gr-r-ctl);
+  padding: 9px 12px;
+  font: inherit;
+  font-size: var(--gr-fs-m);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px 2px color-mix(in srgb, var(--ink) 16%, transparent);
+  transition: box-shadow 150ms var(--gr-ease);
+}
+.gr-input::placeholder {
+  color: var(--ink-subtle);
+}
+.gr-input:focus-visible,
+.gr-input:focus {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--line-2),
+    inset 0 1px 2px color-mix(in srgb, var(--ink) 16%, transparent),
+    0 0 0 2px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+/* Opt-in ring for elements that cannot rely on the global outline. */
+.gr-focus:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--ink) 50%, transparent);
+  outline-offset: 2px;
+}
+
+/* A notification row: one tap target, an unread tint, no border box. */
+.gr-note {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--gr-r-ctl);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  transition: background-color 140ms var(--gr-ease);
+}
+.gr-note:hover {
+  background: var(--gr-lift-2);
+}
+.gr-note[data-unread='true'] {
+  background: var(--gr-selected);
+}
+.gr-note[data-unread='true']:hover {
+  background: var(--gr-lift-3);
+}
+
+/* A tooltip that never takes a pointer and works for keyboard focus too. */
+.gr-tip {
+  position: relative;
+}
+.gr-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--gr-r-ctl);
+  background: var(--solid);
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 1px var(--line-2),
+    0 10px 28px color-mix(in srgb, var(--ink) 22%, transparent);
+  font-size: var(--gr-fs-s);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transform-origin: left center;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-4px, -50%) scale(0.96);
+  transition:
+    opacity 125ms var(--ease-emil-out),
+    transform 125ms var(--ease-emil-out),
+    visibility 0s linear 125ms;
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .gr-tip:hover::after {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(0, -50%) scale(1);
+    transition-delay: 280ms, 280ms, 280ms;
+  }
+}
+.gr-tip:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(0, -50%) scale(1);
+  transition-delay: 0s;
+}
+.gr-rail[data-tip-warm='true'] .gr-tip::after,
+.gr-rail[data-tip-warm='true'] .gr-tip:hover::after,
+.gr-rail[data-tip-warm='true'] .gr-tip:focus-visible::after {
+  transition-duration: 0ms;
+  transition-delay: 0ms;
+}
+@media (max-width: 600px) {
+  .gr-tip::after {
+    display: none;
+  }
+}
+
+/* Native dialogs adopt the palette, not the browser's. */
+dialog {
+  color: var(--ink);
+  background: var(--surface);
+  border: 0;
+  padding: 0;
+  border-radius: var(--gr-r-panel);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    var(--gr-float-shadow);
+}
+dialog:modal {
+  max-width: min(920px, calc(100vw - 32px));
+  max-height: min(88svh, 900px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: color-mix(in srgb, var(--ground) 72%, transparent);
+  backdrop-filter: blur(2px);
+  overscroll-behavior: contain;
+}
+
+/* Theme swatches: a 24px target around an 18–20px dot. */
+.gr-themes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.gr-themes[data-layout='grid'] {
+  display: grid;
+  grid-template-columns: repeat(2, 22px);
+  gap: 2px;
+  justify-content: center;
+}
+.gr-themes[data-compact='true'] {
+  gap: 2px;
+}
+.gr-swatch {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--gr-r-pill);
+  background: transparent;
+  transition: transform 140ms var(--gr-ease);
+}
+.gr-themes[data-layout='grid'] .gr-swatch {
+  width: 22px;
+  height: 22px;
+}
+.gr-swatch-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--gr-r-pill);
+  background: var(--sw-ground);
+  box-shadow:
+    inset 0 0 0 1px var(--line-2),
+    0 1px 2px color-mix(in srgb, var(--ink) 20%, transparent);
+  overflow: hidden;
+}
+.gr-swatch-dot::after {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--sw-accent);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+.gr-swatch:hover .gr-swatch-dot {
+  box-shadow:
+    inset 0 0 0 1px var(--line-2),
+    0 0 0 2px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.gr-swatch[aria-pressed='true'] .gr-swatch-dot {
+  box-shadow:
+    inset 0 0 0 1px var(--line-2),
+    0 0 0 2px var(--ground),
+    0 0 0 3.5px var(--ink);
+}
+.gr-swatch:active {
+  transform: scale(0.92);
+}
+
+/* ---------- the workspace rail ---------- */
+
+/* The rail fills the shell's track: 64px collapsed (a 52px dock), 236px
+   expanded (a 212px column). Both numbers come from the page grid, so the
+   dock is exactly 52px wide without the rail owning the shell's width. */
+.gr-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 6px;
+  border-right: 1px solid var(--line);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface) 42%, transparent),
+    color-mix(in srgb, var(--ground) 86%, var(--surface))
+  );
+  transition: padding 220ms var(--gr-ease);
+}
+.gr-rail[data-expanded='true'] {
+  padding: 14px 12px;
+}
+
+.gr-rail-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gr-rail-brand {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--ink);
+  border-radius: var(--gr-r-in);
+}
+
+.gr-rail-navwrap {
+  min-width: 0;
+}
+
+.gr-rail-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gr-rail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gr-rail-owner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 2px;
+  border-radius: var(--gr-r-ctl);
+  transition: background-color 150ms var(--gr-ease);
+}
+.gr-rail-owner:hover {
+  background: var(--gr-lift-1);
+}
+.gr-rail-owner-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.gr-rail-owner-meta strong {
+  font-size: var(--gr-fs-s);
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gr-rail-owner-meta small {
+  font-size: 11px;
+  color: var(--ink-subtle);
+}
+
+.gr-rail-link,
+.gr-rail-action {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--gr-r-ctl);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: var(--gr-fs-m);
+  font-weight: 500;
+  line-height: 1;
+  text-align: left;
+  transition:
+    transform 140ms var(--ease-emil-out),
+    color 150ms var(--ease-emil-out),
+    background-color 150ms var(--ease-emil-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .gr-rail-link:hover,
+  .gr-rail-action:hover {
+    color: var(--ink);
+    background: var(--gr-lift-1);
+  }
+}
+.gr-rail-action:active,
+.gr-rail-link:active {
+  transform: scale(0.97);
+}
+.gr-rail-link[aria-current='page'] {
+  color: var(--ink);
+  background: var(--gr-lift-3);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px 0 var(--gr-hi);
+}
+.gr-rail-action[data-active='true'] {
+  color: var(--ink);
+  background: var(--gr-lift-3);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.gr-rail-link svg,
+.gr-rail-action svg {
+  flex: 0 0 auto;
+}
+
+/* An amber pip marks live AI work or an unread count without spending a label. */
+.gr-rail-pip {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--gr-r-pill);
+  background: var(--lamp-wait);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+
+.gr-rail-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gr-rail-toggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--gr-r-in);
+  background: transparent;
+  color: var(--ink-subtle);
+  transition:
+    color 150ms var(--gr-ease),
+    background-color 150ms var(--gr-ease);
+}
+.gr-rail-toggle:hover {
+  color: var(--ink);
+  background: var(--gr-lift-2);
+}
+
+.gr-rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: auto;
+  min-width: 0;
+}
+
+.gr-rail-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  border-radius: var(--gr-r-pill);
+  background: var(--gr-emerald);
+  color: #f6f3ec;
+  font-size: var(--gr-fs-s);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 0 0 1px var(--line);
+}
+
+/* Collapsed: the dock is icon-only and every icon owns a tooltip. */
+.gr-rail[data-expanded='false'] .gr-rail-link,
+.gr-rail[data-expanded='false'] .gr-rail-action {
+  justify-content: center;
+  height: 40px;
+  padding: 0;
+}
+.gr-rail[data-expanded='false'] .gr-rail-label {
+  display: none;
+}
+.gr-rail[data-expanded='false'] .gr-rail-head {
+  flex-direction: column;
+  gap: 6px;
+}
+.gr-rail[data-expanded='false'] .gr-rail-toggle {
+  margin-left: 0;
+}
+.gr-rail[data-expanded='false'] .gr-rail-foot {
+  align-items: center;
+}
+.gr-rail[data-expanded='false'] .gr-rail-owner {
+  justify-content: center;
+  padding: 0;
+}
+
+/* Phone: one 52px bar across the top. The shell still owns the grid, so the
+   override is scoped to a main that is actually wearing a rail.
+
+   The bar leaves the grid rather than taking its first column: a fixed rail
+   plus a single content column keeps the week's right-hand assistant drawer in
+   a 0px column (where it already lives when closed on desktop) instead of
+   turning it into a visible third row. The page pads itself down by the bar's
+   height so nothing hides underneath it. */
+@media (max-width: 600px) {
+  main:has(> .gr-rail) {
+    grid-template-columns: minmax(0, 1fr) 0 0 !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    padding-top: 52px;
+  }
+
+  .gr-rail,
+  .gr-rail[data-expanded='true'] {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    height: 52px;
+    padding: 0 10px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--ground) 94%, var(--surface));
+    overflow: hidden;
+  }
+
+  .gr-rail-head,
+  .gr-rail[data-expanded='false'] .gr-rail-head {
+    flex: 0 0 auto;
+    flex-direction: row;
+    gap: 0;
+  }
+
+  /* The wordmark is the first thing to go when the bar has four icons, a bell,
+     four swatches and an avatar to hold. */
+  .gr-rail-brand .gr-wordmark {
+    display: none;
+  }
+
+  .gr-rail-dock {
+    flex: 1 1 auto;
+    flex-direction: row;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .gr-rail-navwrap {
+    flex: 1 1 auto;
+    display: flex;
+    min-width: 0;
+  }
+
+  .gr-rail-link,
+  .gr-rail-action,
+  .gr-rail[data-expanded='false'] .gr-rail-link,
+  .gr-rail[data-expanded='false'] .gr-rail-action,
+  .gr-rail[data-expanded='true'] .gr-rail-link,
+  .gr-rail[data-expanded='true'] .gr-rail-action {
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .gr-rail-label {
+    display: none;
+  }
+
+  .gr-rail-owner-meta {
+    display: none;
+  }
+
+  .gr-rail-toggle,
+  .gr-rail-only-desktop {
+    display: none !important;
+  }
+
+  .gr-rail-foot,
+  .gr-rail[data-expanded='false'] .gr-rail-foot {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    margin-top: 0;
+    flex: 0 0 auto;
+  }
+
+  /* Four swatches in a row is 96px; a 2×2 block is 46px and still one tap each. */
+  .gr-rail .gr-themes {
+    display: grid;
+    grid-template-columns: repeat(2, 22px);
+    gap: 2px;
+    justify-content: center;
+  }
+  .gr-rail .gr-themes .gr-swatch {
+    width: 22px;
+    height: 22px;
+  }
+
+  .gr-rail-avatar {
+    width: 28px;
+    height: 28px;
+    margin: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .gr-rail,
+  .gr-rail[data-expanded='true'] {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .gr-rail-link,
+  .gr-rail-action,
+  .gr-rail[data-expanded='false'] .gr-rail-link,
+  .gr-rail[data-expanded='true'] .gr-rail-link,
+  .gr-rail[data-expanded='true'] .gr-rail-action {
+    flex-basis: 30px !important;
+    width: 30px !important;
+    height: 32px !important;
+  }
+  .gr-rail-avatar {
+    display: none;
+  }
+  .gr-rail-owner {
+    display: none;
+  }
+}
+
+/* ---------- the cue lamp ---------- */
+
+/* The lamp is the product's state device, so it has to read as a lamp and not as
+   a coloured dot: it breathes while a post waits, glows once cleared, and fires a
+   ring the single time a post is sent to review. */
 .lamp {
   width: 9px;
   height: 9px;
@@ -269,6 +1256,7 @@ button {
 }
 .lamp-wait {
   background: var(--lamp-wait);
+  animation: lamp-breathe 2.8s ease-in-out infinite;
 }
 .lamp-stop {
   background: var(--lamp-stop);
@@ -277,14 +1265,6 @@ button {
   background: var(--ink-subtle);
 }
 
-/* ---------- motion ---------- */
-
-/* The lamp is the product's state device, so it has to read as a lamp and not as
-   a coloured dot: it breathes while a post waits, glows once cleared, and fires a
-   ring the single time a post is sent to review. */
-.lamp-wait {
-  animation: lamp-breathe 2.8s ease-in-out infinite;
-}
 .lamp-ok {
   box-shadow: 0 0 7px -1px color-mix(in srgb, var(--lamp-ok) 75%, transparent);
 }
@@ -317,28 +1297,68 @@ button {
   }
 }
 
+/* ---------- motion ---------- */
+
 /* A post lifts under the cursor and settles when pressed. Small enough to feel
    like weight rather than decoration. */
 .post-row {
   transition:
-    transform 140ms cubic-bezier(0.2, 0.7, 0.3, 1),
+    transform 140ms var(--ease-emil-out),
     background-color 140ms ease,
     border-color 140ms ease;
 }
-.post-row:hover {
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .post-row:hover {
+    transform: translateY(-1px);
+  }
 }
 .post-row:active {
-  transform: translateY(0) scale(0.997);
+  transform: translateY(0) scale(0.97);
 }
 
-/* Drafts land in their slots in order, 45ms apart â€” the one moment per week. */
+/* Inspector / panel swap transition (Emil Kowalski blur + subtle lift). */
+.gr-swap-in {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0);
+  transition:
+    opacity 180ms var(--ease-emil-out),
+    transform 180ms var(--ease-emil-out),
+    filter 180ms var(--ease-emil-out);
+}
+@starting-style {
+  .gr-swap-in {
+    opacity: 0;
+    transform: translateY(4px);
+    filter: blur(1.5px);
+  }
+}
+
+/* Origin-aware notification bell popover: 160ms entry, 120ms faster exit. */
+.gr-bell-popover[data-open='false'] {
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
+  transition:
+    opacity 120ms var(--ease-emil-out),
+    transform 120ms var(--ease-emil-out);
+}
+.gr-bell-popover[data-open='true'] {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+  transition:
+    opacity 160ms var(--ease-emil-out),
+    transform 160ms var(--ease-emil-out);
+}
+
+/* Drafts land in their slots in order, 45ms apart — the one moment per week. */
 .rise-in {
-  animation: rise 320ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: rise 320ms var(--gr-ease) both;
   animation-delay: calc(var(--i, 0) * 45ms);
 }
 .msg-in {
-  animation: msg 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: msg 260ms var(--gr-ease) both;
 }
 
 @keyframes rise {
@@ -361,13 +1381,6 @@ button {
     opacity: 1;
     transform: none;
   }
-}
-
-/* Keyboard users get the same affordance as the pointer. */
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 6px;
 }
 
 /* Ghost placeholders. A skeleton is honest about shape: it holds the space the
@@ -416,15 +1429,62 @@ button {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+
+  .gr-swap-in {
+    transition: opacity 150ms ease !important;
+  }
+  @starting-style {
+    .gr-swap-in {
+      opacity: 0;
+      transform: none;
+      filter: none;
+    }
+  }
+
+  .gr-bell-popover[data-open='false'] {
+    transform: none;
+    transition: opacity 120ms ease !important;
+  }
+  .gr-bell-popover[data-open='true'] {
+    transform: none;
+    transition: opacity 150ms ease !important;
+  }
 }
 
-/* Scrollbars.
-   The default is a chunky grey slab that fights every theme on this page. This is a
+/* ---------- toasts ---------- */
+
+/* ding injects its own light/dark palette; bind it to the active Gestalt
+   palette instead, so a toast is never off-theme on Paper or Cardboard.
+   The higher specificity beats the injected `.tst-viewport` rule. */
+html body .tst-viewport {
+  --tst-bg: var(--solid);
+  --tst-fg: var(--ink);
+  --tst-ring: var(--line-2);
+  --tst-shadow: 0 0 0 1px var(--line-2), 0 18px 44px color-mix(in srgb, var(--ink) 24%, transparent);
+  --tst-success: var(--ok);
+  --tst-error: var(--stop);
+  --tst-warning: var(--lamp-wait);
+  --tst-info: var(--ink-muted);
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+html[data-theme='stage'] .tst-viewport,
+html[data-theme='navy'] .tst-viewport {
+  color-scheme: dark;
+}
+html[data-theme='paper'] .tst-viewport,
+html[data-theme='cardboard'] .tst-viewport {
+  color-scheme: light;
+}
+
+/* ---------- scrollbars ---------- */
+
+/* The default is a chunky grey slab that fights every theme on this page. This is a
    slim, rounded thumb in the theme's own ink: invisible until there is something to
-   scroll, and it warms up when you reach for it. */
+   scroll, and it warms up when you reach for it. Never transition scrollbar-color. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ink-subtle) 38%, transparent) transparent;
+  scrollbar-color: var(--line-2) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -454,8 +1514,11 @@ button {
 }
 
 /* Used by the agent step spinner. */
-@keyframes spin { to { transform: rotate(360deg); } }
-
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 /* A delete that appears when you reach for the row, and never sits in the layout
    as a permanent target. */

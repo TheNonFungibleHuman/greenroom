@@ -4,60 +4,69 @@ import type { TourStep } from '@/components/Tour'
  * The tours.
  *
  * Copy lives here rather than in the components so it can be read and edited as writing.
- * Every line says what a thing is or what happens when you use it — never "click here",
- * because nothing is clickable while the tour is open.
+ * Every step names what a surface does and targets the pinned `data-tour` anchors across
+ * `/week` and `/r/[token]`.
  */
 const weekPersonal: TourStep[] = [
   {
     id: 'welcome',
     target: null,
     title: 'Your week',
-    body: 'Six posts, written in your voice, at the times you actually post. Nothing goes out until you say so.',
+    body: 'Every post for the week, in your voice, at the times your channels post. Nothing goes out until you schedule it.',
+  },
+  {
+    id: 'week-strip',
+    target: '[data-tour="week-strip"]',
+    title: 'Seven-day cue strip',
+    body: 'Jump between days at a glance. Amber marks slots still waiting; mint marks posts already queued.',
+  },
+  {
+    id: 'running-order',
+    target: '[data-tour="running-order"]',
+    fallbacks: ['[data-tour="row"]'],
+    title: 'The running order',
+    body: 'Every draft, open slot, and queued post sits in one chronological spine. Select any row to work on it.',
   },
   {
     id: 'plan',
-    target: '[data-tour="plan"]',
-    title: 'Start from your own material',
-    body: 'It reads your last posts and writes a draft into each open slot. You get a first version — you never start from blank.',
+    target: '[data-tour="stage-mode"]',
+    fallbacks: ['[data-tour="right-stage"]', '[data-tour="plan"]'],
+    title: 'Post or Assistant',
+    body: 'Switch the stage between the selected post and the AI assistant. It reads your past posts so you never start from blank.',
   },
   {
-    id: 'write',
-    // The button that adds a post is the small + beside a day; the header's "Write one"
-    // only exists once the week already has drafts, so it is the fallback.
-    target: '[data-tour="add"]',
-    fallbacks: ['[data-tour="write-header"]', 'text:Write one'],
-    title: 'Or write it yourself',
-    body: 'That + opens an empty post on that day, with the preview already on the screen.',
+    id: 'right-stage',
+    target: '[data-tour="right-stage"]',
+    fallbacks: ['#agent-panel'],
+    title: 'The live stage',
+    body: 'Edit copy, check the live channel preview, or ask the assistant to reshape the week without leaving this screen.',
   },
   {
-    id: 'row',
-    target: '[data-tour="row"]',
-    title: 'Open one to work on it',
-    body: 'The preview shows how it will look on the platform, and the checks tell you what still needs doing before it can go.',
+    id: 'preflight',
+    target: '[data-tour="preflight"]',
+    fallbacks: ['text:Fits'],
+    title: 'Preflight checks',
+    body: 'Four checks — channel limit, visual, duplicate guard, and daily cap — plus a character ruler before anything enters Buffer.',
   },
   {
-    id: 'schedule',
-    target: 'text:Schedule the week',
+    id: 'primary-action',
+    target: '[data-tour="primary-action"]',
+    fallbacks: ['text:Schedule the week'],
     title: 'Schedule the week',
-    body: 'Sends everything that is still waiting to Buffer in one go, and tells you when it is done. Nothing else to do after that.',
+    body: 'Sends every ready draft into your Buffer schedule in one go. Nothing publishes until you say so.',
   },
   {
-    id: 'calendar',
-    target: '[data-tour="nav-calendar"]',
-    title: 'Calendar',
-    body: 'Everything scheduled, on one month. This is where you check what is coming before it goes.',
-  },
-  {
-    id: 'pillars',
-    target: '[data-tour="nav-pillars"]',
-    title: 'Pillars',
-    body: 'The jobs your posts do. Set them and the week stops saying one idea six different ways.',
+    id: 'rail',
+    target: '[data-tour="rail"]',
+    fallbacks: ['aside.gr-rail', '[data-tour="nav-calendar"]'],
+    title: 'Workspace rail',
+    body: 'Move between Week, Calendar, Pillars, and Account, switch palettes, or start a new post from the left dock.',
   },
   {
     id: 'done',
     target: null,
     title: "That's the loop",
-    body: 'Plan, adjust, schedule. To see it work, close this and click Plan with AI — it writes a draft into each open slot. Nothing publishes until you do.',
+    body: 'Draft, verify preflight, schedule. Close this tour and start from an open slot or ask the assistant to plan the week.',
   },
 ]
 
@@ -66,89 +75,99 @@ const weekClient: TourStep[] = [
     id: 'welcome',
     target: null,
     title: 'A client account',
-    body: 'You write. Your client approves. Buffer publishes.',
+    body: 'You write and check. Your client approves on their own link. Buffer schedules what they clear.',
+  },
+  {
+    id: 'week-strip',
+    target: '[data-tour="week-strip"]',
+    title: 'Seven-day cue strip',
+    body: 'Scan the week day by day. Amber marks posts waiting on review; mint marks posts your client approved.',
+  },
+  {
+    id: 'running-order',
+    target: '[data-tour="running-order"]',
+    fallbacks: ['[data-tour="row"]'],
+    title: 'The running order',
+    body: 'Drafts, items in review, and cleared posts stay organized in order. Pick any row to inspect it on the stage.',
   },
   {
     id: 'plan',
-    target: '[data-tour="plan"]',
-    title: 'In the voice of the account you manage',
-    body: 'It reads that account’s posts, not yours, and writes a draft into each open slot.',
+    target: '[data-tour="stage-mode"]',
+    fallbacks: ['[data-tour="right-stage"]', '[data-tour="plan"]'],
+    title: 'Post or Assistant',
+    body: 'Toggle between the Post inspector and the AI Assistant. It drafts in your client’s voice from their channel history, never yours.',
   },
   {
-    id: 'write',
-    target: '[data-tour="add"]',
-    fallbacks: ['[data-tour="write-header"]', 'text:Write one'],
-    title: 'Or write it yourself',
-    body: 'That + opens an empty post on that day, with the same live preview.',
+    id: 'right-stage',
+    target: '[data-tour="right-stage"]',
+    fallbacks: ['#agent-panel'],
+    title: 'The live stage',
+    body: 'Check the real channel preview, refine copy, or ask the assistant to rewrite before your client sees it.',
   },
   {
-    id: 'row',
-    target: '[data-tour="row"]',
-    title: 'Open one to check it',
-    body: 'The real preview, the channel’s own limit, and what it still needs before it can go.',
+    id: 'preflight',
+    target: '[data-tour="preflight"]',
+    fallbacks: ['text:Fits'],
+    title: 'Preflight checks',
+    body: 'Verify character limits, media reachability, duplicates, and daily slot caps before sending a post to review.',
   },
   {
-    id: 'share',
-    target: 'text:Share with client',
-    title: 'One link, for life',
-    body: 'It does not expire, and it updates as you send more posts. Your client opens it in a browser — no Buffer account, no login.',
+    id: 'primary-action',
+    target: '[data-tour="primary-action"]',
+    fallbacks: ['[data-tour="share"]', 'text:Share with client'],
+    title: 'Share with client',
+    body: 'One permanent link for your client — no Buffer account or login required. Posts sent to review appear there automatically.',
   },
   {
-    id: 'sections',
-    target: '[data-tour="sections"]',
-    title: 'Two lists below your week',
-    body: 'In review means it is a Buffer draft waiting on them. Cleared means they approved it and it is scheduled. Anything in review can still be deleted.',
-  },
-  {
-    id: 'bell',
-    target: '[data-tour="bell"]',
-    title: 'Their notes land here',
-    body: 'The number is unread. Opening one takes you to the post it is about, with the note in view.',
-  },
-  {
-    id: 'account',
-    target: '[data-tour="nav-account"]',
-    title: 'Your name and your alerts',
-    body: 'Account holds the name your client sees, and a Slack or Telegram webhook so a note reaches your phone.',
+    id: 'rail',
+    target: '[data-tour="rail"]',
+    fallbacks: ['aside.gr-rail', '[data-tour="nav-account"]'],
+    title: 'Workspace rail',
+    body: 'Switch views, check unread client notes on the bell, or open Account for Slack and Telegram webhook alerts.',
   },
   {
     id: 'done',
     target: null,
     title: 'The loop',
-    body: 'You plan. They approve. Buffer publishes. To see it work, close this and click Plan with AI — it writes a draft into each open slot, and you can change anything before your client sees it.',
+    body: 'You draft and preflight. Your client reviews and approves. Buffer publishes on schedule.',
   },
 ]
 
 const postClient: TourStep[] = [
   {
     id: 'preview',
-    target: 'text:Live preview',
-    title: 'How it will look',
-    body: 'Real platform chrome and the real character limit. Not an approximation of it.',
+    target: '[data-tour="right-stage"]',
+    fallbacks: ['text:Live preview'],
+    title: 'Live channel preview',
+    body: 'Real platform framing and the real character limit, not an estimate.',
   },
   {
     id: 'checks',
-    target: 'text:Fits',
-    title: 'Four checks',
-    body: 'Fits the channel, has a visual, not already queued, under the daily limit. All four green and it can go.',
+    target: '[data-tour="preflight"]',
+    fallbacks: ['text:Fits'],
+    title: 'Four preflight checks',
+    body: 'Fits the channel, has a reachable visual, not already queued, and under the daily limit. All four clear means it is ready.',
   },
   {
     id: 'media',
-    target: 'text:This post needs a visual',
+    target: '[data-tour="preflight"]',
+    fallbacks: ['text:This post needs a visual'],
     title: 'Image or video',
-    body: 'Buffer fetches it from the link when the post publishes, so it has to be reachable. That is what the visual check is verifying.',
+    body: 'Buffer fetches media from the link when the post publishes, so preflight verifies it is reachable.',
   },
   {
     id: 'adapt',
-    target: 'text:Adapt this post',
+    target: '[data-tour="right-stage"]',
+    fallbacks: ['[data-tour="preflight"]'],
     title: 'One idea, every channel',
-    body: 'Writes the same post for your other channels, each in its own shape. You can add any version to the week.',
+    body: 'Rewrites the same post for your other connected channels, each in its own voice and limit.',
   },
   {
     id: 'send',
-    target: 'text:Send to review',
+    target: '[data-tour="primary-action"]',
+    fallbacks: ['text:Send to review'],
     title: 'Send to review',
-    body: 'It becomes a Buffer draft and moves to In review. Nothing can publish from there.',
+    body: 'Saves the post as a Buffer draft and moves it to review. Nothing publishes from there without approval.',
   },
 ]
 
@@ -159,9 +178,10 @@ const postPersonal: TourStep[] = [
   postClient[3],
   {
     id: 'send',
-    target: 'text:Schedule it',
+    target: '[data-tour="primary-action"]',
+    fallbacks: ['text:Schedule it'],
     title: 'Schedule it',
-    body: 'It goes into your Buffer schedule at that time — nothing else to do.',
+    body: 'Places the post directly into your Buffer queue at that time — nothing else to do.',
   },
 ]
 
@@ -183,7 +203,7 @@ export function weekTourKey(accountType: 'personal' | 'client') {
  * The client's own tour.
  *
  * A different person, a different job: they are not planning, they are reviewing. It runs
- * on the shared link, once, and the button at the top brings it back — the link is the
+ * on the shared link, once, and the button in the header brings it back — the link is the
  * only surface they ever see, so a skip must not be final.
  */
 export const CLIENT_TOUR_KEY = 'gr-tour-v1-link'
@@ -193,30 +213,39 @@ export const clientLinkTour: TourStep[] = [
     id: 'welcome',
     target: null,
     title: 'Their calendar',
-    body: 'Every post here is one they sent you to look at. Nothing publishes until you approve it.',
+    body: 'Every post here was sent for your review. Nothing publishes until you approve it.',
   },
   {
-    id: 'post',
-    target: '[data-tour="client-post"]',
-    title: 'One post at a time',
-    body: 'Open one to read it exactly as it will appear, and to leave a note on that post.',
+    id: 'review-list',
+    target: '[data-tour="review-list"]',
+    fallbacks: ['[data-tour="client-post"]'],
+    title: 'Shared posts',
+    body: 'Pick any post from the schedule to read it in full and leave feedback.',
   },
   {
-    id: 'note',
-    target: 'textarea',
-    title: 'Leave a note',
-    body: 'It stays with the post, so the discussion lives next to the work. They get an alert when you send it.',
+    id: 'review-preview',
+    target: '[data-tour="review-preview"]',
+    title: 'Live channel preview',
+    body: 'See the exact copy, media, and platform framing as it will appear when published.',
   },
   {
-    id: 'approve',
-    target: 'text:Approve',
-    title: 'Approve it',
-    body: 'Approving puts that post into their posting schedule. Each one is approved separately.',
+    id: 'review-notes',
+    target: '[data-tour="review-notes"]',
+    fallbacks: ['textarea'],
+    title: 'Client notes',
+    body: 'Leave a note right beside the post so revisions stay in context. The studio is alerted as soon as you send it.',
+  },
+  {
+    id: 'review-approve',
+    target: '[data-tour="review-approve"]',
+    fallbacks: ['text:Approve'],
+    title: 'Approve post',
+    body: 'Approving schedules that post in Buffer. Each post is approved individually.',
   },
   {
     id: 'done',
     target: null,
     title: "That's it",
-    body: 'A note without an approval is fine — it just tells them what to change. Take this tour again from the button at the top.',
+    body: 'A note without approval tells the studio what to revise. You can replay this tour anytime from the header.',
   },
 ]

@@ -22,8 +22,15 @@ export default function Countdown({
   const [left, setLeft] = useState(() => Math.max(0, retryAt - Date.now()))
 
   useEffect(() => {
-    setLeft(Math.max(0, retryAt - Date.now()))
-    const id = window.setInterval(() => setLeft(Math.max(0, retryAt - Date.now())), 1000)
+    const update = () => {
+      const next = Math.max(0, retryAt - Date.now())
+      setLeft(next)
+      return next
+    }
+    if (update() <= 0) return
+    const id = window.setInterval(() => {
+      if (update() <= 0) window.clearInterval(id)
+    }, 1000)
     return () => window.clearInterval(id)
   }, [retryAt])
 
@@ -59,7 +66,9 @@ export default function Countdown({
   return (
     <>
       {opening}
-      <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{clock}</span>
+      <span aria-live="off" style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+        {clock}
+      </span>
       {tail}
     </>
   )

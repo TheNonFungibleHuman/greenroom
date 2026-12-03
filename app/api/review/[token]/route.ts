@@ -15,7 +15,8 @@ import { addNote, createDraftItem, listNotes, promoteDraft, type ReviewNote } fr
 import { getSession } from '@/lib/session'
 import { readOrg } from '@/lib/data'
 import { addNotice, fireWebhook, noticeLine, readNotifySettings } from '@/lib/notifs'
-import { DEMO_SHARE_ID, addDemoNote, approveDemoPost, demoApproved, demoSharePayload, demoThreads } from '@/lib/demo-share'
+import { DEMO_SHARE_ID, addDemoNote, approveDemoPost, demoApproved, demoAudit, demoSharePayload, demoThreads } from '@/lib/demo-share'
+import { appendShareAuditEvent, readAuditForShare } from '@/lib/audit'
 import { randomBytes } from 'crypto'
 
 export const runtime = 'nodejs'
@@ -90,6 +91,28 @@ export async function GET(_req: Request, { params }: Ctx) {
   const url = new URL(_req.url)
 
   /**
+   * The demo address is not a stored share.
+   *
+   * It used to be handled after the store lookup, and `'demo'` fails every check the
+   * lookup makes — so the demo branch was unreachable and `/r/demo` answered 404.
+   * It is handled first now, exactly as `POST` does.
+   */
+  if (token === DEMO_SHARE_ID) {
+    if (url.searchParams.get('light') === '1') {
+      return NextResponse.json({ ts: demoSharePayload().ts ?? 0, approved: demoApproved(), demo: true })
+    }
+    const payload = demoSharePayload()
+    return NextResponse.json({
+      ...payload,
+      owner: payload.ownerName ?? payload.orgName,
+      threads: demoThreads(),
+      approved: demoApproved(),
+      // The client's own half of the History tab: drafts, sends, notes and approvals.
+      audit: demoAudit(),
+    })
+  }
+
+  /**
    * The cheap half.
    *
    * `?light=1` answers from Greenroom's own store: the share's version stamp and the
@@ -103,38 +126,30 @@ export async function GET(_req: Request, { params }: Ctx) {
   if (!share) {
     const week = isShareId(token) ? await readShare(token) : readShareToken(token)
     if (!week) return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
-    if (isShareId(token) && week.orgName) {
+    if (isShareId(token) && week.orgName && !week.demo) {
       // Fold this week into the permanent link, then answer from there. The redirect
       // stays inside /api so a fetch that follows it still receives JSON, not a page.
+      // Demo shares stay on their own 7-character address and never fold into a shared
+      // organisation record.
       //
       // Only when there is nothing to fold into: this is a GET, and once the migration
       // has happened for this account it must be read-only — the same request repeated
-      // has to leave the store exactly as it found it.
+      // has to leave the store exactly as it found it. If the fold is refused, answer
+      // from the week we already have rather than redirecting to an object that does
+      // not exist — that redirect was how a stored demo share landed on a 404.
       const permanentId = shareIdForOrg(week.orgName)
       const already = await readOrgShare(permanentId).catch(() => null)
-      if (!already) await saveShare(week).catch(() => null)
-      return NextResponse.redirect(new URL(`/api/review/${permanentId}`, url.origin))
+      const folded = already ? true : await saveShare(week).catch(() => null)
+      if (folded) return NextResponse.redirect(new URL(`/api/review/${permanentId}`, url.origin))
     }
     share = week
   }
 
   if (url.searchParams.get('light') === '1') {
-    if (token === DEMO_SHARE_ID) {
-      return NextResponse.json({ ts: demoSharePayload().ts ?? 0, approved: demoApproved(), demo: true })
-    }
     return NextResponse.json({
       ts: share.ts,
       approved: isShareId(token) ? await readApprovals(token) : [],
       demo: !!share.demo,
-    })
-  }
-
-  if (token === DEMO_SHARE_ID) {
-    return NextResponse.json({
-      ...demoSharePayload(),
-      owner: demoSharePayload().ownerName ?? demoSharePayload().orgName,
-      threads: demoThreads(),
-      approved: demoApproved(),
     })
   }
 
@@ -252,6 +267,19 @@ export async function GET(_req: Request, { params }: Ctx) {
     threadCache.set(token, { at: Date.now(), threads, owner })
   }
 
+  // The client's half of the History tab. Events done through the link are filed
+  // against the share, and filtered to its posts so one client cannot read another
+  // calendar's history.
+  const auditId = share.demo ? token : share.orgName ? shareIdForOrg(share.orgName) : token
+  // An owner previewing their own link sees their half too; an anonymous client has
+  // no organisation to merge and reads only the share's log.
+  const viewer = await getSession().catch(() => ({}) as Awaited<ReturnType<typeof getSession>>)
+  const viewerOrgId = viewer.mode === 'real' ? viewer.orgId : undefined
+  const audit = await readAuditForShare(auditId, share.posts.map((p) => p.id), {
+    orgId: viewerOrgId,
+    demo: Boolean(share.demo),
+  })
+
   return NextResponse.json({
     orgName: share.orgName,
     weekOffset: share.weekOffset,
@@ -261,6 +289,7 @@ export async function GET(_req: Request, { params }: Ctx) {
     ts: share.ts,
     posts: share.posts,
     threads,
+    audit,
     // Without this the client's approval never reached the person waiting for it.
     approved: isShareId(token) ? await readApprovals(token) : [],
   })
@@ -305,11 +334,25 @@ async function handlePost(req: Request, { params }: Ctx) {
     if (body.action === 'comment') {
       const text = (body.text ?? '').trim()
       if (!text) return NextResponse.json({ error: 'Write something first.' }, { status: 400 })
-      const note = addDemoNote(postId, body.clientName?.trim() || 'Client', text)
+      const label = body.clientName?.trim() || 'Client'
+      const note = addDemoNote(postId, label, text)
+      await appendShareAuditEvent(DEMO_SHARE_ID, {
+        postId,
+        kind: 'commented',
+        actor: label,
+        actorRole: 'client',
+        detail: text,
+      })
       return NextResponse.json({ ok: true, stored: true, simulated: true, noteId: note.id })
     }
     if (body.action === 'approve') {
       approveDemoPost(postId)
+      await appendShareAuditEvent(DEMO_SHARE_ID, {
+        postId,
+        kind: 'approved',
+        actor: body.clientName?.trim() || 'Client',
+        actorRole: 'client',
+      })
       return NextResponse.json({ ok: true, stored: true, simulated: true, scheduled: true })
     }
     return NextResponse.json({ error: 'Unknown action.' }, { status: 400 })
@@ -328,7 +371,13 @@ async function handlePost(req: Request, { params }: Ctx) {
   if (!share) return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
 
   /** Where this link's notes and approvals are filed. */
-  const storeId = orgShare ? token : share.orgName ? shareIdForOrg(share.orgName) : token
+  const storeId = share.demo
+    ? token
+    : orgShare
+      ? token
+      : share.orgName
+        ? shareIdForOrg(share.orgName)
+        : token
   if (!share) {
     return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
   }
@@ -386,6 +435,17 @@ async function handlePost(req: Request, { params }: Ctx) {
       // The cached thread predates this note; drop it so the next read is the truth.
       threadCache.delete(storeId)
     }
+
+    // The client's history entry belongs to the share, not to Buffer. It is written
+    // before any Buffer call, so a note still appears in the timeline when the account
+    // is unreachable.
+    await appendShareAuditEvent(storeId, {
+      postId: post.id,
+      kind: 'commented',
+      actor: label,
+      actorRole: 'client',
+      detail: text,
+    }).catch(() => null)
 
     const orgId = await liveOrg()
     if (!orgId) {
@@ -467,6 +527,15 @@ async function handlePost(req: Request, { params }: Ctx) {
       await approvePost(storeId, post.id)
       threadCache.delete(storeId)
     }
+
+    // Approval is the event the whole product promises, so it is recorded here even
+    // when Buffer is down and the promotion is simulated.
+    await appendShareAuditEvent(storeId, {
+      postId: post.id,
+      kind: 'approved',
+      actor: body.clientName?.trim() || 'Client',
+      actorRole: 'client',
+    }).catch(() => null)
 
     const orgId = await liveOrg()
     if (!orgId) {

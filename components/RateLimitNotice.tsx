@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import Countdown from './Countdown'
 import { readRateLimit } from '@/lib/rate-state'
 
@@ -17,23 +16,41 @@ export default async function RateLimitNotice({ action }: { action: 'sign in' | 
     <div
       role="status"
       style={{
-        border: '1px solid var(--line)',
-        background: 'var(--surface)',
-        borderRadius: 10,
+        display: 'flex',
+        alignItems: 'flex-start',
+        gap: 10,
+        borderRadius: 'var(--gr-r-card)',
+        background: 'color-mix(in srgb, var(--lamp-wait) 10%, var(--surface))',
+        boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--lamp-wait) 32%, var(--line))',
         padding: '12px 14px',
-        marginBottom: 20,
-        maxWidth: 460,
+        color: 'var(--ink)',
       }}
     >
-      <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55 }}>
+      <span className="lamp lamp-wait" aria-hidden="true" style={{ marginTop: 6 }} />
+      <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55 }}>
         <Countdown
           retryAt={retryAt}
           lead={`This app is being rate limited — try to ${action} again in `}
         />{' '}
         In the meantime, you can{' '}
-        <Link href="/demo" style={{ fontWeight: 600, color: 'var(--ink)' }}>
-          check out the demo
-        </Link>{' '}
+        <form method="post" action="/demo" style={{ display: 'inline' }}>
+          <button
+            type="submit"
+            style={{
+              background: 'none',
+              border: 0,
+              padding: 0,
+              font: 'inherit',
+              fontWeight: 600,
+              color: 'var(--ink)',
+              textDecoration: 'underline',
+              textUnderlineOffset: 2,
+              cursor: 'pointer',
+            }}
+          >
+            check out the demo
+          </button>
+        </form>{' '}
         to see how Greenroom works.
       </p>
     </div>

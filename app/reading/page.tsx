@@ -87,7 +87,7 @@ export default function Reading() {
           const scope = `${brand.accountType}:${brand.orgName}`
           const marker = localStorage.getItem('gr-account')
           if (marker && marker !== scope) {
-            for (const k of ['gr-brief', 'gr-voice', 'gr-schedule', 'gr-pillars', 'gr-share-id', 'gr-promoted']) {
+            for (const k of ['gr-brief', 'gr-voice', 'gr-schedule', 'gr-pillars', 'gr-share-id', 'gr-promoted', 'gr-share-links']) {
               localStorage.removeItem(k)
             }
             for (const k of Object.keys(localStorage)) {
@@ -134,27 +134,65 @@ export default function Reading() {
     }
   }, [router])
 
+  const statusLabel =
+    state.kind === 'ready' ? 'Read' : state.kind === 'error' ? 'Something stopped' : 'Reading your history'
+
   return (
     <main
       style={{
         minHeight: '100svh',
         display: 'flex',
         flexDirection: 'column',
-        padding: '28px 36px',
+        gap: 'clamp(14px, 3vw, 26px)',
+        padding: 'clamp(14px, 3.4vw, 30px) clamp(14px, 4vw, 40px)',
       }}
     >
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Logo withWordmark size={24} wordmarkSize={19} />
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
+      <header
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          rowGap: 10,
+          flexWrap: 'wrap',
+          minWidth: 0,
+        }}
+      >
+        <a href="/" style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <Logo withWordmark size={24} wordmarkSize={18} />
+        </a>
+        <div
+          style={{
+            marginLeft: 'auto',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+          }}
+        >
           <ThemeSwitcher compact />
-          <span style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>
-            {state.kind === 'ready' ? 'Read' : state.kind === 'error' ? 'Something stopped' : 'Reading your history'}
+          <span style={{ fontSize: 12, color: 'var(--ink-subtle)', whiteSpace: 'nowrap' }}>
+            {statusLabel}
           </span>
         </div>
       </header>
 
-      <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
-        <div style={{ width: 660, display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div
+        style={{
+          flex: 1,
+          display: 'grid',
+          placeItems: 'center',
+          padding: 'clamp(10px, 3vw, 28px) 0',
+          minWidth: 0,
+        }}
+      >
+        <div
+          style={{
+            width: 'min(100%, 680px)',
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 20,
+          }}
+        >
           {state.kind === 'reading' && (
             <>
               <h1 style={h1}>
@@ -167,7 +205,13 @@ export default function Reading() {
                 Greenroom remembers.
               </p>
               <div
-                style={{ height: 6, borderRadius: 3, background: 'var(--surface-2)', overflow: 'hidden' }}
+                style={{
+                  height: 6,
+                  borderRadius: 'var(--gr-r-pill)',
+                  background: 'var(--gr-well)',
+                  boxShadow: 'inset 0 0 0 1px var(--line)',
+                  overflow: 'hidden',
+                }}
                 role="progressbar"
                 aria-label="Reading your Buffer history"
                 aria-valuenow={Math.round(progress)}
@@ -178,19 +222,20 @@ export default function Reading() {
                   style={{
                     height: '100%',
                     width: `${progress}%`,
-                    background: 'var(--accent)',
-                    transition: 'width 260ms ease',
+                    borderRadius: 'var(--gr-r-pill)',
+                    background: progress >= 100 ? 'var(--ok)' : 'var(--lamp-wait)',
+                    transition: 'width 260ms var(--gr-ease), background-color 200ms var(--gr-ease)',
                   }}
                 />
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-hidden="true">
                 {[0, 1, 2].map((i) => (
                   <div
                     key={i}
+                    className="skeleton"
                     style={{
-                      height: 44,
-                      borderRadius: 12,
-                      background: 'var(--surface)',
+                      height: 48,
+                      borderRadius: 'var(--gr-r-card)',
                       opacity: 1 - i * 0.22,
                     }}
                   />
@@ -200,12 +245,20 @@ export default function Reading() {
           )}
 
           {state.kind === 'error' && (
-            <>
+            <section
+              className="gr-panel"
+              style={{
+                padding: 'clamp(20px, 4vw, 28px)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 16,
+              }}
+            >
               <h1 style={h1}>That did not finish.</h1>
               <p style={{ ...sub, color: 'var(--ink-muted)' }}>{state.message}</p>
-              <div style={{ display: 'flex', gap: 10 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                 {state.retry && (
-                  <button className="btn" onClick={() => location.reload()}>
+                  <button type="button" className="btn" onClick={() => location.reload()}>
                     Try again
                   </button>
                 )}
@@ -213,50 +266,56 @@ export default function Reading() {
                   Reconnect Buffer
                 </a>
               </div>
-            </>
+            </section>
           )}
 
           {state.kind === 'ready' && brief && (
             <>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
-                <h1 style={{ ...h1, flex: 1 }}>This is {brief.kind}.</h1>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
+                <h1 style={{ ...h1, flex: '1 1 240px', minWidth: 0 }}>This is {brief.kind}.</h1>
                 <button
+                  type="button"
+                  className="btn-ghost"
                   onClick={() => setEditing((e) => !e)}
-                  style={{
-                    background: 'none',
-                    border: 0,
-                    color: 'var(--accent)',
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    padding: 0,
-                    marginTop: 10,
-                    whiteSpace: 'nowrap',
-                  }}
                 >
                   {editing ? 'Done' : 'Edit'}
                 </button>
               </div>
 
               {editing ? (
-                <BrandBriefEditor brief={brief} onChange={(next) => patch(next)} editing />
+                <div className="card" style={{ padding: 'clamp(16px, 3vw, 22px)' }}>
+                  <BrandBriefEditor brief={brief} onChange={(next) => patch(next)} editing />
+                </div>
               ) : (
                 <>
                   <p style={sub}>{brief.summary}</p>
                   <div
                     className="card"
-                    style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}
+                    style={{
+                      padding: 'clamp(16px, 3vw, 22px)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 16,
+                    }}
                   >
                     <div>
                       <div style={label}>Who it is for</div>
-                      <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.55, marginTop: 4 }}>
+                      <p
+                        style={{
+                          fontSize: 14,
+                          color: 'var(--ink-muted)',
+                          lineHeight: 1.55,
+                          marginTop: 5,
+                        }}
+                      >
                         {brief.audience}
                       </p>
                     </div>
                     <div>
                       <div style={label}>What it is about</div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
                         {brief.subjects.map((s) => (
-                          <span key={s} style={chip}>
+                          <span key={s} className="gr-chip">
                             {s}
                           </span>
                         ))}
@@ -265,60 +324,75 @@ export default function Reading() {
                   </div>
                 </>
               )}
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {state.brand.channels.map((c, i) => {
                   const count = state.brand.posts.filter((p) => p.channelId === c.id).length
                   return (
                     <div
                       key={c.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 12,
-                        background: 'var(--surface)',
-                        borderRadius: 12,
-                        padding: '13px 16px',
-                        fontSize: 13.5,
-                        color: 'var(--ink-muted)',
-                        animation: `rise 240ms ease ${i * 40}ms both`,
-                      }}
+                      className="card rise-in"
+                      style={
+                        {
+                          '--i': i,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          padding: '13px 16px',
+                          fontSize: 14,
+                          color: 'var(--ink-muted)',
+                          minWidth: 0,
+                        } as React.CSSProperties
+                      }
                     >
                       <PlatformIcon service={c.service} size={15} />
-                      <span style={{ fontWeight: 500 }}>{platform(c.service).label}</span>
-                      <span style={{ marginLeft: 'auto', color: 'var(--ink)', fontWeight: 500 }}>
+                      <span
+                        style={{
+                          fontWeight: 500,
+                          color: 'var(--ink)',
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {platform(c.service).label}
+                      </span>
+                      <span
+                        style={{
+                          marginLeft: 'auto',
+                          color: 'var(--ink)',
+                          fontWeight: 500,
+                          fontVariantNumeric: 'tabular-nums',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
                         {count} {count === 1 ? 'post' : 'posts'}
                       </span>
-                      <span className="lamp lamp-ok" />
+                      <span className="lamp lamp-ok" aria-hidden="true" />
                     </div>
                   )
                 })}
               </div>
 
-              <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 2 }}>
                 <a className="btn" href="/voice">
                   Next: your voice
                 </a>
               </div>
-
-
             </>
           )}
         </div>
       </div>
-
-      <style>{`
-        @keyframes rise { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
-        @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
-      `}</style>
     </main>
   )
 }
 
 const h1: React.CSSProperties = {
-  fontSize: 'clamp(30px, 3.4vw, 38px)',
+  fontSize: 'clamp(28px, 3.4vw, 36px)',
   fontWeight: 600,
-  letterSpacing: '-0.035em',
-  lineHeight: 1.1,
+  letterSpacing: '-0.025em',
+  lineHeight: 1.12,
 }
 
 const sub: React.CSSProperties = {
@@ -329,19 +403,9 @@ const sub: React.CSSProperties = {
 }
 
 const label: React.CSSProperties = {
-  fontSize: 10.5,
-  fontWeight: 700,
-  letterSpacing: '.08em',
+  fontSize: 11,
+  fontWeight: 600,
+  letterSpacing: '0.08em',
   textTransform: 'uppercase',
   color: 'var(--ink-subtle)',
 }
-
-const chip: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 500,
-  color: 'var(--ink-muted)',
-  background: 'var(--surface-2)',
-  borderRadius: 100,
-  padding: '4px 11px',
-}
-

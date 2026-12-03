@@ -50,7 +50,16 @@ export default function AgentThread({
               style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '2px 0' }}
             >
               <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-              <span style={{ fontSize: 11, color: 'var(--ink-subtle)', whiteSpace: 'nowrap' }}>{m.text}</span>
+              <span
+                style={{
+                  fontSize: 'var(--gr-fs-s)',
+                  color: 'var(--ink-subtle)',
+                  whiteSpace: 'nowrap',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {m.text}
+              </span>
               <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
             </div>
           )
@@ -62,12 +71,13 @@ export default function AgentThread({
               <div
                 style={{
                   maxWidth: '88%',
-                  background: 'var(--accent)',
-                  color: 'var(--accent-ink)',
-                  borderRadius: '14px 14px 4px 14px',
-                  padding: '10px 14px',
-                  fontSize: 13.5,
-                  lineHeight: 1.5,
+                  background: 'var(--gr-primary-bg)',
+                  color: 'var(--gr-primary-ink)',
+                  borderRadius: 'var(--gr-r-card) var(--gr-r-card) var(--gr-r-in) var(--gr-r-card)',
+                  boxShadow: 'inset 0 1px 0 var(--gr-hi), 0 1px 2px color-mix(in srgb, var(--ink) 14%, transparent)',
+                  padding: '9px 13px',
+                  fontSize: 'var(--gr-fs-m)',
+                  lineHeight: 1.45,
                 }}
               >
                 {m.text}
@@ -81,16 +91,30 @@ export default function AgentThread({
             <div
               key={m.id}
               className="msg-in card"
-              style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 11 }}
+              style={{
+                padding: '13px 14px',
+                borderRadius: 'var(--gr-r-card)',
+                background: 'var(--gr-lift-1)',
+                boxShadow: 'inset 0 0 0 1px var(--line-2)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
             >
-              <div style={{ fontSize: 13.5, lineHeight: 1.55, color: 'var(--ink)' }}>{m.text}</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+              <div style={{ fontSize: 'var(--gr-fs-m)', lineHeight: 1.45, color: 'var(--ink)' }}>{m.text}</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {m.options.map((o) => (
                   <button
                     key={o.action}
+                    type="button"
                     onClick={() => onDecide(o.action, m.id)}
                     className="btn-ghost"
-                    style={{ fontSize: 12.5, fontWeight: 600, padding: '7px 14px' }}
+                    style={{
+                      fontSize: 'var(--gr-fs-s)',
+                      fontWeight: 500,
+                      padding: '6px 12px',
+                      borderRadius: 'var(--gr-r-ctl)',
+                    }}
                   >
                     {o.label}
                   </button>
@@ -104,41 +128,55 @@ export default function AgentThread({
         return (
           <div key={m.id} className="msg-in" style={{ display: 'flex', gap: 10 }}>
             <div
-              aria-hidden
+              aria-hidden="true"
               style={{
-                width: 22,
-                height: 22,
-                borderRadius: 7,
-                background: 'var(--surface-2)',
+                width: 24,
+                height: 24,
+                borderRadius: 'var(--gr-r-ctl)',
+                background: 'var(--gr-lift-2)',
+                boxShadow: 'inset 0 0 0 1px var(--line)',
                 display: 'grid',
                 placeItems: 'center',
                 flex: '0 0 auto',
                 marginTop: 1,
+                color: 'var(--ink)',
               }}
             >
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
                   d="M5 20V11a7 7 0 0 1 14 0v9"
-                  stroke="var(--accent)"
-                  strokeWidth="2.6"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
                   strokeLinecap="round"
                 />
-                <circle cx="12" cy="3.4" r="2.1" fill="var(--accent)" />
+                <circle cx="12" cy="3.4" r="2.1" fill="var(--lamp-wait)" />
               </svg>
             </div>
 
             <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink)' }}>Greenroom</span>
-                <span style={{ fontSize: 10.5, color: 'var(--ink-subtle)' }}>{fmtTime(m.at)}</span>
+                <span style={{ fontSize: 'var(--gr-fs-s)', fontWeight: 600, color: 'var(--ink)' }}>
+                  Greenroom
+                </span>
+                {m.at ? (
+                  <span
+                    style={{
+                      fontSize: 'var(--gr-fs-s)',
+                      color: 'var(--ink-subtle)',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    {fmtTime(m.at)}
+                  </span>
+                ) : null}
               </div>
 
               {m.steps && m.steps.length > 0 && (
                 <div
+                  className="gr-well"
                   style={{
-                    border: '1px solid var(--line)',
-                    borderRadius: 10,
-                    padding: '9px 11px',
+                    borderRadius: 'var(--gr-r-card)',
+                    padding: '10px 12px',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 7,
@@ -149,7 +187,7 @@ export default function AgentThread({
                       <StepMark state={s.state} />
                       <span
                         style={{
-                          fontSize: 12,
+                          fontSize: 'var(--gr-fs-s)',
                           lineHeight: 1.4,
                           color:
                             s.state === 'running'
@@ -170,7 +208,16 @@ export default function AgentThread({
               )}
 
               {m.text && (
-                <div style={{ fontSize: 13.5, lineHeight: 1.55, color: 'var(--ink-muted)' }}>{m.text}</div>
+                <div
+                  style={{
+                    fontSize: 'var(--gr-fs-m)',
+                    lineHeight: 1.48,
+                    color: 'var(--ink-muted)',
+                    whiteSpace: 'pre-line',
+                  }}
+                >
+                  {m.text}
+                </div>
               )}
             </div>
           </div>
@@ -178,9 +225,9 @@ export default function AgentThread({
       })}
 
       {busy && (
-        <div className="msg-in" style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 32 }}>
-          <span className="dot" />
-          <span style={{ fontSize: 12, color: 'var(--ink-subtle)' }}>Working…</span>
+        <div className="msg-in" style={{ display: 'flex', alignItems: 'center', gap: 8, paddingLeft: 34 }}>
+          <span className="gr-lamp gr-lamp-wait" />
+          <span style={{ fontSize: 'var(--gr-fs-s)', color: 'var(--ink-subtle)' }}>Working…</span>
         </div>
       )}
     </div>
@@ -192,13 +239,13 @@ function StepMark({ state }: { state: StepState }) {
   if (state === 'running') {
     return (
       <span
-        aria-hidden
+        aria-hidden="true"
         style={{
           width: 12,
           height: 12,
           borderRadius: '50%',
-          border: '1.6px solid var(--line)',
-          borderTopColor: 'var(--accent)',
+          border: '1.6px solid var(--line-2)',
+          borderTopColor: 'var(--lamp-wait)',
           display: 'inline-block',
           animation: 'spin 720ms linear infinite',
           flex: '0 0 auto',
@@ -208,7 +255,7 @@ function StepMark({ state }: { state: StepState }) {
   }
   if (state === 'done') {
     return (
-      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden style={{ flex: '0 0 auto' }}>
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ flex: '0 0 auto' }}>
         <path
           d="M2.2 6.4 4.7 8.9 9.8 3.4"
           fill="none"
@@ -222,7 +269,7 @@ function StepMark({ state }: { state: StepState }) {
   }
   if (state === 'failed') {
     return (
-      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden style={{ flex: '0 0 auto' }}>
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style={{ flex: '0 0 auto' }}>
         <path
           d="M3 3l6 6M9 3l-6 6"
           fill="none"
@@ -235,12 +282,12 @@ function StepMark({ state }: { state: StepState }) {
   }
   return (
     <span
-      aria-hidden
+      aria-hidden="true"
       style={{
         width: 12,
         height: 12,
         borderRadius: '50%',
-        border: '1.6px solid var(--line)',
+        boxShadow: 'inset 0 0 0 1.5px var(--line-2)',
         display: 'inline-block',
         flex: '0 0 auto',
       }}

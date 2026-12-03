@@ -2,10 +2,40 @@ import { NextResponse } from 'next/server'
 import { BufferError } from '@/lib/buffer'
 import { loadBrand, invalidateBrand } from '@/lib/data'
 import { addNote, createDraftItem, createPostDirect, deleteContentItem, listMembers, promoteDraft } from '@/lib/writes'
+import { recordAuditEvent, type PostEvent, type PostEventInput } from '@/lib/audit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
+
+/**
+ * Write one history entry per post, without ever failing the operation that caused it.
+ *
+ * The audit log explains what happened; it is not what makes it happen. A store that
+ * refuses the log must not turn a scheduled post into an error.
+ */
+async function recordForPosts(
+  brand: { mode: 'demo' | 'real'; orgId: string; orgName: string; ownerName: string },
+  postIds: string[],
+  event: Omit<PostEventInput, 'postId'>,
+): Promise<Record<string, PostEvent>> {
+  if (postIds.length === 0) return {}
+  const settled = await Promise.allSettled(
+    postIds.map(async (postId) => {
+      const created = await recordAuditEvent(
+        brand.orgId,
+        { ...event, postId },
+        { demo: brand.mode === 'demo' },
+      )
+      return [postId, created] as const
+    }),
+  )
+  const out: Record<string, PostEvent> = {}
+  for (const r of settled) {
+    if (r.status === 'fulfilled') out[r.value[0]] = r.value[1]
+  }
+  return out
+}
 
 type IncomingDraft = {
   id: string
@@ -25,6 +55,7 @@ type Result = {
   message?: string
   /** Set when Buffer refused on time rather than on content: when it will answer again. */
   retryAt?: number
+  auditEvent?: PostEvent
 }
 
 /**
@@ -94,10 +125,13 @@ export async function POST(req: Request) {
       if (brand.mode === 'real') await invalidateBrand(brand.orgId, brand.accountType)
       const drafts = body.drafts ?? []
       const results: Result[] = []
+      /** Drafts that reached the review state, for the per-post history. */
+      const sent: string[] = []
 
       for (const d of drafts) {
         if (brand.mode === 'demo') {
           results.push({ draftId: d.id, contentItemId: `sim-${d.id}`, scheduled: false, via: 'simulated' })
+          sent.push(d.id)
           continue
         }
         const made = await createDraftItem({
@@ -126,8 +160,20 @@ export async function POST(req: Request) {
                 ...('retryAt' in made && made.retryAt ? { retryAt: made.retryAt } : {}),
               },
         )
+        if (made.ok) sent.push(d.id)
         // A throttle will refuse every remaining draft the same way; stop asking.
         if (!made.ok && 'retryAt' in made && made.retryAt) break
+      }
+
+      const auditByPost = await recordForPosts(brand, sent, {
+        kind: 'sent',
+        actor: brand.ownerName || brand.orgName,
+        actorRole: 'owner',
+        detail: 'Sent for review',
+      })
+      for (const r of results) {
+        const ev = auditByPost[r.draftId]
+        if (ev) r.auditEvent = ev
       }
 
       return NextResponse.json({ ok: results.every((r) => !r.message), results })
@@ -155,10 +201,13 @@ export async function POST(req: Request) {
     if (brand.mode === 'real') await invalidateBrand(brand.orgId, brand.accountType)
     const items = body.items ?? []
     const results: Result[] = []
+    /** Items Buffer actually took, for the per-post history. */
+    const scheduledForAudit: Array<{ postId: string; via: Result['via'] }> = []
 
     for (const it of items) {
       if (brand.mode === 'demo') {
         results.push({ draftId: it.draftId, contentItemId: it.contentItemId, scheduled: true, via: 'simulated' })
+        scheduledForAudit.push({ postId: it.draftId, via: 'simulated' })
         continue
       }
 
@@ -184,6 +233,7 @@ export async function POST(req: Request) {
           scheduled: true,
           via: 'content-item',
         })
+        scheduledForAudit.push({ postId: it.draftId, via: 'content-item' })
         continue
       }
 
@@ -205,6 +255,35 @@ export async function POST(req: Request) {
         via: direct.ok ? 'createPost' : 'content-item',
         message: direct.ok ? undefined : `${promoted.message} / ${direct.message}`,
       })
+      if (direct.ok) scheduledForAudit.push({ postId: it.draftId, via: 'createPost' })
+    }
+
+    const auditByPost: Record<string, PostEvent> = {}
+    const auditSettled = await Promise.allSettled(
+      scheduledForAudit.map(async ({ postId, via }) => {
+        const created = await recordAuditEvent(
+          brand.orgId,
+          {
+            postId,
+            kind: 'promoted',
+            actor: brand.ownerName || brand.orgName,
+            actorRole: 'owner',
+            detail:
+              via === 'createPost'
+                ? 'Approved and scheduled directly in Buffer'
+                : 'Approved and scheduled in Buffer',
+          },
+          { demo: brand.mode === 'demo' },
+        )
+        return [postId, created] as const
+      }),
+    )
+    for (const entry of auditSettled) {
+      if (entry.status === 'fulfilled') auditByPost[entry.value[0]] = entry.value[1]
+    }
+    for (const r of results) {
+      const ev = auditByPost[r.draftId]
+      if (ev) r.auditEvent = ev
     }
 
     return NextResponse.json({ ok: results.every((r) => r.scheduled), results })

@@ -47,7 +47,10 @@ export async function POST(req: Request) {
   }
   if (file.size > MAX_BYTES) {
     return NextResponse.json(
-      { error: 'too_large', message: 'That image is over 8 MB. Use a smaller one.' },
+      {
+        error: 'too_large',
+        message: `That file is over ${Math.round(MAX_BYTES / (1024 * 1024))} MB. Use a smaller one.`,
+      },
       { status: 400 },
     )
   }

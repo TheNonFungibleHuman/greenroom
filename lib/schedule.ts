@@ -77,11 +77,20 @@ export function zonedSlot(tz: string, daysAhead: number, hour: number, minute = 
 
 /** The next scheduled slot for a channel, or 09:00 tomorrow in its zone. */
 export function nextSlot(rules: DayRule[] | undefined, tz: string): Date {
-  const active = (rules ?? []).filter((d) => !d.paused && d.times.length > 0)
-  const firstTime = active
-    .flatMap((d) => d.times)
-    .sort()[0]
+  const byDay = new Map((rules ?? []).map((rule) => [rule.day, rule]))
+  const today = todayIn(tz)
 
-  const [h, m] = (firstTime ?? '09:00').split(':').map(Number)
-  return zonedSlot(tz, 1, h, m)
+  // Start at tomorrow: today's configured slots have usually already passed. Walk a full
+  // week so a paused Monday is skipped in favour of the next day that actually posts.
+  for (let ahead = 1; ahead <= 7; ahead++) {
+    const rule = byDay.get(DAYS[(today.weekday + ahead) % 7])
+    const times = rule && !rule.paused ? rule.times.filter(Boolean).sort() : []
+    if (times.length === 0) continue
+
+    const [h, m] = times[0].split(':').map(Number)
+    return zonedSlot(tz, ahead, h, m)
+  }
+
+  // Nothing is configured anywhere: one sensible slot, still in the channel's zone.
+  return zonedSlot(tz, 1, 9, 0)
 }

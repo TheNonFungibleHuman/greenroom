@@ -40,13 +40,43 @@ const REFUSALS = [
   },
   {
     title: 'Invent a number',
-    body: 'Demo posts show sample copy with zero metrics.',
+    body: 'Demo posts show sample copy with zero fabricated metrics.',
   },
   {
     title: 'See your password',
     body: 'Login runs through Buffer OAuth and disconnects anytime.',
   },
 ]
+
+/**
+ * The demo door is a POST, so it is a real form rather than a `<Link>`: Next prefetches
+ * links with a GET, which must never have a side effect.
+ */
+const demoSubmitStyle = {
+  border: 0,
+  fontFamily: 'inherit',
+  cursor: 'pointer',
+} as const
+
+const navDemoSubmitStyle = {
+  ...demoSubmitStyle,
+  background: 'none',
+  paddingInline: 0,
+} as const
+
+const footerDemoSubmitStyle = {
+  ...demoSubmitStyle,
+  background: 'none',
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: 44,
+  padding: 0,
+  fontSize: 'var(--text-body)',
+  fontWeight: 500,
+  color: 'var(--ink-muted)',
+  textAlign: 'left',
+  whiteSpace: 'nowrap',
+} as const
 
 export default async function HomePage() {
   const session = await getSession()
@@ -69,9 +99,11 @@ export default async function HomePage() {
           <div className="gr-nav-right">
             <ThemeSwitcher compact />
             <nav className="gr-nav-links" aria-label="Primary">
-              <Link href="/demo" className="gr-nav-link">
-                Demo
-              </Link>
+              <form method="post" action="/demo" style={{ display: 'contents' }}>
+                <button type="submit" className="gr-nav-link" style={navDemoSubmitStyle}>
+                  Demo
+                </button>
+              </form>
               <Link href="/signin" className="gr-nav-link">
                 Sign in
               </Link>
@@ -83,8 +115,8 @@ export default async function HomePage() {
         </div>
       </header>
 
-      <main id="main">
-        {/* 1. Hero — Option A full-bleed monochrome plate + waiting post gate */}
+      <main id="main" tabIndex={-1}>
+        {/* 1. Hero — Editorial cue-light story + interactive Gestalt Hero Desk */}
         <section className="gr-hero">
           <div
             className="gr-hero-backdrop"
@@ -105,17 +137,25 @@ export default async function HomePage() {
 
           <div className="gr-container gr-hero-grid">
             <div className="gr-hero-copy">
+              <div className="gr-hero-eyebrow">
+                <span className="gr-chip" data-tone="wait">
+                  Cue-light approval for Buffer
+                </span>
+              </div>
               <h1>Get client approval before Buffer.</h1>
               <p className="gr-lead">
-                Plan your client’s social week. Posts hold as Buffer drafts until approved.
+                Plan your client’s social week. Posts hold as Buffer drafts under an amber cue
+                light until approved.
               </p>
               <div className="gr-hero-actions">
                 <Link href="/signup" className="gr-btn">
                   Sign up
                 </Link>
-                <Link href="/demo" className="gr-text-link">
-                  See the demo
-                </Link>
+                <form method="post" action="/demo" style={{ display: 'contents' }}>
+                  <button type="submit" className="gr-btn-ghost" style={demoSubmitStyle}>
+                    Try the live demo
+                  </button>
+                </form>
               </div>
               <p className="gr-hero-note">Free to use. Connects through Buffer OAuth.</p>
             </div>
@@ -152,18 +192,18 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* 3. The four-step loop (signature use 2: passing, scroll-pinned) */}
+        {/* 3. The four-step loop */}
         <section id="loop" className="gr-loop" aria-labelledby="loop-title">
           <LoopStepper />
         </section>
 
-        {/* 4. The client review surface (2x real capture + first-scroll choreography) */}
+        {/* 4. The client review surface */}
         <section id="client" className="gr-client" aria-labelledby="client-title">
           <div className="gr-container">
             <div className="gr-head-block" data-reveal="">
               <h2 id="client-title">One link, and no Buffer account</h2>
               <p className="gr-lead">
-                Clients open the month, leave notes, and click approve.
+                Clients open the week, leave notes, and click approve.
               </p>
             </div>
 
@@ -171,11 +211,7 @@ export default async function HomePage() {
               kind="client"
               slot="client-view"
               className="gr-shot"
-              src="/landing/client-review.png"
-              alt="Demo client review link showing Dana Whitfield's November 2026 calendar, notes, and Approve button"
-              width={2560}
-              height={1600}
-              caption="Demo workspace: Dana Whitfield’s review link for Meridian Travel."
+              caption="Interactive demo: Dana Whitfield’s review link (/r/meridian) for Meridian Travel."
             />
           </div>
         </section>
@@ -186,7 +222,7 @@ export default async function HomePage() {
             <div className="gr-head-block" data-reveal="">
               <h2 id="craft-title">Every channel previewed and checked</h2>
               <p className="gr-lead">
-                UTF-16 limits, channel timezones, and visuals before anyone reviews.
+                UTF-16 limits, daily caps, and visuals checked before anyone reviews.
               </p>
             </div>
 
@@ -195,11 +231,7 @@ export default async function HomePage() {
                 <ShotDemo
                   kind="preflight"
                   slot="preflight-view"
-                  src="/landing/preflight-editor.png"
-                  alt="Demo preflight editor showing a live Threads preview, UTF-16 character counter, visual guidance, and Send to review controls"
-                  width={2638}
-                  height={1583}
-                  caption="Demo: Threads preflight checks and UTF-16 ruler."
+                  caption="Interactive demo: Threads preflight checks, daily cap, and live UTF-16 ruler."
                 />
 
                 <div className="gr-craft-spec" data-reveal="" data-reveal-delay="1">
@@ -226,11 +258,7 @@ export default async function HomePage() {
                 <ShotDemo
                   kind="composer"
                   slot="composer-view"
-                  src="/landing/composer-multi.png"
-                  alt="Demo Write one manual composer showing live simultaneous previews across LinkedIn, X, and Threads"
-                  width={2240}
-                  height={1580}
-                  caption="Demo: Write one view across LinkedIn, X, and Threads."
+                  caption="Interactive demo: Write one manual composer across LinkedIn, X, and Threads."
                 />
               </div>
             </div>
@@ -247,7 +275,12 @@ export default async function HomePage() {
 
             <div className="gr-modes-grid">
               <article className="gr-mode-card" data-reveal="" data-reveal-delay="0">
-                <h3>Client work</h3>
+                <div className="gr-mode-head">
+                  <h3>Client work</h3>
+                  <span className="gr-chip" data-tone="wait">
+                    Gate active
+                  </span>
+                </div>
                 <p className="gr-mode-copy">
                   Posts hold as Buffer drafts until approved on the shared link.
                 </p>
@@ -264,7 +297,12 @@ export default async function HomePage() {
               </article>
 
               <article className="gr-mode-card" data-reveal="" data-reveal-delay="1">
-                <h3>Just me</h3>
+                <div className="gr-mode-head">
+                  <h3>Just me</h3>
+                  <span className="gr-chip" data-tone="ok">
+                    Direct queue
+                  </span>
+                </div>
                 <p className="gr-mode-copy">
                   Same preflight checks, straight to your Buffer queue.
                 </p>
@@ -306,7 +344,7 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* 8. Close (signature use 3: passed, quiet) */}
+        {/* 8. Close */}
         <section className="gr-close" aria-labelledby="close-title">
           <div className="gr-container gr-close-grid">
             <div className="gr-close-copy" data-reveal="">
@@ -316,9 +354,11 @@ export default async function HomePage() {
                 <Link href="/signup" className="gr-btn">
                   Sign up
                 </Link>
-                <Link href="/demo" className="gr-text-link">
-                  See the demo
-                </Link>
+                <form method="post" action="/demo" style={{ display: 'contents' }}>
+                  <button type="submit" className="gr-btn-ghost" style={demoSubmitStyle}>
+                    Try the live demo
+                  </button>
+                </form>
                 <Link href="/signin" className="gr-text-link">
                   Sign in
                 </Link>
@@ -349,14 +389,18 @@ export default async function HomePage() {
             </div>
 
             <div className="gr-footer-cols">
-              <nav className="gr-footer-col" aria-label="Product links">
+              <nav className="gr-footer-col" aria-label="Start">
                 <p className="gr-footer-heading">Start</p>
                 <Link href="/signup">Sign up</Link>
-                <Link href="/demo">See the demo</Link>
+                <form method="post" action="/demo" style={{ display: 'contents' }}>
+                  <button type="submit" style={footerDemoSubmitStyle}>
+                    Try the live demo
+                  </button>
+                </form>
                 <Link href="/signin">Sign in</Link>
               </nav>
 
-              <nav className="gr-footer-col" aria-label="Page sections">
+              <nav className="gr-footer-col" aria-label="Overview">
                 <p className="gr-footer-heading">Overview</p>
                 <a href="#loop">The loop</a>
                 <a href="#client">Client link</a>

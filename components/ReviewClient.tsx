@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PlatformIcon from '@/components/PlatformIcon'
 import Logo from '@/components/Logo'
+import MonthCalendarGrid, { type CalendarItem, type CalendarTone } from '@/components/MonthCalendarGrid'
 import PostPreview from '@/components/PostPreview'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 import Tour from '@/components/Tour'
 import { CLIENT_TOUR_KEY, clientLinkTour } from '@/lib/tour'
 import { platform } from '@/lib/platforms'
+import { isVideoUrl } from '@/lib/media-kind'
+import type { PostEvent } from '@/lib/audit'
 import { toast } from '@yusufceng1z/ding-react'
 
 type SharedPost = {
@@ -17,6 +20,7 @@ type SharedPost = {
   channelName: string
   dueAt: string
   text: string
+  pillar?: string
   limit: number
   chars: number
   contentItemId?: string
@@ -33,42 +37,184 @@ type Data = {
   ts?: number
   posts: SharedPost[]
   threads: Record<string, Note[]>
+  audit?: Record<string, PostEvent[]>
   /** Post ids already approved. The demo keeps these on the server. */
   approved?: string[]
 }
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+type ViewMode = 'list' | 'calendar'
+type InspectorTab = 'preview' | 'notes' | 'history'
+type PostStatus = 'approved' | 'waiting' | 'missed'
 
-function fmtTime(iso: string) {
+const TABS: Array<{ id: InspectorTab; label: string }> = [
+  { id: 'preview', label: 'Preview' },
+  { id: 'notes', label: 'Notes' },
+  { id: 'history', label: 'History' },
+]
+const REVIEWER_NAME_KEY = 'gr-review-name'
+const POLL_INTERVAL_MS = 30_000
+
+function monogram(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return 'GR'
+  const letters = words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[words.length - 1][0]
+  return letters.toUpperCase()
+}
+
+function fmtTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
-function fmtDay(iso: string) {
+function fmtDay(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 }
 
+function fmtCompactDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+}
+
+function fmtStamp(iso: string): string {
+  const d = new Date(iso)
+  return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${fmtTime(iso)}`
+}
+
+function toLocalDayKey(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function localDayKey(iso: string): string {
+  return toLocalDayKey(new Date(iso))
+}
+
+function splitHookAndExcerpt(text: string): { hook: string; excerpt: string } {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+  if (lines.length === 0) return { hook: 'Untitled post', excerpt: '' }
+  if (lines.length > 1) {
+    return { hook: lines[0], excerpt: lines.slice(1).join(' ') }
+  }
+  const single = lines[0]
+  if (single.length <= 68) return { hook: single, excerpt: '' }
+  const sentenceMatch = single.match(/^(.{18,72}?[.!?])\s+([\s\S]+)$/)
+  if (sentenceMatch) return { hook: sentenceMatch[1], excerpt: sentenceMatch[2] }
+  const cut = single.lastIndexOf(' ', 64)
+  const idx = cut > 24 ? cut : 64
+  return { hook: `${single.slice(0, idx)}…`, excerpt: single.slice(idx).trim() }
+}
+
+function describeEvent(ev: PostEvent): { title: string; detail?: string } {
+  switch (ev.kind) {
+    case 'drafted':
+      return { title: `${ev.actor} drafted this post`, detail: ev.detail }
+    case 'edited':
+      return { title: `${ev.actor} edited the copy`, detail: ev.detail }
+    case 'sent':
+      return { title: `${ev.actor} sent for review`, detail: ev.detail }
+    case 'commented':
+      return { title: `${ev.actor} left a note`, detail: ev.detail }
+    case 'approved':
+      return {
+        title: `Approved by ${ev.actor}`,
+        detail: ev.detail && ev.detail !== 'Approved' ? ev.detail : undefined,
+      }
+    case 'promoted':
+      return { title: ev.detail || `Scheduled by ${ev.actor}` }
+    case 'pulled':
+      return { title: ev.detail || `Removed from schedule by ${ev.actor}` }
+    case 'published':
+      return { title: ev.detail || 'Published' }
+  }
+}
+
+function StatusGlyph({ status }: { status: PostStatus }) {
+  if (status === 'approved') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ flex: '0 0 auto' }}>
+        <circle cx="8" cy="8" r="7" fill="var(--ok)" />
+        <path
+          d="M5 8.2 7 10.2 11.2 6"
+          stroke="var(--ok-ink)"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    )
+  }
+  if (status === 'missed') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ flex: '0 0 auto' }}>
+        <circle cx="8" cy="8" r="6.25" stroke="var(--stop)" strokeWidth="1.5" strokeDasharray="2.5 2" />
+        <path d="M5.5 8h5" stroke="var(--stop)" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  return <span className="lamp lamp-wait" aria-hidden="true" />
+}
+
 /**
- * The client's workspace.
+ * The client's review workspace (`/r/[token]`).
  *
- * This is not a link to one post — it is the shared calendar. The client reads the
- * month, opens any post, writes a note on it, and approves what is ready. Nothing
- * here mentions pillars, prompts or how a draft was made: the client sees the work
- * and the conversation, which is the whole point of the surface.
- *
- * A note is just a note. The client types @ to address the studio — the name comes
- * from the account, so nobody has to fill in a form before they can say anything.
+ * A standalone Gestalt surface for external reviewers: chronological running-order
+ * schedule or month grid on the left, and a persistent 432px broadcast inspector on
+ * the right with Preview, Notes, and real per-post History tabs.
  */
 export default function ReviewClient({ token }: { token: string }) {
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [view, setView] = useState<ViewMode>('list')
+  const [activeTab, setActiveTab] = useState<InspectorTab>('preview')
   const [note, setNote] = useState('')
+  const [reviewerName, setReviewerName] = useState('')
   const [busy, setBusy] = useState(false)
-  /** The client's tour: shown once when they open the link, replayable from the header. */
   const [tourOpen, setTourOpen] = useState(false)
+  const [cursor, setCursor] = useState(() => new Date())
+  const [calDirection, setCalDirection] = useState<-1 | 0 | 1>(0)
+  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null)
+
+  const approvedKey = `gr-approved-${token}`
+  const [approved, setApproved] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(approvedKey)
+      return new Set(raw ? (JSON.parse(raw) as string[]) : [])
+    } catch {
+      return new Set()
+    }
+  })
+
+  const noteRef = useRef<HTMLTextAreaElement>(null)
+  const inspectorRef = useRef<HTMLElement>(null)
+  const tabRefs = useRef<Record<InspectorTab, HTMLButtonElement | null>>({
+    preview: null,
+    notes: null,
+    history: null,
+  })
+  const dataRef = useRef<Data | null>(null)
+  const cursorPinnedRef = useRef(false)
+  const tourCheckedRef = useRef(false)
 
   useEffect(() => {
-    if (!data) return
+    dataRef.current = data
+  }, [data])
+
+  useEffect(() => {
+    try {
+      const savedName = localStorage.getItem(REVIEWER_NAME_KEY)
+      if (savedName) setReviewerName(savedName)
+    } catch {
+      /* storage may be blocked */
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!data || tourCheckedRef.current) return
+    tourCheckedRef.current = true
     try {
       if (localStorage.getItem(CLIENT_TOUR_KEY) === '1') return
     } catch {
@@ -85,21 +231,16 @@ export default function ReviewClient({ token }: { token: string }) {
       /* storage may be blocked */
     }
   }
-  // Approvals live in Buffer, but the page has no way to ask Buffer which posts are
-  // already scheduled, so the client's own view remembers what it approved. Without
-  // this a reload put every post back to "waiting on you".
-  const approvedKey = `gr-approved-${token}`
-  const [approved, setApproved] = useState<Set<string>>(() => {
+
+  function relaunchTour() {
     try {
-      const raw = localStorage.getItem(approvedKey)
-      return new Set(raw ? (JSON.parse(raw) as string[]) : [])
+      localStorage.removeItem(CLIENT_TOUR_KEY)
     } catch {
-      return new Set()
+      /* storage may be blocked; the tour still opens */
     }
-  })
-  const [cursor, setCursor] = useState(() => new Date())
-  const [mentionOpen, setMentionOpen] = useState(false)
-  const noteRef = useRef<HTMLTextAreaElement>(null)
+    setActiveTab('preview')
+    setTourOpen(true)
+  }
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/review/${token}`, { cache: 'no-store' })
@@ -108,23 +249,33 @@ export default function ReviewClient({ token }: { token: string }) {
       setError(body?.error ?? 'This link did not open.')
       return
     }
-    setData(body as Data)
-    setSelected((s) => s ?? (body as Data).posts[0]?.id ?? null)
-    // The demo keeps approvals on the server, so a reload can restore them.
-    if (Array.isArray((body as Data).approved)) {
-      const fromServer = new Set<string>((body as Data).approved)
-      setApproved((local) => new Set<string>([...local, ...fromServer]))
+    const next = body as Data
+    setData(next)
+    setSelected((s) => (s && next.posts.some((p) => p.id === s) ? s : next.posts[0]?.id ?? null))
+    if (!cursorPinnedRef.current && next.posts.length > 0) {
+      const upcoming = next.posts.find((p) => Date.parse(p.dueAt) >= Date.now()) ?? next.posts[0]
+      setCursor(new Date(upcoming.dueAt))
+      cursorPinnedRef.current = true
     }
-  }, [token])
+    if (Array.isArray(next.approved)) {
+      const fromServer = next.approved
+      setApproved((local) => {
+        const merged = new Set<string>([...local, ...fromServer])
+        try {
+          localStorage.setItem(approvedKey, JSON.stringify([...merged]))
+        } catch {
+          /* ignore storage failures */
+        }
+        return merged
+      })
+    }
+  }, [token, approvedKey])
 
   useEffect(() => {
     load().catch(() => setError('This link did not open. Check the address and try again.'))
   }, [load])
 
-  // The calendar is shared, not snapshotted: the owner keeps adding posts, so the page
-  // asks the cheap endpoint every few seconds and re-reads the whole thing only when the
-  // share has actually changed. That endpoint touches no Buffer quota, which is what lets
-  // it be this frequent — a new post shows up within seconds of being sent.
+  // Keep the 30s ?light=1 poll stable across data updates using a ref for latest state.
   useEffect(() => {
     const tick = async () => {
       if (document.hidden) return
@@ -132,75 +283,158 @@ export default function ReviewClient({ token }: { token: string }) {
         const res = await fetch(`/api/review/${token}?light=1`, { cache: 'no-store' })
         if (!res.ok) return
         const light = (await res.json()) as { ts?: number; approved?: string[] }
-        if (Array.isArray(light.approved)) {
-          setApproved((prev) => new Set([...prev, ...light.approved!]))
+        if (Array.isArray(light.approved) && light.approved.length > 0) {
+          setApproved((prev) => {
+            const incoming = light.approved!
+            if (incoming.every((id) => prev.has(id))) return prev
+            return new Set([...prev, ...incoming])
+          })
         }
-        // A different version means posts were added or removed: read it properly.
-        if (!data || (light.ts && light.ts !== data.ts)) await load()
+        const current = dataRef.current
+        if (!current || (light.ts && light.ts !== current.ts)) {
+          await load()
+        }
       } catch {
         /* a missed poll is not worth a message */
       }
     }
-    // Five seconds, because this poll costs nothing: it reads Greenroom's own store and
-    // never touches Buffer. A post sent by the owner appears almost as they click.
-    const timer = window.setInterval(tick, 5_000)
+
+    const timer = window.setInterval(tick, POLL_INTERVAL_MS)
     document.addEventListener('visibilitychange', tick)
     return () => {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [load, data, token])
+  }, [load, token])
 
-  const post = data?.posts.find((p) => p.id === selected) ?? null
-  const thread = post ? (data?.threads[post.id] ?? []) : []
-
-  const byDate = useMemo(() => {
-    const m = new Map<string, SharedPost[]>()
-    for (const p of data?.posts ?? []) {
-      const key = new Date(p.dueAt).toDateString()
-      m.set(key, [...(m.get(key) ?? []), p])
-    }
-    for (const list of m.values()) list.sort((a, b) => a.dueAt.localeCompare(b.dueAt))
-    return m
-  }, [data])
-
-  const grid = useMemo(() => {
-    const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1)
-    const start = new Date(first)
-    start.setDate(first.getDate() - ((first.getDay() + 6) % 7))
-    return Array.from({ length: 42 }, (_, i) => {
-      const d = new Date(start)
-      d.setDate(start.getDate() + i)
-      return d
-    })
-  }, [cursor])
-
-  const today = new Date().toDateString()
-  const pending = (data?.posts ?? []).filter((p) => !approved.has(p.id)).length
-
-  /** Members the client can address. The studio's name comes from the account. */
-  const members = useMemo(
-    () => (data ? [{ name: data.owner, role: 'Studio' }] : []),
+  const sortedPosts = useMemo(
+    () => [...(data?.posts ?? [])].sort((a, b) => a.dueAt.localeCompare(b.dueAt)),
     [data],
   )
 
-  function insertMention(name: string) {
-    const el = noteRef.current
-    const caret = el?.selectionStart ?? note.length
-    const before = note.slice(0, caret).replace(/@[A-Za-z0-9_-]*$/, '')
-    const after = note.slice(caret)
-    const next = `${before}@${name} ${after}`
-    setNote(next)
-    setMentionOpen(false)
+  const post = sortedPosts.find((p) => p.id === selected) ?? null
+  const thread = post ? (data?.threads[post.id] ?? []) : []
+  const history = post ? (data?.audit?.[post.id] ?? []) : []
+
+  const groupedDays = useMemo(() => {
+    const groups: Array<{ key: string; date: Date; posts: SharedPost[] }> = []
+    const byKey = new Map<string, { key: string; date: Date; posts: SharedPost[] }>()
+    for (const p of sortedPosts) {
+      const key = localDayKey(p.dueAt)
+      let group = byKey.get(key)
+      if (!group) {
+        group = { key, date: new Date(p.dueAt), posts: [] }
+        byKey.set(key, group)
+        groups.push(group)
+      }
+      group.posts.push(p)
+    }
+    return groups
+  }, [sortedPosts])
+
+  const todayKey = toLocalDayKey(new Date())
+  const totalCount = sortedPosts.length
+  const approvedCount = sortedPosts.filter((p) => approved.has(p.id)).length
+
+  const calendarItems: CalendarItem[] = useMemo(
+    () =>
+      sortedPosts.map((p) => {
+        const st: PostStatus = approved.has(p.id)
+          ? 'approved'
+          : Date.parse(p.dueAt) < Date.now()
+            ? 'missed'
+            : 'waiting'
+        const tone: CalendarTone =
+          st === 'approved' ? 'approved' : st === 'missed' ? 'missed' : 'waiting'
+        const statusLabel =
+          st === 'approved' ? 'Approved' : st === 'missed' ? 'Missed' : 'Waiting'
+        return {
+          id: p.id,
+          dayKey: localDayKey(p.dueAt),
+          timeLabel: fmtTime(p.dueAt),
+          service: p.service,
+          channelName: p.channelName,
+          title: splitHookAndExcerpt(p.text).hook,
+          tone,
+          statusLabel,
+        }
+      }),
+    [sortedPosts, approved],
+  )
+
+  const cadenceSummary = useMemo(() => {
+    let approvedN = 0
+    let waitingN = 0
+    let missedN = 0
+    for (const item of calendarItems) {
+      if (item.tone === 'approved') approvedN += 1
+      else if (item.tone === 'missed') missedN += 1
+      else waitingN += 1
+    }
+    const badges: Array<{ label: string; tone: CalendarTone }> = []
+    if (approvedN > 0) badges.push({ label: `${approvedN} approved`, tone: 'approved' })
+    if (waitingN > 0) badges.push({ label: `${waitingN} waiting`, tone: 'waiting' })
+    if (missedN > 0) badges.push({ label: `${missedN} missed`, tone: 'missed' })
+    return {
+      total: calendarItems.length,
+      badges,
+    }
+  }, [calendarItems])
+
+  function statusFor(p: SharedPost): PostStatus {
+    if (approved.has(p.id)) return 'approved'
+    if (Date.parse(p.dueAt) < Date.now()) return 'missed'
+    return 'waiting'
+  }
+
+  function selectPost(postId: string) {
+    setSelected(postId)
+    const target = sortedPosts.find((p) => p.id === postId)
+    if (target) setSelectedDayKey(localDayKey(target.dueAt))
+    if (typeof window !== 'undefined' && window.innerWidth <= 1039) {
+      requestAnimationFrame(() => {
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        inspectorRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+      })
+    }
+  }
+
+  function handleNameChange(value: string) {
+    setReviewerName(value)
+    try {
+      localStorage.setItem(REVIEWER_NAME_KEY, value)
+    } catch {
+      /* storage may be blocked */
+    }
+  }
+
+  function openNotesComposer() {
+    setActiveTab('notes')
     requestAnimationFrame(() => {
-      el?.focus()
-      const pos = before.length + name.length + 2
-      el?.setSelectionRange(pos, pos)
+      noteRef.current?.focus()
     })
+  }
+
+  function handleTabKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    const idx = TABS.findIndex((t) => t.id === activeTab)
+    let nextIdx = -1
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % TABS.length
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + TABS.length) % TABS.length
+    else if (e.key === 'Home') nextIdx = 0
+    else if (e.key === 'End') nextIdx = TABS.length - 1
+    if (nextIdx === -1) return
+    e.preventDefault()
+    const target = TABS[nextIdx].id
+    setActiveTab(target)
+    tabRefs.current[target]?.focus()
   }
 
   async function send(kind: 'comment' | 'approve') {
     if (!post) return
+    const actorLabel = reviewerName.trim() || 'Client'
+    const commentText = note.trim()
+    if (kind === 'comment' && !commentText) return
+
     setBusy(true)
     try {
       const res = await fetch(`/api/review/${token}`, {
@@ -209,40 +443,80 @@ export default function ReviewClient({ token }: { token: string }) {
         body: JSON.stringify({
           action: kind,
           postId: post.id,
-          text: kind === 'comment' ? note : undefined,
-          // No name form: the note is attributed to the client workspace itself.
-          clientName: kind === 'comment' ? 'Client' : undefined,
+          text: kind === 'comment' ? commentText : undefined,
+          clientName: actorLabel,
         }),
       })
-      // A refused or truncated response has no body to parse, and `res.json()` on an
-      // empty body throws "Unexpected end of JSON input" — which is what the client saw
-      // instead of "that did not go through".
+
       const raw = await res.text()
       let body: {
         ok?: boolean
+        approved?: boolean
+        stored?: boolean
         message?: string
         error?: string
         simulated?: boolean
         scheduled?: boolean
+        noteId?: string
       } | null = null
       try {
         body = raw ? JSON.parse(raw) : null
       } catch {
         body = null
       }
-      if (!res.ok || body?.ok === false) {
-        throw new Error(
-          body?.message ?? body?.error ?? `That did not go through (${res.status}). Try again.`,
-        )
-      }
 
-      const info = body ?? {}
       if (kind === 'comment') {
+        const saved = res.ok ? body?.ok !== false || body?.stored === true : body?.stored === true
+        if (!saved) {
+          throw new Error(body?.message ?? body?.error ?? `That did not go through (${res.status}). Try again.`)
+        }
+        const nowIso = new Date().toISOString()
+        const optimisticNote: Note = {
+          id: body?.noteId ?? `local-note-${Date.now()}`,
+          text: commentText,
+          authorName: actorLabel,
+          createdAt: nowIso,
+        }
+        const optimisticEvent: PostEvent = {
+          id: `local-audit-${Date.now()}`,
+          postId: post.id,
+          kind: 'commented',
+          actor: actorLabel,
+          actorRole: 'client',
+          detail: commentText,
+          at: nowIso,
+        }
+        setData((prev) => {
+          if (!prev) return prev
+          return {
+            ...prev,
+            threads: {
+              ...prev.threads,
+              [post.id]: [...(prev.threads[post.id] ?? []), optimisticNote],
+            },
+            audit: {
+              ...(prev.audit ?? {}),
+              [post.id]: [optimisticEvent, ...(prev.audit?.[post.id] ?? [])],
+            },
+          }
+        })
         setNote('')
-        setMentionOpen(false)
-        toast.success(info.simulated ? 'Note saved on this post.' : `Note sent — ${data?.owner ?? 'the studio'} has it.`)
-        await load()
+        if (body?.ok === false && body?.stored) {
+          toast.info('Note saved for the team.')
+        } else {
+          toast.success(
+            body?.simulated ? 'Note saved on this post.' : `Note sent — ${data?.owner ?? 'the team'} has it.`,
+          )
+        }
+        await load().catch(() => null)
       } else {
+        // Approval is recorded in Greenroom's store even if live scheduling returns ok: false
+        // with approved: true; honor the recorded approval instead of showing a false error.
+        const wasApproved = res.ok && (body?.approved === true || body?.ok !== false)
+        if (!wasApproved) {
+          throw new Error(body?.message ?? body?.error ?? `That did not go through (${res.status}). Try again.`)
+        }
+
         setApproved((a) => {
           const next = new Set(a).add(post.id)
           try {
@@ -252,15 +526,34 @@ export default function ReviewClient({ token }: { token: string }) {
           }
           return next
         })
-        // Approved is approved, whether or not Buffer takes the scheduling step now.
-        if (info.scheduled === false) {
-          toast.info(info.message ?? 'Approved. Scheduling will follow.')
+
+        const nowIso = new Date().toISOString()
+        const optimisticEvent: PostEvent = {
+          id: `local-audit-${Date.now()}`,
+          postId: post.id,
+          kind: 'approved',
+          actor: actorLabel,
+          actorRole: 'client',
+          detail: 'Approved',
+          at: nowIso,
+        }
+        setData((prev) => {
+          if (!prev) return prev
+          return {
+            ...prev,
+            audit: {
+              ...(prev.audit ?? {}),
+              [post.id]: [optimisticEvent, ...(prev.audit?.[post.id] ?? [])],
+            },
+          }
+        })
+
+        if (body?.ok === false || body?.scheduled === false) {
+          toast.info('Approved — saved for the team to schedule.')
+        } else if (body?.simulated) {
+          toast.success('Approved — added to the schedule.')
         } else {
-          toast.success(
-            info.simulated
-              ? 'Approved. It goes into the schedule.'
-              : `Approved — scheduled for ${fmtDay(post.dueAt)} at ${fmtTime(post.dueAt)}.`,
-          )
+          toast.success(`Approved — scheduled for ${fmtDay(post.dueAt)} at ${fmtTime(post.dueAt)}.`)
         }
       }
     } catch (e) {
@@ -272,357 +565,1404 @@ export default function ReviewClient({ token }: { token: string }) {
 
   if (error) {
     return (
-      <main style={{ minHeight: '100svh', display: 'grid', placeItems: 'center', padding: 24 }}>
-        <div style={{ maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'center' }}>
-          <Logo size={40} />
-          <h1 style={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.03em' }}>This link did not open</h1>
-          <p style={{ fontSize: 14, color: 'var(--ink-muted)', lineHeight: 1.6 }}>{error}</p>
+      <main className="gr-rev-shell">
+        <header className="gr-rev-topbar">
+          <Logo size={24} withWordmark wordmarkSize={17} />
+          <span className="gr-chip">Review</span>
+          <div style={{ marginLeft: 'auto' }}>
+            <ThemeSwitcher compact />
+          </div>
+        </header>
+        <div style={{ flex: 1, display: 'grid', placeItems: 'center', padding: 24 }}>
+          <div
+            className="gr-panel"
+            style={{
+              maxWidth: 440,
+              width: '100%',
+              padding: '32px 28px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 12,
+              textAlign: 'center',
+            }}
+          >
+            <Logo size={40} />
+            <h1 style={{ fontSize: 22, fontWeight: 500, letterSpacing: '-0.022em', marginTop: 4 }}>
+              This link did not open
+            </h1>
+            <p style={{ fontSize: 14, color: 'var(--ink-muted)', lineHeight: 1.55 }}>{error}</p>
+            <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', lineHeight: 1.5 }}>
+              Check the address or ask the team who shared it to send you the link again.
+            </p>
+          </div>
         </div>
+        <StyleSheet />
       </main>
     )
   }
 
   if (!data) {
     return (
-      <main style={{ minHeight: '100svh', padding: '28px 32px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div className="skeleton" style={{ height: 40, width: 260, borderRadius: 10 }} />
-        <div className="skeleton" style={{ flex: 1, borderRadius: 14 }} />
+      <main className="gr-rev-shell" aria-busy="true" aria-label="Loading shared calendar">
+        <header className="gr-rev-topbar">
+          <div className="skeleton" style={{ height: 26, width: 180, borderRadius: 8 }} />
+          <div className="skeleton" style={{ height: 24, width: 120, borderRadius: 8, marginLeft: 'auto' }} />
+        </header>
+        <div className="gr-rev-main">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="skeleton" style={{ height: 40, width: 240 }} />
+            <div className="skeleton" style={{ height: 74 }} />
+            <div className="skeleton" style={{ height: 74 }} />
+            <div className="skeleton" style={{ height: 74 }} />
+          </div>
+          <div className="skeleton" style={{ height: 520, borderRadius: 20 }} />
+        </div>
+        <StyleSheet />
       </main>
     )
   }
 
+  const orgDisplay = data.orgName && !/^my organi[sz]ation$/i.test(data.orgName) ? data.orgName : data.owner
   const monthLabel = cursor.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+  const postStatus = post ? statusFor(post) : null
+  const isApproved = postStatus === 'approved'
+  const isMissed = postStatus === 'missed'
+  const activeTabIndex = TABS.findIndex((t) => t.id === activeTab)
 
   return (
-    <main style={{ minHeight: '100svh', display: 'flex', flexDirection: 'column' }}>
-      <header
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          padding: '16px 26px',
-          borderBottom: '1px solid var(--line)',
-        }}
-      >
-        <div
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: 10,
-            background: 'var(--surface-2)',
-            display: 'grid',
-            placeItems: 'center',
-            fontSize: 12,
-            fontWeight: 700,
-            color: 'var(--ink-muted)',
-          }}
-        >
-          {data.owner
-            .split(/\s+/)
-            .slice(0, 2)
-            .map((w) => w[0]?.toUpperCase() ?? '')
-            .join('')}
-        </div>
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{data.owner}</div>
-          <div style={{ fontSize: 12, color: 'var(--ink-subtle)' }}>
-            {data.owner && !/^my organi[sz]ation$/i.test(data.owner)
-              ? `shared ${data.owner}'s content calendar with you`
-              : 'shared their content calendar with you'}
-          </div>
-        </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
-          <button
-            className="btn-ghost"
-            onClick={() => {
-              try {
-                localStorage.removeItem(CLIENT_TOUR_KEY)
-              } catch {
-                /* storage may be blocked; the tour still opens */
-              }
-              setTourOpen(true)
+    <main className="gr-rev-shell">
+      <header className="gr-rev-topbar">
+        <div className="gr-rev-brand">
+          <Logo size={24} />
+          <span
+            className="gr-rev-monogram"
+            aria-hidden="true"
+            style={{
+              background: 'var(--gr-emerald)',
+              color: '#f6f3ec',
             }}
-            style={{ fontSize: 12, padding: '6px 12px' }}
+          >
+            {monogram(orgDisplay)}
+          </span>
+          <span className="gr-rev-orgname">{orgDisplay}</span>
+          <span className="gr-chip">Review</span>
+        </div>
+
+        <div className="gr-rev-top-actions">
+          <span
+            className="gr-chip"
+            data-tone={totalCount > 0 && approvedCount === totalCount ? 'ok' : 'wait'}
+            style={{ fontVariantNumeric: 'tabular-nums' }}
+          >
+            {approvedCount} of {totalCount} approved
+          </span>
+          <ThemeSwitcher compact />
+          <button
+            type="button"
+            className="btn-ghost gr-rev-tour-btn"
+            onClick={relaunchTour}
           >
             Take the tour
           </button>
-          <span style={{ fontSize: 12.5, color: pending === 0 ? 'var(--ok)' : 'var(--ink-muted)' }}>
-            {pending === 0 ? 'Everything approved' : `${pending} waiting on you`}
-          </span>
-          <ThemeSwitcher compact />
         </div>
       </header>
 
       <Tour steps={clientLinkTour} open={tourOpen} onClose={closeTour} />
 
-      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 400px', overflow: 'hidden' }}>
-        {/* calendar */}
-        <section style={{ padding: '22px 26px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <h1 style={{ fontSize: 22, fontWeight: 600, letterSpacing: '-0.03em' }}>{monthLabel}</h1>
-            <span style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>
-              {data.posts.length} {data.posts.length === 1 ? 'post' : 'posts'}
-            </span>
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-              <button
-                className="btn-ghost"
-                aria-label="Previous month"
-                onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
-                style={{ padding: '5px 11px' }}
-              >
-                ‹
-              </button>
-              <button
-                className="btn-ghost"
-                aria-label="Next month"
-                onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
-                style={{ padding: '5px 11px' }}
-              >
-                ›
-              </button>
+      <div className="gr-rev-main">
+        {/* Left column: schedule list or month calendar */}
+        <section className="gr-rev-left" aria-label="Shared schedule">
+          <div className="gr-rev-head">
+            <div className="gr-rev-title-row">
+              <h1 className="gr-rev-h1">
+                {view === 'calendar' ? monthLabel : 'Shared schedule'}
+              </h1>
+              <span className="gr-rev-count">
+                {totalCount} {totalCount === 1 ? 'post' : 'posts'}
+              </span>
+            </div>
+
+            <div className="gr-rev-controls">
+              {view === 'calendar' && (
+                <div className="gr-rev-pager" role="group" aria-label="Month navigation">
+                  <button
+                    type="button"
+                    className="btn-ghost gr-rev-icon-btn"
+                    aria-label="Previous month"
+                    onClick={() => {
+                      setCalDirection(-1)
+                      cursorPinnedRef.current = true
+                      setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))
+                    }}
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost gr-rev-today-btn"
+                    onClick={() => {
+                      setCalDirection(0)
+                      cursorPinnedRef.current = true
+                      setCursor(new Date())
+                    }}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost gr-rev-icon-btn"
+                    aria-label="Next month"
+                    onClick={() => {
+                      setCalDirection(1)
+                      cursorPinnedRef.current = true
+                      setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))
+                    }}
+                  >
+                    ›
+                  </button>
+                </div>
+              )}
+
+              <div className="gr-seg" role="group" aria-label="Schedule view">
+                <button
+                  type="button"
+                  aria-pressed={view === 'list'}
+                  onClick={() => setView('list')}
+                >
+                  List
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={view === 'calendar'}
+                  onClick={() => setView('calendar')}
+                >
+                  Calendar
+                </button>
+              </div>
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: 6 }}>
-            {WEEKDAYS.map((d) => (
-              <div key={d} style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.06em', color: 'var(--ink-subtle)', padding: '0 2px 4px' }}>
-                {d.toUpperCase()}
+          <div data-tour="review-list" className="gr-rev-list-surface">
+            {sortedPosts.length === 0 ? (
+              <div className="card" style={{ padding: '32px 24px', textAlign: 'center' }}>
+                <p style={{ fontSize: 14, color: 'var(--ink-muted)' }}>
+                  No posts have been shared on this link yet.
+                </p>
               </div>
-            ))}
-            {grid.map((d) => {
-              const posts = byDate.get(d.toDateString()) ?? []
-              const outside = d.getMonth() !== cursor.getMonth()
-              const isToday = d.toDateString() === today
-              return (
-                <div
-                  key={d.toISOString()}
-                  style={{
-                    minHeight: 92,
-                    borderRadius: 10,
-                    padding: 7,
-                    background: outside ? 'transparent' : 'var(--surface)',
-                    border: isToday ? '1px solid var(--accent)' : '1px solid transparent',
-                    opacity: outside ? 0.4 : 1,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 4,
-                  }}
-                >
-                  <div style={{ fontSize: 11, color: 'var(--ink-subtle)', fontWeight: 600 }}>{d.getDate()}</div>
-                  {posts.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => setSelected(p.id)}
-                      className="post-row"
-                      data-tour="client-post"
-                      style={{
-                        textAlign: 'left',
-                        border: 0,
-                        borderRadius: 6,
-                        padding: '4px 6px',
-                        background: selected === p.id ? 'var(--surface-2)' : 'transparent',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        color: 'var(--ink)',
-                        outline: selected === p.id ? '1px solid var(--accent)' : 'none',
-                      }}
+            ) : view === 'list' ? (
+              <div key="list" className="gr-rev-order gr-swap-in">
+                {groupedDays.map((group, groupIndex) => {
+                  const isToday = toLocalDayKey(group.date) === todayKey
+                  const weekday = group.date.toLocaleDateString('en-GB', { weekday: 'short' })
+                  const dayNum = group.date.getDate()
+                  const monthShort = group.date.toLocaleDateString('en-GB', { month: 'short' })
+                  return (
+                    <section
+                      key={group.key}
+                      className="gr-rev-day"
+                      data-first={groupIndex === 0 ? 'true' : 'false'}
+                      aria-label={fmtDay(group.date.toISOString())}
                     >
-                      <PlatformIcon service={p.service} size={10} />
-                      <span
-                        style={{
-                          fontSize: 10.5,
-                          lineHeight: 1.3,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {p.text.slice(0, 26)}
-                      </span>
-                      {approved.has(p.id) && <span className="lamp lamp-ok" style={{ marginLeft: 'auto' }} />}
-                    </button>
-                  ))}
-                </div>
-              )
-            })}
+                      <div className="gr-rev-day-label" data-today={isToday ? 'true' : 'false'}>
+                        <span className="gr-rev-day-wk">{weekday}</span>
+                        <span className="gr-rev-day-num">{dayNum}</span>
+                        <span className="gr-rev-day-mo">{monthShort}</span>
+                      </div>
+
+                      <div className="gr-rev-day-rows" data-single={group.posts.length === 1 ? 'true' : 'false'}>
+                        {group.posts.map((p) => {
+                          const st = statusFor(p)
+                          const isSelected = selected === p.id
+                          const { hook, excerpt } = splitHookAndExcerpt(p.text)
+                          const statusLabel =
+                            st === 'approved' ? 'Approved' : st === 'missed' ? 'Missed' : 'Waiting'
+
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => selectPost(p.id)}
+                              className="gr-rev-row"
+                              data-selected={isSelected ? 'true' : 'false'}
+                              data-past={st === 'missed' ? 'true' : 'false'}
+                              aria-pressed={isSelected}
+                            >
+                              <span className="gr-rev-row-time">{fmtTime(p.dueAt)}</span>
+
+                              <span className="gr-rev-node" aria-hidden="true">
+                                <PlatformIcon service={p.service} size={13} />
+                              </span>
+
+                              <span className="gr-rev-row-txt">
+                                <span className="gr-rev-row-hook">{hook}</span>
+                                <span className="gr-rev-row-excerpt">
+                                  {excerpt || `${platform(p.service).label} · ${p.channelName}`}
+                                </span>
+                              </span>
+
+                              <span className="gr-rev-row-thumb" aria-hidden="true">
+                                {p.imageUrl ? (
+                                  isVideoUrl(p.imageUrl) ? (
+                                    <span className="gr-rev-thumb-video">Video</span>
+                                  ) : (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={p.imageUrl} alt="" />
+                                  )
+                                ) : (
+                                  <span className="gr-rev-thumb-empty" />
+                                )}
+                              </span>
+
+                              <span className="gr-rev-row-status" data-status={st}>
+                                <StatusGlyph status={st} />
+                                <span className="gr-rev-status-text">{statusLabel}</span>
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  )
+                })}
+              </div>
+            ) : (
+              <div key="calendar" className="gr-swap-in">
+                <MonthCalendarGrid
+                  year={cursor.getFullYear()}
+                  month={cursor.getMonth()}
+                  todayKey={todayKey}
+                  items={calendarItems}
+                  selectedItemId={selected}
+                  selectedDayKey={selectedDayKey ?? (post ? localDayKey(post.dueAt) : null)}
+                  onSelectItem={(item) => selectPost(item.id)}
+                  onSelectDay={(dayKey) => {
+                    setSelectedDayKey(dayKey)
+                    const dayPosts = sortedPosts.filter((p) => localDayKey(p.dueAt) === dayKey)
+                    if (dayPosts.length > 0) {
+                      const currentIdx = dayPosts.findIndex((p) => p.id === selected)
+                      const nextPost = currentIdx >= 0 ? dayPosts[(currentIdx + 1) % dayPosts.length] : dayPosts[0]
+                      selectPost(nextPost.id)
+                    }
+                  }}
+                  direction={calDirection}
+                  cadenceSummary={cadenceSummary}
+                />
+              </div>
+            )}
           </div>
         </section>
 
-        {/* the post and the conversation */}
+        {/* Right column: 432px Gestalt Inspector */}
         <aside
-          style={{
-            borderLeft: '1px solid var(--line)',
-            padding: '20px 22px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 14,
-            overflowY: 'auto',
-          }}
+          ref={inspectorRef}
+          className="gr-panel gr-rev-inspector"
+          aria-label="Post inspector"
         >
-          {!post && (
-            <p style={{ fontSize: 13.5, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
-              Nothing in this month yet. Pick a post from the calendar.
-            </p>
-          )}
-
-          {post && (
+          {!post ? (
+            <div style={{ padding: 28, color: 'var(--ink-muted)', fontSize: 14, lineHeight: 1.6 }}>
+              Select a post from the schedule to preview it, leave a note, or approve it.
+            </div>
+          ) : (
             <>
-              <div>
-                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-subtle)' }}>
-                  {platform(post.service).label} · {fmtDay(post.dueAt)} at {fmtTime(post.dueAt)}
-                </div>
-              </div>
-
-              <PostPreview
-                service={post.service}
-                channelName={post.channelName}
-                text={post.text}
-                imageUrl={post.imageUrl}
-                dueAt={post.dueAt}
-              />
-
-              <div>
-                <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-subtle)', marginBottom: 8 }}>
-                  Notes
-                </div>
-                {thread.length === 0 && (
-                  <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>No notes on this one yet.</p>
-                )}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {thread.map((n) => (
-                    <div
-                      key={n.id}
-                      className="msg-in"
-                      style={{ background: 'var(--surface)', borderRadius: 10, padding: '9px 12px' }}
-                    >
-                      <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 3 }}>
-                        {n.authorName}
-                      </div>
-                      <div style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{n.text}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <textarea
-                  ref={noteRef}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') setMentionOpen(false)
-                  }}
-                  placeholder="Leave a note"
-                  rows={3}
-                  aria-label="Leave a note"
-                  style={{
-                    background: 'var(--surface)',
-                    border: '1px solid var(--line)',
-                    borderRadius: 10,
-                    padding: '10px 12px',
-                    fontSize: 13.5,
-                    lineHeight: 1.5,
-                    color: 'var(--ink)',
-                    resize: 'vertical',
-                    outline: 'none',
-                  }}
-                />
-
-                {mentionOpen && members.length > 0 && (
-                  <div
-                    role="listbox"
-                    aria-label="Mention someone"
-                    style={{
-                      position: 'absolute',
-                      bottom: 'calc(100% - 64px)',
-                      left: 0,
-                      right: 0,
-                      background: 'var(--surface-2)',
-                      border: '1px solid var(--line)',
-                      borderRadius: 10,
-                      padding: 4,
-                      boxShadow: '0 12px 28px rgba(0,0,0,.35)',
-                      zIndex: 5,
-                    }}
+              <div className="gr-rev-ih">
+                <div className="gr-rev-ih-meta">
+                  <span className="gr-rev-node" aria-hidden="true">
+                    <PlatformIcon service={post.service} size={14} />
+                  </span>
+                  <span className="gr-rev-ih-channel">
+                    {platform(post.service).label}
+                    {post.channelName &&
+                    post.channelName.toLowerCase() !== platform(post.service).label.toLowerCase()
+                      ? ` · ${post.channelName}`
+                      : ''}
+                  </span>
+                  <span
+                    className="gr-chip"
+                    data-tone={isApproved ? 'ok' : isMissed ? 'stop' : 'wait'}
+                    style={{ marginLeft: 'auto' }}
                   >
-                    {members.map((m) => (
+                    {isApproved ? 'Approved' : isMissed ? 'Window passed' : 'Waiting for approval'}
+                  </span>
+                </div>
+
+                <h2 className="gr-rev-ih-title">{splitHookAndExcerpt(post.text).hook}</h2>
+                <div className="gr-rev-ih-when">
+                  {fmtCompactDate(post.dueAt)}, {fmtTime(post.dueAt)}
+                </div>
+              </div>
+
+              <div className="gr-rev-tabs-wrap">
+                <div
+                  role="tablist"
+                  aria-label="Post details"
+                  className="gr-seg gr-rev-tabs"
+                  onKeyDown={handleTabKeyDown}
+                  style={{ ['--tab-at' as string]: activeTabIndex }}
+                >
+                  {TABS.map((t) => {
+                    const isSel = activeTab === t.id
+                    const count =
+                      t.id === 'notes' ? thread.length : t.id === 'history' ? history.length : 0
+                    const tourAttr =
+                      t.id === 'preview' && activeTab !== 'preview'
+                        ? 'review-preview'
+                        : t.id === 'notes' && activeTab !== 'notes'
+                          ? 'review-notes'
+                          : undefined
+                    return (
                       <button
-                        key={m.name}
-                        role="option"
-                        aria-selected={false}
-                        onClick={() => insertMention(m.name)}
-                        style={{
-                          width: '100%',
-                          textAlign: 'left',
-                          border: 0,
-                          background: 'transparent',
-                          borderRadius: 7,
-                          padding: '8px 10px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          color: 'var(--ink)',
+                        key={t.id}
+                        ref={(el) => {
+                          tabRefs.current[t.id] = el
                         }}
+                        type="button"
+                        role="tab"
+                        id={`rev-tab-${t.id}`}
+                        aria-selected={isSel}
+                        aria-controls={`rev-panel-${t.id}`}
+                        tabIndex={isSel ? 0 : -1}
+                        data-tour={tourAttr}
+                        onClick={() => setActiveTab(t.id)}
                       >
-                        <span
-                          style={{
-                            width: 22,
-                            height: 22,
-                            borderRadius: 6,
-                            background: 'var(--surface)',
-                            display: 'grid',
-                            placeItems: 'center',
-                            fontSize: 10,
-                            fontWeight: 700,
-                            color: 'var(--ink-muted)',
-                          }}
-                        >
-                          {m.name.slice(0, 1).toUpperCase()}
-                        </span>
-                        <span style={{ fontSize: 13, fontWeight: 600 }}>{m.name}</span>
-                        <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)', marginLeft: 'auto' }}>{m.role}</span>
+                        <span>{t.label}</span>
+                        {count > 0 && <span className="gr-rev-tab-count">{count}</span>}
                       </button>
-                    ))}
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="gr-rev-ib">
+                {activeTab === 'preview' && (
+                  <div
+                    role="tabpanel"
+                    id="rev-panel-preview"
+                    aria-labelledby="rev-tab-preview"
+                    tabIndex={0}
+                    data-tour="review-preview"
+                    className="gr-rev-tab-panel gr-swap-in"
+                  >
+                    <div className="gr-rev-preview-meta">
+                      {post.pillar && <span className="gr-chip">{post.pillar}</span>}
+                      <span className="gr-rev-chars">
+                        {post.chars.toLocaleString()} / {post.limit.toLocaleString()} chars
+                      </span>
+                    </div>
+
+                    <div className="gr-rev-preview-frame">
+                      <PostPreview
+                        service={post.service}
+                        channelName={post.channelName}
+                        text={post.text}
+                        imageUrl={post.imageUrl}
+                        dueAt={post.dueAt}
+                      />
+                    </div>
                   </div>
                 )}
 
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    className="btn-ghost"
-                    onClick={() => send('comment')}
-                    disabled={busy || note.trim().length === 0}
-                    style={{ flex: 1, opacity: busy || note.trim().length === 0 ? 0.45 : 1 }}
+                {activeTab === 'notes' && (
+                  <div
+                    role="tabpanel"
+                    id="rev-panel-notes"
+                    aria-labelledby="rev-tab-notes"
+                    tabIndex={0}
+                    data-tour="review-notes"
+                    className="gr-rev-tab-panel gr-swap-in"
                   >
-                    Send the note
+                    {thread.length === 0 ? (
+                      <p className="gr-rev-empty-copy">
+                        No notes on this post yet. Leave feedback for {data.owner || 'the team'} below.
+                      </p>
+                    ) : (
+                      <div className="gr-rev-notes-list">
+                        {thread.map((n) => (
+                          <article key={n.id} className="gr-rev-note-card msg-in">
+                            <span className="gr-rev-note-avatar" aria-hidden="true">
+                              {monogram(n.authorName)}
+                            </span>
+                            <div className="gr-rev-note-body">
+                              <div className="gr-rev-note-head">
+                                <strong>{n.authorName}</strong>
+                                <time dateTime={n.createdAt}>{fmtStamp(n.createdAt)}</time>
+                              </div>
+                              <p>{n.text}</p>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+
+                    <form
+                      className="gr-rev-composer"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        void send('comment')
+                      }}
+                    >
+                      <label className="gr-rev-field">
+                        <span className="gr-rev-field-label">Your name</span>
+                        <input
+                          type="text"
+                          className="gr-input"
+                          value={reviewerName}
+                          onChange={(e) => handleNameChange(e.target.value)}
+                          placeholder="e.g. Marta Reis (optional)"
+                          maxLength={60}
+                        />
+                      </label>
+
+                      <label className="gr-rev-field">
+                        <span className="gr-rev-field-label">Note</span>
+                        <textarea
+                          ref={noteRef}
+                          className="gr-input gr-rev-textarea"
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          placeholder="Leave a note on this post"
+                          rows={3}
+                        />
+                      </label>
+
+                      <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                        <button
+                          type="submit"
+                          className="btn-ghost"
+                          disabled={busy || note.trim().length === 0}
+                          style={{ opacity: busy || note.trim().length === 0 ? 0.5 : 1 }}
+                        >
+                          {busy ? 'Sending…' : 'Send note'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {activeTab === 'history' && (
+                  <div
+                    role="tabpanel"
+                    id="rev-panel-history"
+                    aria-labelledby="rev-tab-history"
+                    tabIndex={0}
+                    className="gr-rev-tab-panel gr-swap-in"
+                  >
+                    {history.length === 0 ? (
+                      <p className="gr-rev-empty-copy">
+                        No activity recorded for this post yet.
+                      </p>
+                    ) : (
+                      <ol className="gr-rev-hist">
+                        {history.map((ev, idx) => {
+                          const { title, detail } = describeEvent(ev)
+                          return (
+                            <li
+                              key={ev.id}
+                              className="gr-rev-hist-item"
+                              data-newest={idx === 0 ? 'true' : 'false'}
+                              data-kind={ev.kind}
+                            >
+                              <span className="gr-rev-hist-dot" aria-hidden="true" />
+                              <div className="gr-rev-hist-copy">
+                                <span className="gr-rev-hist-title">{title}</span>
+                                {detail && <span className="gr-rev-hist-detail">{detail}</span>}
+                              </div>
+                              <time className="gr-rev-hist-time" dateTime={ev.at}>
+                                {fmtStamp(ev.at)}
+                              </time>
+                            </li>
+                          )
+                        })}
+                      </ol>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="gr-rev-tray-wrap">
+                {isMissed && !isApproved && (
+                  <p className="gr-rev-missed-note">
+                    This scheduled time has already passed, so it cannot be approved now.
+                  </p>
+                )}
+                <div className="gr-rev-tray">
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={openNotesComposer}
+                  >
+                    Leave a note
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    data-tour="review-approve"
+                    onClick={() => void send('approve')}
+                    disabled={busy || isApproved || isMissed}
+                  >
+                    {isApproved
+                      ? 'Approved'
+                      : isMissed
+                        ? 'Window passed'
+                        : busy
+                          ? 'Approving…'
+                          : 'Approve post'}
                   </button>
                 </div>
               </div>
-
-
-              <button
-                className="btn"
-                onClick={() => send('approve')}
-                disabled={busy || approved.has(post.id) || Date.parse(post.dueAt) < Date.now()}
-                title={
-                  Date.parse(post.dueAt) < Date.now() && !approved.has(post.id)
-                    ? 'That time has passed — a post cannot be scheduled into the past.'
-                    : undefined
-                }
-                style={{
-                  opacity: busy || approved.has(post.id) || Date.parse(post.dueAt) < Date.now() ? 0.55 : 1,
-                }}
-              >
-                {approved.has(post.id)
-                  ? 'Approved'
-                  : Date.parse(post.dueAt) < Date.now()
-                    ? 'Missed'
-                    : 'Approve'}
-              </button>
             </>
           )}
         </aside>
       </div>
+
+      <StyleSheet />
     </main>
+  )
+}
+
+function StyleSheet() {
+  return (
+    <style>{`
+      .gr-rev-shell {
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+        overflow-x: clip;
+        background-color: var(--ground);
+        color: var(--ink);
+        transition: background-color 200ms ease, color 200ms ease;
+      }
+
+      .gr-rev-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        min-height: 56px;
+        padding: 8px 24px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        background: color-mix(in srgb, var(--ground) 92%, var(--surface));
+        backdrop-filter: blur(10px);
+        box-shadow: inset 0 -1px 0 var(--line);
+        transition: background-color 200ms ease, color 200ms ease;
+      }
+
+      .gr-rev-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .gr-rev-monogram {
+        width: 24px;
+        height: 24px;
+        border-radius: var(--gr-r-in);
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        line-height: 1;
+        flex: 0 0 auto;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      }
+
+      .gr-rev-orgname {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 240px;
+      }
+
+      .gr-rev-top-actions {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .gr-rev-tour-btn {
+        font-size: 12.5px;
+        padding: 7px 12px;
+      }
+
+      .gr-rev-main {
+        flex: 1;
+        width: 100%;
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 20px 24px 32px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 432px;
+        gap: 24px;
+        align-items: start;
+      }
+
+      .gr-rev-left {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .gr-rev-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .gr-rev-title-row {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .gr-rev-h1 {
+        font-size: var(--gr-fs-l);
+        font-weight: 500;
+        line-height: 1.25;
+        letter-spacing: -0.022em;
+      }
+
+      .gr-rev-count {
+        font-size: 13px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .gr-rev-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .gr-rev-pager {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .gr-rev-icon-btn {
+        width: 32px;
+        height: 36px;
+        padding: 0;
+      }
+
+      .gr-rev-today-btn {
+        height: 36px;
+        padding: 0 12px;
+        font-size: 13px;
+      }
+
+      /* Running order list */
+      .gr-rev-order {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .gr-rev-day {
+        display: grid;
+        grid-template-columns: 76px minmax(0, 1fr);
+        padding: 8px 0;
+        box-shadow: inset 0 1px 0 var(--line);
+      }
+
+      .gr-rev-day[data-first='true'] {
+        box-shadow: none;
+        padding-top: 2px;
+      }
+
+      .gr-rev-day-label {
+        display: flex;
+        align-items: baseline;
+        gap: 5px;
+        padding-top: 14px;
+        padding-right: 8px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .gr-rev-day-wk {
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .gr-rev-day-num {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .gr-rev-day-mo {
+        display: none;
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .gr-rev-day-label[data-today='true'] .gr-rev-day-num {
+        color: var(--lamp-wait);
+      }
+
+      .gr-rev-day-rows {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .gr-rev-day-rows::before {
+        content: '';
+        position: absolute;
+        left: 85.5px;
+        top: 28px;
+        bottom: 28px;
+        width: 1px;
+        background: var(--line-2);
+        pointer-events: none;
+      }
+
+      .gr-rev-day-rows[data-single='true']::before {
+        display: none;
+      }
+
+      .gr-rev-row {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        min-width: 0;
+        border: 0;
+        border-radius: var(--gr-r-card);
+        padding: 12px;
+        background: transparent;
+        color: var(--ink);
+        text-align: left;
+        display: grid;
+        grid-template-columns: 48px 28px minmax(0, 1fr) 48px 88px;
+        align-items: center;
+        column-gap: 12px;
+        transition:
+          background-color 200ms ease,
+          color 200ms ease,
+          box-shadow 150ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+          transform 140ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1));
+      }
+
+      .gr-rev-row:hover {
+        background: var(--gr-lift-1);
+      }
+
+      @media (hover: hover) and (pointer: fine) {
+        .gr-rev-row:hover {
+          transform: translateY(-1px);
+        }
+      }
+
+      .gr-rev-row:active {
+        transform: scale(0.97);
+      }
+
+      .gr-rev-row[data-selected='true'] {
+        background: var(--gr-selected);
+        box-shadow:
+          inset 0 0 0 1px var(--line-2),
+          inset 0 1px 0 var(--gr-hi),
+          0 10px 26px color-mix(in srgb, var(--ink) 12%, transparent);
+      }
+
+      .gr-rev-row[data-past='true']:not([data-selected='true']) .gr-rev-row-time,
+      .gr-rev-row[data-past='true']:not([data-selected='true']) .gr-rev-row-hook {
+        color: var(--ink-muted);
+      }
+
+      .gr-rev-row-time {
+        font-size: 13.5px;
+        font-weight: 500;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .gr-rev-node {
+        width: 28px;
+        height: 28px;
+        border-radius: var(--gr-r-pill);
+        background: var(--solid);
+        box-shadow: inset 0 0 0 1px var(--line-2);
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        color: var(--ink);
+        transition: background-color 200ms ease, color 200ms ease;
+      }
+
+      .gr-rev-row-txt {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .gr-rev-row-hook {
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.35;
+        color: var(--ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .gr-rev-row-excerpt {
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--ink-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .gr-rev-row-thumb {
+        width: 48px;
+        height: 36px;
+        border-radius: var(--gr-r-in);
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+      }
+
+      .gr-rev-row-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+
+      .gr-rev-thumb-video {
+        width: 100%;
+        height: 100%;
+        display: grid;
+        place-items: center;
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--ink-muted);
+        background: var(--gr-lift-2);
+        box-shadow: inset 0 0 0 1px var(--line);
+        border-radius: var(--gr-r-in);
+      }
+
+      .gr-rev-thumb-empty {
+        width: 100%;
+        height: 100%;
+        border-radius: var(--gr-r-in);
+        border: 1px dashed var(--line-2);
+        opacity: 0.5;
+      }
+
+      .gr-rev-row-status {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 7px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+
+      /* View & tab swap motion */
+      @keyframes gr-rev-swap-in {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
+          filter: blur(1.5px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+          filter: none;
+        }
+      }
+
+      @keyframes gr-rev-swap-in-fade {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+
+      .gr-rev-shell .gr-swap-in {
+        animation: gr-rev-swap-in 180ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
+      }
+
+      /* Right inspector */
+      .gr-rev-inspector {
+        position: sticky;
+        top: 76px;
+        height: calc(100svh - 96px);
+        min-height: 500px;
+        max-height: 820px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        transition: background-color 200ms ease, color 200ms ease;
+      }
+
+      .gr-rev-ih {
+        padding: 18px 20px 0;
+        flex: 0 0 auto;
+      }
+
+      .gr-rev-ih-meta {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .gr-rev-ih-channel {
+        font-size: 13.5px;
+        font-weight: 500;
+        color: var(--ink);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .gr-rev-ih-title {
+        margin-top: 12px;
+        font-size: 20px;
+        font-weight: 500;
+        line-height: 1.3;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .gr-rev-ih-when {
+        margin-top: 4px;
+        font-size: 13px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .gr-rev-tabs-wrap {
+        padding: 14px 20px 0;
+        flex: 0 0 auto;
+      }
+
+      .gr-rev-tabs {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+      }
+
+      .gr-rev-tabs > button {
+        width: 100%;
+        font-size: 13.5px;
+        transition:
+          color 150ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+          background-color 150ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+          transform 140ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1));
+      }
+
+      .gr-rev-controls .gr-seg > button,
+      .gr-rev-shell .btn,
+      .gr-rev-shell .btn-ghost {
+        transition:
+          background-color 150ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+          color 150ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+          opacity 140ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+          box-shadow 150ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+          transform 140ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1));
+      }
+
+      .gr-rev-tabs > button:active,
+      .gr-rev-controls .gr-seg > button:active,
+      .gr-rev-shell .btn:not(:disabled):active,
+      .gr-rev-shell .btn-ghost:not(:disabled):active {
+        transform: scale(0.97);
+      }
+
+      .gr-rev-tab-count {
+        font-size: 11px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .gr-rev-ib {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 16px 20px 20px;
+      }
+
+      .gr-rev-tab-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        outline: none;
+      }
+
+      .gr-rev-preview-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .gr-rev-chars {
+        margin-left: auto;
+        font-size: 12px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .gr-rev-preview-frame {
+        min-width: 0;
+        overflow: hidden;
+        border-radius: var(--gr-r-card);
+        padding: 10px;
+        background: var(--gr-lift-1);
+        box-shadow: inset 0 0 0 1px var(--line);
+        transition: background-color 200ms ease, color 200ms ease;
+      }
+
+      .gr-rev-empty-copy {
+        font-size: 13px;
+        line-height: 1.55;
+        color: var(--ink-muted);
+      }
+
+      .gr-rev-notes-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .gr-rev-note-card {
+        border-radius: var(--gr-r-card);
+        padding: 12px;
+        background: var(--gr-lift-1);
+        box-shadow: inset 0 0 0 1px var(--line);
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr);
+        gap: 10px;
+        align-items: start;
+        transition: background-color 200ms ease, color 200ms ease;
+      }
+
+      .gr-rev-note-avatar {
+        width: 28px;
+        height: 28px;
+        border-radius: var(--gr-r-pill);
+        background: var(--gr-lift-3);
+        box-shadow: inset 0 0 0 1px var(--line);
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .gr-rev-note-body {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .gr-rev-note-head {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .gr-rev-note-head strong {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .gr-rev-note-head time {
+        font-size: 11.5px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .gr-rev-note-body p {
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: var(--ink);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .gr-rev-composer {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding-top: 6px;
+        box-shadow: inset 0 1px 0 var(--line);
+      }
+
+      .gr-rev-field {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .gr-rev-field-label {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ink-muted);
+      }
+
+      .gr-rev-textarea {
+        resize: vertical;
+        min-height: 84px;
+        line-height: 1.5;
+      }
+
+      /* History audit timeline */
+      .gr-rev-hist {
+        list-style: none;
+        padding: 4px 0;
+        margin: 0;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .gr-rev-hist::before {
+        content: '';
+        position: absolute;
+        left: 6.5px;
+        top: 12px;
+        bottom: 12px;
+        width: 1px;
+        background: var(--line-2);
+      }
+
+      .gr-rev-hist-item {
+        position: relative;
+        display: grid;
+        grid-template-columns: 14px minmax(0, 1fr) auto;
+        align-items: start;
+        column-gap: 10px;
+      }
+
+      .gr-rev-hist-dot {
+        width: 8px;
+        height: 8px;
+        margin-top: 5px;
+        margin-left: 3px;
+        border-radius: var(--gr-r-pill);
+        background: var(--ink-muted);
+        box-shadow: 0 0 0 3px var(--surface);
+        transition: background-color 200ms ease, box-shadow 200ms ease;
+      }
+
+      .gr-rev-hist-item[data-newest='true'] .gr-rev-hist-dot {
+        background: var(--ink);
+      }
+
+      .gr-rev-hist-item[data-newest='true'][data-kind='approved'] .gr-rev-hist-dot,
+      .gr-rev-hist-item[data-newest='true'][data-kind='published'] .gr-rev-hist-dot {
+        background: var(--ok);
+      }
+
+      .gr-rev-hist-copy {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .gr-rev-hist-title {
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.4;
+        color: var(--ink);
+      }
+
+      .gr-rev-hist-detail {
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--ink-muted);
+        overflow-wrap: anywhere;
+      }
+
+      .gr-rev-hist-time {
+        font-size: 11.5px;
+        line-height: 1.6;
+        color: var(--ink-muted);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Pinned tray */
+      .gr-rev-tray-wrap {
+        flex: 0 0 auto;
+        box-shadow: inset 0 1px 0 var(--line);
+        padding: 12px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .gr-rev-missed-note {
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--ink-muted);
+      }
+
+      .gr-rev-tray {
+        display: grid;
+        grid-template-columns: 1fr 1.25fr;
+        gap: 8px;
+      }
+
+      .gr-rev-tray > button {
+        min-height: 44px;
+        padding: 10px 14px;
+      }
+
+      @media (max-width: 1039px) {
+        .gr-rev-main {
+          grid-template-columns: minmax(0, 1fr);
+          padding: 16px 16px 28px;
+          gap: 18px;
+        }
+
+        .gr-rev-inspector {
+          position: static;
+          height: auto;
+          min-height: 0;
+          max-height: none;
+          overflow: visible;
+          scroll-margin-top: 72px;
+        }
+
+        .gr-rev-ib {
+          overflow: visible;
+        }
+      }
+
+      @media (max-width: 640px) {
+        .gr-rev-topbar {
+          padding: 8px 14px;
+          gap: 8px;
+        }
+
+        .gr-rev-orgname {
+          max-width: 140px;
+        }
+
+        .gr-rev-top-actions {
+          width: 100%;
+          margin-left: 0;
+          justify-content: space-between;
+        }
+
+        .gr-rev-main {
+          padding: 12px 12px 24px;
+          gap: 14px;
+        }
+
+        .gr-rev-day {
+          grid-template-columns: minmax(0, 1fr);
+          padding: 10px 0;
+        }
+
+        .gr-rev-day-label {
+          padding: 0 6px 8px;
+        }
+
+        .gr-rev-day-mo {
+          display: inline;
+        }
+
+        .gr-rev-day-rows::before {
+          left: 69.5px;
+        }
+
+        .gr-rev-row {
+          grid-template-columns: 42px 24px minmax(0, 1fr) 36px 20px;
+          column-gap: 8px;
+          padding: 10px 8px;
+        }
+
+        .gr-rev-node {
+          width: 24px;
+          height: 24px;
+        }
+
+        .gr-rev-row-thumb {
+          width: 36px;
+          height: 28px;
+        }
+
+        .gr-rev-status-text {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+
+        .gr-rev-ih {
+          padding: 16px 16px 0;
+        }
+
+        .gr-rev-tabs-wrap {
+          padding: 12px 16px 0;
+        }
+
+        .gr-rev-ib {
+          padding: 14px 16px 16px;
+        }
+
+        .gr-rev-tray-wrap {
+          padding: 12px;
+        }
+
+        .gr-rev-hist-item {
+          grid-template-columns: 14px minmax(0, 1fr);
+        }
+
+        .gr-rev-hist-time {
+          grid-column: 2;
+          margin-top: 2px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .gr-rev-shell .gr-swap-in {
+          animation-name: gr-rev-swap-in-fade;
+          animation-duration: 140ms;
+          animation-timing-function: ease;
+        }
+      }
+    `}</style>
   )
 }

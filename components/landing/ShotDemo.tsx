@@ -1,236 +1,121 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import PlatformIcon from '../PlatformIcon'
 
 gsap.registerPlugin(ScrollTrigger)
 
 type DemoKind = 'client' | 'preflight' | 'composer'
+type ComposerChannel = 'linkedin' | 'twitter' | 'threads'
 
 interface ShotDemoProps {
   kind: DemoKind
   slot: string
-  src: string
-  alt: string
-  width: number
-  height: number
   caption: string
   className?: string
 }
 
-const CONFETTI = [
-  { x: -68, y: -56, r: -48, tone: 'accent' },
-  { x: -36, y: -76, r: 32, tone: 'ok' },
-  { x: -8, y: -86, r: -20, tone: 'wait' },
-  { x: 26, y: -78, r: 46, tone: 'accent' },
-  { x: 60, y: -54, r: -38, tone: 'ok' },
-  { x: 78, y: -22, r: 64, tone: 'wait' },
-  { x: -78, y: -18, r: -60, tone: 'ok' },
-  { x: -54, y: 18, r: 34, tone: 'wait' },
-  { x: 54, y: 20, r: -28, tone: 'accent' },
-  { x: 20, y: -48, r: 18, tone: 'ink' },
-  { x: -24, y: -44, r: -26, tone: 'ink' },
-  { x: 42, y: -34, r: 54, tone: 'wait' },
+const CLIENT_POSTS = [
+  {
+    id: 'wed',
+    day: 'Wed 25',
+    time: '09:00',
+    service: 'threads' as const,
+    channel: 'Threads',
+    title: 'Nights on the ground',
+    text: 'Everyone goes to Lisbon in July. Go in October and the same city has room for you.',
+    noteAuthor: 'Marta Reis',
+    noteTime: 'Mon 23 Nov, 18:12',
+    note: 'Looks great, love the Porto angle.',
+  },
+  {
+    id: 'thu',
+    day: 'Thu 26',
+    time: '09:00',
+    service: 'linkedin' as const,
+    channel: 'LinkedIn',
+    title: 'Three hotel checks',
+    text: 'Three things we check before recommending a hotel: the walk to breakfast, the noise at night, and whether the photos are recent.',
+    noteAuthor: 'Marta Reis',
+    noteTime: 'Tue 24 Nov, 10:05',
+    note: 'Spot on for our winter partners.',
+  },
+  {
+    id: 'sat',
+    day: 'Sat 28',
+    time: '10:00',
+    service: 'instagram' as const,
+    channel: 'Instagram',
+    title: 'The Seville tram',
+    text: 'We cut the airport transfer from the Seville week. The tram takes eleven minutes and costs two euros.',
+    noteAuthor: 'Marta Reis',
+    noteTime: 'Tue 24 Nov, 11:20',
+    note: 'Keep the morning slot at 10:00.',
+  },
 ] as const
 
-const CONFIG: Record<
-  DemoKind,
-  {
-    cursorLabel: string
-    start: [number, number]
-    mid: [number, number]
-    end: [number, number]
-    typedText?: string
-    toastText: string
-    confetti: boolean
-  }
-> = {
-  client: {
-    cursorLabel: 'Dana',
-    start: [0.62, 0.46],
-    mid: [0.76, 0.57],
-    end: [0.84, 0.73],
-    typedText: 'Looks great, love the Porto angle.',
-    toastText: 'Approved. Moved to Buffer queue.',
-    confetti: true,
-  },
-  preflight: {
-    cursorLabel: 'You',
-    start: [0.54, 0.54],
-    mid: [0.66, 0.66],
-    end: [0.8, 0.86],
-    toastText: 'Visual attached and sent to review.',
-    confetti: false,
-  },
-  composer: {
-    cursorLabel: 'You',
-    start: [0.14, 0.18],
-    mid: [0.24, 0.28],
-    end: [0.91, 0.95],
-    typedText: 'Add Porto in October too.',
-    toastText: '3 live previews added to the week.',
-    confetti: false,
-  },
-}
+const COMPOSER_CHANNELS: {
+  id: ComposerChannel
+  label: string
+  handle: string
+  limit: number
+  meta: string
+}[] = [
+  { id: 'linkedin', label: 'LinkedIn', handle: 'Meridian Travel', limit: 3000, meta: 'Company · Wed 09:00' },
+  { id: 'twitter', label: 'X', handle: '@meridiantravel', limit: 280, meta: 'Wed 14:30' },
+  { id: 'threads', label: 'Threads', handle: 'meridiantravel', limit: 500, meta: 'Wed 09:00' },
+]
+
+const PREFLIGHT_STANDARD =
+  'Everyone goes to Lisbon in July. Go in October, or add Porto, and the city has room for a slower week.'
+
+const PREFLIGHT_OVER =
+  'Everyone goes to Lisbon in July, when the tram lines stretch around every corner and even the quietest guesthouses in Alfama are booked out months in advance. Go in October instead, when the Atlantic breeze cools down the hills, the ferries across the Tagus run half-empty, and you can actually sit at a corner table in Chiado without waiting forty minutes. Pair three nights in Lisbon with two nights up the coast in Porto and two days along the Douro rail line, skipping every internal flight and midday airport queue along the way for a calmer autumn.'
 
 export default function ShotDemo({
   kind,
   slot,
-  src,
-  alt,
-  width,
-  height,
   caption,
   className = 'gr-craft-frame',
 }: ShotDemoProps) {
-  const cfg = CONFIG[kind]
   const rootRef = useRef<HTMLElement>(null)
-  const stageRef = useRef<HTMLDivElement>(null)
-  const cursorRef = useRef<HTMLDivElement>(null)
-  const cursorSvgRef = useRef<SVGSVGElement>(null)
-  const typeboxRef = useRef<HTMLDivElement>(null)
-  const badgeRef = useRef<HTMLDivElement>(null)
-  const rippleRef = useRef<HTMLSpanElement>(null)
-  const confettiOriginRef = useRef<HTMLDivElement>(null)
-  const toastRef = useRef<HTMLDivElement>(null)
+  const composerInputId = useId()
 
-  const [typedText, setTypedText] = useState('')
-  const [typingActive, setTypingActive] = useState(false)
-  const [mounted, setMounted] = useState(false)
+  // Client review mock state
+  const [selectedPostId, setSelectedPostId] = useState<'wed' | 'thu' | 'sat'>('wed')
+  const [approvedIds, setApprovedIds] = useState<string[]>([])
+
+  // Preflight mock state
+  const [simulateOver, setSimulateOver] = useState(false)
+
+  // Manual composer mock state
+  const [draftText, setDraftText] = useState(
+    'Add Porto in October too. Two cities beat three, and the rail line takes under three hours.',
+  )
+  const [activeChannels, setActiveChannels] = useState<ComposerChannel[]>([
+    'linkedin',
+    'twitter',
+    'threads',
+  ])
 
   useEffect(() => {
     const root = rootRef.current
-    const stage = stageRef.current
-    if (!root || !stage) return
+    if (!root) return
 
     const mm = gsap.matchMedia()
-
     mm.add('(prefers-reduced-motion: no-preference)', () => {
-      setMounted(true)
-
-      ScrollTrigger.create({
-        trigger: root,
-        start: 'top 64%',
-        once: true,
-        onEnter: () => {
-          const w = () => stage.clientWidth || 800
-          const h = () => stage.clientHeight || 500
-          const cursor = cursorRef.current
-          const cursorSvg = cursorSvgRef.current
-          const typebox = typeboxRef.current
-          const badge = badgeRef.current
-          const ripple = rippleRef.current
-          const confettiOrigin = confettiOriginRef.current
-          const toast = toastRef.current
-          if (!cursor) return
-
-          const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
-
-          // Initial off-rest states set imperatively inside GSAP (never CSS opacity:0 at rest)
-          gsap.set(cursor, {
-            x: cfg.start[0] * w(),
-            y: cfg.start[1] * h(),
-            scale: 0.94,
-            autoAlpha: 0,
-          })
-          if (typebox) gsap.set(typebox, { autoAlpha: 0, y: 6, scale: 0.97 })
-          if (badge) gsap.set(badge, { autoAlpha: 0, y: 6, scale: 0.95 })
-          if (ripple) gsap.set(ripple, { x: cfg.end[0] * w(), y: cfg.end[1] * h(), autoAlpha: 0, scale: 0.6 })
-          if (toast) gsap.set(toast, { autoAlpha: 0, y: 12, scale: 0.96 })
-          if (confettiOrigin) {
-            gsap.set(confettiOrigin, { x: cfg.end[0] * w(), y: cfg.end[1] * h() })
-            gsap.set(confettiOrigin.children, { autoAlpha: 0, x: 0, y: 0, scale: 0.9, rotation: 0 })
-          }
-
-          // 1. Cursor enters and glides to first target
-          tl.addLabel('enter')
-            .to(cursor, { autoAlpha: 1, scale: 1, duration: 0.28, ease: 'power2.out' })
-            .to(
-              cursor,
-              {
-                x: () => cfg.mid[0] * w(),
-                y: () => cfg.mid[1] * h(),
-                duration: 0.62,
-                ease: 'power3.inOut',
-              },
-              '<0.06'
-            )
-
-          // 2. First action: type comment / compose text or attach visual
-          tl.addLabel('act')
-          if (cfg.typedText && typebox) {
-            const fullText = cfg.typedText
-            const proxy = { count: 0 }
-            tl.to(typebox, { autoAlpha: 1, y: 0, scale: 1, duration: 0.24 })
-              .call(() => setTypingActive(true))
-              .to(proxy, {
-                count: fullText.length,
-                duration: Math.max(0.75, fullText.length * 0.032),
-                ease: 'none',
-                onUpdate: () => setTypedText(fullText.slice(0, Math.round(proxy.count))),
-              })
-              .call(() => setTypingActive(false))
-            if (badge) {
-              tl.to(badge, { autoAlpha: 1, y: 0, scale: 1, duration: 0.3 }, '<0.35')
-            }
-          } else if (badge && cursorSvg) {
-            tl.to(cursorSvg, { scale: 0.85, duration: 0.1, ease: 'power2.in' })
-              .to(cursorSvg, { scale: 1, duration: 0.2, ease: 'back.out(2)' })
-              .to(badge, { autoAlpha: 1, y: 0, scale: 1, duration: 0.3 }, '<0.04')
-          }
-
-          // 3. Glide to primary action button and click
-          tl.addLabel('move', '+=0.22')
-            .to(cursor, {
-              x: () => cfg.end[0] * w(),
-              y: () => cfg.end[1] * h(),
-              duration: 0.68,
-              ease: 'power3.inOut',
-            })
-            .addLabel('click')
-
-          if (cursorSvg) {
-            tl.to(cursorSvg, { scale: 0.84, duration: 0.1, ease: 'power2.in' })
-              .to(cursorSvg, { scale: 1, duration: 0.22, ease: 'back.out(2.2)' })
-          }
-
-          if (ripple) {
-            tl.fromTo(
-              ripple,
-              { autoAlpha: 0.85, scale: 0.6 },
-              { autoAlpha: 0, scale: 2.2, duration: 0.48, ease: 'power2.out' },
-              'click+=0.06'
-            )
-          }
-
-          // 4. Confetti burst (client Approve) + Sonner-smooth toast settle
-          if (cfg.confetti && confettiOrigin) {
-            const bits = [...confettiOrigin.children]
-            tl.fromTo(
-              bits,
-              { autoAlpha: 1, x: 0, y: 0, scale: 0.9, rotation: 0 },
-              {
-                autoAlpha: 0,
-                x: (i) => CONFETTI[i]?.x ?? 0,
-                y: (i) => CONFETTI[i]?.y ?? -40,
-                rotation: (i) => CONFETTI[i]?.r ?? 0,
-                scale: 0.95,
-                duration: 0.95,
-                stagger: { each: 0.014, from: 'center' },
-                ease: 'power3.out',
-              },
-              'click+=0.08'
-            )
-          }
-
-          if (toast) {
-            tl.to(
-              toast,
-              { autoAlpha: 1, y: 0, scale: 1, duration: 0.42, ease: 'power3.out' },
-              'click+=0.14'
-            )
-          }
+      gsap.from(root.querySelectorAll('.gr-mock-animate'), {
+        y: 10,
+        duration: 0.42,
+        stagger: 0.05,
+        ease: 'power3.out',
+        clearProps: 'transform',
+        scrollTrigger: {
+          trigger: root,
+          start: 'top 80%',
+          once: true,
         },
       })
     })
@@ -238,7 +123,31 @@ export default function ShotDemo({
     return () => {
       mm.revert()
     }
-  }, [cfg, kind])
+  }, [])
+
+  const toggleApproved = (id: string) => {
+    setApprovedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    )
+  }
+
+  const toggleComposerChannel = (ch: ComposerChannel) => {
+    setActiveChannels((prev) => {
+      if (prev.includes(ch)) {
+        return prev.length > 1 ? prev.filter((item) => item !== ch) : prev
+      }
+      return [...prev, ch]
+    })
+  }
+
+  const activeClientPost =
+    CLIENT_POSTS.find((p) => p.id === selectedPostId) ?? CLIENT_POSTS[0]
+  const clientApproved = approvedIds.includes(activeClientPost.id)
+
+  const preflightCopy = simulateOver ? PREFLIGHT_OVER : PREFLIGHT_STANDARD
+  const preflightLen = preflightCopy.length
+  const preflightPass = preflightLen <= 500
+  const preflightLit = Math.min(100, Math.round((preflightLen / 500) * 100))
 
   return (
     <figure
@@ -249,61 +158,274 @@ export default function ShotDemo({
       data-reveal=""
       data-reveal-media=""
     >
-      <div ref={stageRef} className="gr-demo-stage">
-        <img src={src} alt={alt} width={width} height={height} decoding="async" />
-
-        {mounted && (
-          <div className="gr-demo-overlay" aria-hidden="true">
-            {(kind === 'client' || kind === 'composer') && (
-              <div
-                ref={typeboxRef}
-                className={`gr-demo-typebox ${kind === 'client' ? 'is-client' : 'is-composer'}`}
-              >
-                <span>{typedText}</span>
-                {typingActive && <span className="gr-demo-caret" />}
+      <div className="gr-mock-frame">
+        {kind === 'client' && (
+          <div className="gr-mock-client">
+            <div className="gr-mock-chrome">
+              <div className="gr-desk-client">
+                <span className="gr-monogram" aria-hidden="true">
+                  MT
+                </span>
+                <div className="gr-desk-client-text">
+                  <span className="gr-desk-client-name">Meridian Travel · Client Review</span>
+                  <span className="gr-desk-client-sub">greenroom.app/r/meridian</span>
+                </div>
               </div>
-            )}
-
-            {kind === 'composer' && (
-              <div ref={badgeRef} className="gr-demo-sync-badge">
-                <span className="gr-lamp gr-lamp-ok" />
-                <span>LinkedIn, X, Threads synced</span>
-              </div>
-            )}
-
-            {kind === 'preflight' && (
-              <div ref={badgeRef} className="gr-demo-check-pill">
-                <span className="gr-lamp gr-lamp-ok" />
-                <span>Visual attached</span>
-              </div>
-            )}
-
-            <span ref={rippleRef} className="gr-demo-ripple" />
-
-            {cfg.confetti && (
-              <div ref={confettiOriginRef} className="gr-confetti-origin">
-                {CONFETTI.map((piece, idx) => (
-                  <span key={idx} className={`gr-confetti-bit is-${piece.tone}`} />
-                ))}
-              </div>
-            )}
-
-            <div ref={toastRef} className="gr-demo-toast">
-              <span className="gr-lamp gr-lamp-ok" />
-              <span>{cfg.toastText}</span>
+              <span className="gr-chip">No Buffer login required</span>
             </div>
 
-            <div ref={cursorRef} className="gr-figma-cursor">
-              <svg ref={cursorSvgRef} width="18" height="20" viewBox="0 0 18 20" fill="none">
-                <path
-                  d="M1.5 1.5L15.5 8.5L9.2 10.6L6.6 17.5L1.5 1.5Z"
-                  fill="currentColor"
-                  stroke="var(--ground)"
-                  strokeWidth="1.5"
-                  strokeLinejoin="round"
+            <div className="gr-mock-client-grid">
+              <div className="gr-mock-cal gr-mock-animate">
+                <div className="gr-mock-cal-head">
+                  <span>November 2026</span>
+                  <span className="gr-tabular">3 posts in review</span>
+                </div>
+                <div className="gr-mock-cal-list" role="list" aria-label="Posts in client review">
+                  {CLIENT_POSTS.map((post) => {
+                    const isSelected = post.id === activeClientPost.id
+                    const isOk = approvedIds.includes(post.id)
+                    return (
+                      <button
+                        key={post.id}
+                        type="button"
+                        className={`gr-mock-cal-row ${isSelected ? 'is-selected' : ''}`}
+                        onClick={() => setSelectedPostId(post.id)}
+                        aria-pressed={isSelected}
+                      >
+                        <span className="gr-mock-cal-date">
+                          <strong>{post.day}</strong>
+                          <span>{post.time}</span>
+                        </span>
+                        <span className="gr-mock-cal-main">
+                          <span className="gr-mock-cal-title">{post.title}</span>
+                          <span className="gr-mock-cal-ch">
+                            <PlatformIcon service={post.service} size={12} brand={false} />
+                            <span>{post.channel}</span>
+                          </span>
+                        </span>
+                        <span
+                          className={`gr-cue-lamp ${isOk ? 'is-ok' : 'is-wait'}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="gr-mock-inspector gr-mock-animate">
+                <div className="gr-desk-card-head">
+                  <div className="gr-desk-post-title-row">
+                    <span className="gr-desk-post-title">{activeClientPost.title}</span>
+                    <span className="gr-chip" data-tone={clientApproved ? 'ok' : 'wait'}>
+                      {clientApproved ? 'Approved · Queued' : 'Waiting on Marta'}
+                    </span>
+                  </div>
+                  <span className="gr-desk-post-meta">
+                    {activeClientPost.day} Nov · {activeClientPost.time} · {activeClientPost.channel}
+                  </span>
+                </div>
+
+                <p className="gr-gate-body">{activeClientPost.text}</p>
+
+                <div className="gr-client-note-card">
+                  <span className="gr-avatar-sm" aria-hidden="true">
+                    MR
+                  </span>
+                  <div className="gr-client-note-body">
+                    <div className="gr-client-note-head">
+                      <strong>{activeClientPost.noteAuthor}</strong>
+                      <span>{activeClientPost.noteTime}</span>
+                    </div>
+                    <p>{activeClientPost.note}</p>
+                  </div>
+                </div>
+
+                <div className="gr-gate-foot">
+                  <span className="gr-gate-state">
+                    {clientApproved ? 'Moved to Buffer queue' : 'Waits as Buffer draft'}
+                  </span>
+                  <button
+                    type="button"
+                    className={`gr-gate-action ${clientApproved ? 'is-reset' : 'is-primary'}`}
+                    onClick={() => toggleApproved(activeClientPost.id)}
+                    aria-pressed={clientApproved}
+                  >
+                    {clientApproved ? 'Reset approval' : 'Approve post'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {kind === 'preflight' && (
+          <div className="gr-mock-preflight">
+            <div className="gr-mock-chrome">
+              <div className="gr-desk-client">
+                <PlatformIcon service="threads" size={16} brand={false} />
+                <div className="gr-desk-client-text">
+                  <span className="gr-desk-client-name">meridiantravel · Threads</span>
+                  <span className="gr-desk-client-sub">Wed 25 Nov, 09:00 · Europe/London</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="gr-channel-btn"
+                onClick={() => setSimulateOver((v) => !v)}
+                aria-pressed={simulateOver}
+              >
+                {simulateOver ? 'Restore valid copy' : 'Simulate over-limit'}
+              </button>
+            </div>
+
+            <div className="gr-mock-pf-card gr-mock-animate">
+              <p className="gr-mock-pf-copy">{preflightCopy}</p>
+              <div className="gr-mock-visual-tag">
+                <span className="gr-chip" data-tone="ok">
+                  Visual attached · porto-rail.jpg (3:2)
+                </span>
+              </div>
+            </div>
+
+            <div className="gr-mock-pf-panel gr-mock-animate">
+              <div className="gr-pf-head">
+                <span className="gr-desk-client-name">Preflight</span>
+                <span className="gr-chip" data-tone={preflightPass ? 'ok' : 'stop'}>
+                  {preflightPass ? '4 / 4' : '3 / 4'}
+                </span>
+              </div>
+
+              <div className="gr-pf-ruler-wrap">
+                <div className="gr-pf-ruler-meta">
+                  <span>UTF-16 limit</span>
+                  <span className="gr-tabular">{preflightLen} / 500</span>
+                </div>
+                <div
+                  className={`gr-ruler ${!preflightPass ? 'is-over' : ''}`}
+                  style={{ '--lit': `${preflightLit}%` } as React.CSSProperties}
+                  aria-hidden="true"
                 />
-              </svg>
-              <span className="gr-figma-tag">{cfg.cursorLabel}</span>
+              </div>
+
+              <ul className="gr-stage-checks">
+                <li>
+                  <span className="gr-check-label">
+                    <span
+                      className={`gr-cue-lamp ${preflightPass ? 'is-ok' : 'is-stop'}`}
+                      aria-hidden="true"
+                    />
+                    <span>{preflightPass ? 'Fits Threads' : 'Over the Threads limit'}</span>
+                  </span>
+                  <span className="gr-tabular">
+                    {preflightPass ? `${preflightLen} / 500` : `+${preflightLen - 500} over`}
+                  </span>
+                </li>
+                <li>
+                  <span className="gr-check-label">
+                    <span className="gr-cue-lamp is-ok" aria-hidden="true" />
+                    <span>Has a visual</span>
+                  </span>
+                  <span className="gr-tabular">1 image</span>
+                </li>
+                <li>
+                  <span className="gr-check-label">
+                    <span className="gr-cue-lamp is-ok" aria-hidden="true" />
+                    <span>Not already queued</span>
+                  </span>
+                  <span className="gr-muted-meta">Unique</span>
+                </li>
+                <li>
+                  <span className="gr-check-label">
+                    <span className="gr-cue-lamp is-ok" aria-hidden="true" />
+                    <span>Under the daily limit</span>
+                  </span>
+                  <span className="gr-tabular">1 of 2 today</span>
+                </li>
+              </ul>
+
+              <div className="gr-gate-foot">
+                <span className="gr-gate-state">
+                  {preflightPass
+                    ? 'All checks clear · Ready for client link'
+                    : 'Locked until copy fits 500 UTF-16'}
+                </span>
+                <button
+                  type="button"
+                  className="gr-gate-action is-primary"
+                  disabled={!preflightPass}
+                >
+                  Send to review
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {kind === 'composer' && (
+          <div className="gr-mock-composer">
+            <div className="gr-mock-chrome">
+              <div className="gr-desk-client">
+                <span className="gr-desk-client-name">Write one · Manual composer</span>
+              </div>
+              <span className="gr-chip">No AI · Live sync</span>
+            </div>
+
+            <div className="gr-mock-composer-grid">
+              <div className="gr-mock-editor gr-mock-animate">
+                <label htmlFor={composerInputId} className="gr-mock-editor-label">
+                  Draft copy (edit live)
+                </label>
+                <textarea
+                  id={composerInputId}
+                  className="gr-mock-textarea"
+                  value={draftText}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  rows={4}
+                />
+                <div className="gr-channel-pills" role="group" aria-label="Target channels">
+                  {COMPOSER_CHANNELS.map((ch) => {
+                    const active = activeChannels.includes(ch.id)
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        className="gr-channel-btn"
+                        aria-pressed={active}
+                        onClick={() => toggleComposerChannel(ch.id)}
+                      >
+                        <PlatformIcon service={ch.id} size={13} brand={false} />
+                        <span>{ch.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="gr-mock-previews gr-mock-animate">
+                {COMPOSER_CHANNELS.filter((c) => activeChannels.includes(c.id)).map((ch) => {
+                  const len = draftText.length
+                  const fits = len <= ch.limit
+                  return (
+                    <div key={ch.id} className="gr-mock-preview-card">
+                      <div className="gr-mock-preview-head">
+                        <span className="gr-stage-ch">
+                          <PlatformIcon service={ch.id} size={13} brand={false} />
+                          <span>{ch.handle}</span>
+                        </span>
+                        <span className="gr-chip" data-tone={fits ? 'ok' : 'stop'}>
+                          {len} / {ch.limit.toLocaleString('en-US')}
+                        </span>
+                      </div>
+                      <p className="gr-mock-preview-copy">
+                        {draftText || 'Type above to preview across every selected channel.'}
+                      </p>
+                      <span className="gr-mock-preview-meta">{ch.meta}</span>
+                    </div>
+                  )
+                })}
+              </div>
             </div>
           </div>
         )}

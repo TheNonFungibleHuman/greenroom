@@ -1,8 +1,10 @@
-﻿import Logo from '@/components/Logo'
+﻿import type { Metadata } from 'next'
+import Logo from '@/components/Logo'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 import ResetSetup from '@/components/ResetSetup'
 import { getSession } from '@/lib/session'
 
+export const metadata: Metadata = { title: 'Account type · Greenroom' }
 export const dynamic = 'force-dynamic'
 
 export default async function Who({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
@@ -11,87 +13,180 @@ export default async function Who({ searchParams }: { searchParams: Promise<{ er
   const demo = session.mode === 'demo'
 
   return (
-    <main
-      style={{
-        minHeight: '100svh',
-        display: 'flex',
-        flexDirection: 'column',
-        padding: '28px 36px',
-      }}
-    >
+    <main className="gr-who-shell">
+      <style>{`
+        .gr-who-shell {
+          min-height: 100svh;
+          display: flex;
+          flex-direction: column;
+          gap: clamp(18px, 3vw, 28px);
+          padding: clamp(14px, 3.4vw, 30px) clamp(14px, 4vw, 40px);
+        }
+        .gr-who-head {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          row-gap: 10px;
+          flex-wrap: wrap;
+          min-width: 0;
+        }
+        .gr-who-head-right {
+          margin-left: auto;
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .gr-who-center {
+          flex: 1;
+          display: grid;
+          place-items: center;
+          padding: clamp(8px, 3vw, 24px) 0;
+          min-width: 0;
+        }
+        .gr-who-choices {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+        }
+        .gr-auth-choice {
+          width: 100%;
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          padding: 18px 20px;
+          border: 0;
+          border-radius: var(--gr-r-card);
+          background: var(--gr-lift-2);
+          box-shadow: inset 0 0 0 1px var(--line);
+          color: var(--ink);
+          text-align: left;
+          font: inherit;
+          cursor: pointer;
+          transition:
+            background-color 150ms var(--gr-ease),
+            box-shadow 150ms var(--gr-ease),
+            transform 150ms var(--gr-ease);
+        }
+        .gr-auth-choice:hover,
+        .gr-auth-choice:focus-visible {
+          background: var(--gr-lift-3);
+          box-shadow: inset 0 0 0 1px var(--line-2);
+          transform: translateY(-1px);
+        }
+        .gr-auth-choice:active {
+          transform: translateY(0);
+        }
+        .gr-auth-choice-dot {
+          width: 9px;
+          height: 9px;
+          border-radius: var(--gr-r-pill);
+          background: var(--ink-subtle);
+          flex: 0 0 auto;
+          transition:
+            background-color 150ms var(--gr-ease),
+            box-shadow 150ms var(--gr-ease);
+        }
+        .gr-auth-choice[data-warm='true'] .gr-auth-choice-dot,
+        .gr-auth-choice:hover .gr-auth-choice-dot,
+        .gr-auth-choice:focus-visible .gr-auth-choice-dot {
+          background: var(--lamp-wait);
+          box-shadow: 0 0 0 3px color-mix(in srgb, var(--lamp-wait) 22%, transparent);
+        }
+        @media (max-width: 600px) {
+          .gr-who-choices {
+            grid-template-columns: 1fr;
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .gr-auth-choice:hover,
+          .gr-auth-choice:focus-visible {
+            transform: none;
+          }
+        }
+      `}</style>
+
       <ResetSetup />
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Logo withWordmark size={24} wordmarkSize={19} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+
+      <header className="gr-who-head">
+        <a href="/" style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <Logo withWordmark size={24} wordmarkSize={18} />
+        </a>
+        <div className="gr-who-head-right">
           {demo && (
-            <span
-              style={{
-                fontSize: 11.5,
-                fontWeight: 600,
-                color: 'var(--accent)',
-                border: '1px solid var(--accent)',
-                borderRadius: 100,
-                padding: '3px 10px',
-              }}
-            >
+            <span className="gr-chip" data-tone="wait">
               Sample data
             </span>
           )}
-          <ThemeSwitcher />
+          <ThemeSwitcher compact />
         </div>
       </header>
 
-      <div style={{ flex: 1, display: 'grid', placeItems: 'center' }}>
-        <div style={{ width: 760, display: 'flex', flexDirection: 'column', gap: 22 }}>
-          <h1
-            style={{
-              fontSize: 'clamp(30px, 3.4vw, 38px)',
-              fontWeight: 600,
-              letterSpacing: '-0.035em',
-              lineHeight: 1.1,
-            }}
-          >
-            Who is this account for?
-          </h1>
-          <p style={{ fontSize: 15, lineHeight: 1.55, color: 'var(--ink-muted)' }}>
-            This decides where the work goes when it is ready — and it changes what Greenroom
-            asks you along the way. You can change it later.
-          </p>
+      <div className="gr-who-center">
+        <section
+          className="gr-panel"
+          style={{
+            width: 'min(100%, 640px)',
+            minWidth: 0,
+            padding: 'clamp(22px, 4vw, 34px)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 20,
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <h1
+              style={{
+                fontSize: 'clamp(26px, 4vw, 34px)',
+                fontWeight: 600,
+                letterSpacing: '-0.025em',
+                lineHeight: 1.12,
+              }}
+            >
+              Who is this account for?
+            </h1>
+            <p style={{ fontSize: 14.5, lineHeight: 1.6, color: 'var(--ink-muted)' }}>
+              This decides where the work goes when it is ready — and it changes what Greenroom
+              asks you along the way. You can change it later.
+            </p>
+          </div>
 
           {error && (
-            <p
+            <div
+              role="alert"
               style={{
-                fontSize: 13,
-                color: 'var(--stop)',
-                background: 'var(--surface)',
-                borderRadius: 12,
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 10,
+                fontSize: 13.5,
+                lineHeight: 1.55,
+                color: 'var(--ink)',
+                background: 'color-mix(in srgb, var(--stop) 12%, var(--surface))',
+                boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--stop) 35%, var(--line))',
+                borderRadius: 'var(--gr-r-card)',
                 padding: '12px 14px',
               }}
             >
-              Buffer returned “{error}”. Nothing was connected. Try again when you are ready.
-            </p>
+              <span className="lamp lamp-stop" aria-hidden="true" style={{ marginTop: 6 }} />
+              <span>
+                Buffer returned “{error}”. Nothing was connected. Try again when you are ready.
+              </span>
+            </div>
           )}
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 14,
-              marginTop: 6,
-            }}
-          >
+          <div className="gr-who-choices">
             {(
               [
                 {
                   as: 'personal',
-                  lamp: 'lamp-idle',
+                  warm: false,
                   title: 'Just me',
                   blurb:
                     'You approve the week yourself and it drops straight into your Buffer queue. No link, no waiting.',
                 },
                 {
                   as: 'client',
-                  lamp: 'lamp-wait',
+                  warm: true,
                   title: 'A client',
                   blurb:
                     'Send one link. They read the whole month, comment, and approve — no Buffer account needed.',
@@ -100,43 +195,51 @@ export default async function Who({ searchParams }: { searchParams: Promise<{ er
             ).map((option) => (
               // A form, not a link. Choosing here writes to the session, and a GET that
               // writes can be fired by a prefetch or a stray URL.
-              <form key={option.as} method="post" action="/api/begin">
+              <form key={option.as} method="post" action="/api/begin" style={{ display: 'contents' }}>
                 <input type="hidden" name="as" value={option.as} />
                 <button
                   type="submit"
-                  className="card"
-                  style={{
-                    width: '100%',
-                    padding: 22,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 9,
-                    border: '1px solid transparent',
-                    color: 'inherit',
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                  }}
+                  className="gr-auth-choice"
+                  data-warm={option.warm ? 'true' : undefined}
                 >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 17, fontWeight: 600, letterSpacing: '-0.015em' }}>
-                    <span className={`lamp ${option.lamp}`} />
+                  <span
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 9,
+                      fontSize: 16,
+                      fontWeight: 600,
+                      letterSpacing: '-0.015em',
+                    }}
+                  >
+                    <span className="gr-auth-choice-dot" aria-hidden="true" />
                     {option.title}
                   </span>
-                  <span style={{ fontSize: 13.5, lineHeight: 1.5, color: 'var(--ink-muted)' }}>
+                  <span style={{ fontSize: 13.5, lineHeight: 1.55, color: 'var(--ink-muted)' }}>
                     {option.blurb}
                   </span>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)', marginTop: 6 }}>
-                    Continue
+                  <span
+                    style={{
+                      marginTop: 6,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: 'var(--gr-accent-text)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    Continue <span aria-hidden="true">→</span>
                   </span>
                 </button>
               </form>
             ))}
           </div>
 
-          <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)' }}>
-            In client mode the link is the only thing they get. Your Buffer connection stays
-            yours.
+          <p style={{ fontSize: 12.5, lineHeight: 1.6, color: 'var(--ink-subtle)' }}>
+            In client mode the link is the only thing they get. Your Buffer connection stays yours.
           </p>
-        </div>
+        </section>
       </div>
     </main>
   )

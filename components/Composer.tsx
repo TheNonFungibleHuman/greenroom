@@ -1,9 +1,10 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import PlatformIcon from './PlatformIcon'
 import PostPreview from './PostPreview'
 import { fallbackLimit, platform } from '@/lib/platforms'
+import { isVideoUrl } from '@/lib/media-kind'
 import type { Channel } from '@/lib/buffer'
 import { readBrand } from '@/lib/client-store'
 import { pillarsFor } from '@/lib/seed'
@@ -12,40 +13,104 @@ import type { Draft } from './Preflight'
 /** Networks where a thread is a real thing rather than a made-up concept. */
 const THREADABLE = new Set(['twitter', 'x', 'threads', 'bluesky', 'mastodon'])
 
+type MediaCheck = { ok: boolean; message: string } | null
+type AdaptStatus = { tone: 'ok' | 'wait' | 'stop'; message: string } | null
+
 /**
- * Writing one yourself.
+ * Gestalt manual post Composer modal/sheet.
  *
- * Not every post starts with the assistant, and pretending otherwise makes the
- * product useless to anyone who already knows what they want to say. This is the
- * other door into the same week: pick the channels, write it, add a thread if the
- * network allows one, attach an image, set the time.
- *
- * Multiple channels produce one draft each, because a post belongs to a channel.
- * That is also where adapting comes in — the same words rarely fit all of them.
+ * Uses a native modal `<dialog>` for focus containment, top-layer stacking,
+ * `Esc` dismissal, and scroll containment (`overscroll-behavior: contain`).
  */
 export default function Composer({
   channels,
   defaultDate,
+  initialDraft,
   onClose,
   onSave,
 }: {
   channels: Channel[]
   defaultDate: Date
+  /** When supplied, edits this existing draft in place rather than creating a new post. */
+  initialDraft?: Draft
   onClose: () => void
   onSave: (drafts: Draft[]) => void
 }) {
-  const [picked, setPicked] = useState<string[]>(channels[0] ? [channels[0].id] : [])
-  const [segments, setSegments] = useState<string[]>([''])
-  const [imageUrl, setImageUrl] = useState('')
+  const editing = Boolean(initialDraft)
+  const [picked, setPicked] = useState<string[]>(() =>
+    initialDraft ? [initialDraft.channelId] : channels[0] ? [channels[0].id] : [],
+  )
+  const [segments, setSegments] = useState<string[]>(() =>
+    initialDraft ? (initialDraft.thread?.length ? [...initialDraft.thread] : [initialDraft.text]) : [''],
+  )
+  const [imageUrl, setImageUrl] = useState(() => initialDraft?.imageUrl ?? '')
   const [urlDraft, setUrlDraft] = useState('')
   const [uploading, setUploading] = useState(false)
   const [note, setNote] = useState<string | null>(null)
-  const [when, setWhen] = useState(() => toLocalInput(defaultDate))
+  const [media, setMedia] = useState<MediaCheck>(null)
+  const [checkingMedia, setCheckingMedia] = useState(false)
+  const [when, setWhen] = useState(() =>
+    toLocalInput(initialDraft ? validDateOrFallback(initialDraft.dueAt, defaultDate) : defaultDate),
+  )
   const [adapted, setAdapted] = useState<Record<string, string>>({})
+  const [adapting, setAdapting] = useState(false)
+  const [adaptStatus, setAdaptStatus] = useState<AdaptStatus>(null)
 
-  // The datetime field is the browser's wall clock, but the schedule is the channel's.
-  // A 09:00 London slot opens as 13:00 for someone in UTC+4, and without saying which
-  // clock it is, that reads as the wrong time — or worse, invites them to "fix" it.
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  // Open native modal on mount + Safari fallback for light dismiss (`closedby="any"`).
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (!dialog.open) {
+      try {
+        dialog.showModal()
+      } catch {
+        /* ignore if detached */
+      }
+    }
+    if ('closedBy' in HTMLDialogElement.prototype) return
+
+    let pressedOutside = false
+    const outside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect()
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom
+    }
+    const onDown = (e: PointerEvent) => {
+      pressedOutside = outside(e)
+    }
+    const onUp = (e: PointerEvent) => {
+      if (pressedOutside && outside(e)) onClose()
+      pressedOutside = false
+    }
+    dialog.addEventListener('pointerdown', onDown)
+    dialog.addEventListener('pointerup', onUp)
+    return () => {
+      dialog.removeEventListener('pointerdown', onDown)
+      dialog.removeEventListener('pointerup', onUp)
+    }
+  }, [onClose])
+
+  // Reachability check whenever a media URL is attached.
+  useEffect(() => {
+    if (!imageUrl) {
+      setMedia(null)
+      setCheckingMedia(false)
+      return
+    }
+    let cancelled = false
+    setCheckingMedia(true)
+    fetch(`/api/media-check?url=${encodeURIComponent(imageUrl)}`)
+      .then((r) => r.json())
+      .then((b) => !cancelled && setMedia(b))
+      .catch(() => !cancelled && setMedia({ ok: false, message: 'Could not check that URL.' }))
+      .finally(() => !cancelled && setCheckingMedia(false))
+    return () => {
+      cancelled = true
+    }
+  }, [imageUrl])
+
   const primaryChannel = channels.find((c) => picked.includes(c.id)) ?? channels[0]
   const channelTz = primaryChannel?.timezone ?? 'UTC'
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -63,8 +128,7 @@ export default function Composer({
       return null
     }
   })()
-  // A post written by hand still does a job; the writer picks which. Hardcoding
-  // Opinion labelled every manual post as an opinion, including the ones that taught.
+
   const pillarChoices = useMemo(() => {
     try {
       const b = readBrand()
@@ -73,16 +137,14 @@ export default function Composer({
       return pillarsFor('personal')
     }
   }, [])
-  const [pillar, setPillar] = useState<string>('Opinion')
-  const [adapting, setAdapting] = useState(false)
-  const [adaptNote, setAdaptNote] = useState<string | null>(null)
+  const [pillar, setPillar] = useState<string>(() =>
+    initialDraft?.pillar || (pillarChoices.includes('Opinion') ? 'Opinion' : (pillarChoices[0] ?? 'Opinion')),
+  )
 
   const selected = channels.filter((c) => picked.includes(c.id))
   const threadable = selected.some((c) => THREADABLE.has(c.service))
   const root = segments[0] ?? ''
 
-  // The tightest limit among the picked channels is the one that decides whether
-  // this can be sent at all, so that is the one shown.
   const tightest = useMemo(() => {
     if (selected.length === 0) return { limit: 0, label: '' }
     return selected
@@ -93,8 +155,20 @@ export default function Composer({
   const over = tightest.limit > 0 && root.length > tightest.limit
   const canSave = picked.length > 0 && root.trim().length > 0 && !over
 
+  const previewDueAt = useMemo(() => {
+    const d = new Date(when)
+    return Number.isNaN(d.getTime()) ? defaultDate.toISOString() : d.toISOString()
+  }, [when, defaultDate])
+
   function toggle(id: string) {
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+  }
+
+  function applyUrl(raw: string) {
+    const v = raw.trim()
+    if (!v) return
+    setNote(null)
+    setImageUrl(v)
   }
 
   async function upload(file: File) {
@@ -120,7 +194,7 @@ export default function Composer({
   async function adapt() {
     if (selected.length < 2) return
     setAdapting(true)
-    setAdaptNote(null)
+    setAdaptStatus(null)
     try {
       let brief: unknown
       try {
@@ -138,37 +212,69 @@ export default function Composer({
           brief,
         }),
       })
-      const body = await res.json()
+      const body = (await res.json().catch(() => ({}))) as {
+        adapted?: Array<{ channelId?: string; text?: string }>
+        degraded?: boolean
+        error?: string
+      }
+      if (!res.ok || !Array.isArray(body.adapted) || body.adapted.length === 0) {
+        setAdaptStatus({
+          tone: 'stop',
+          message: body.error || 'Adaptation failed. The original text will be used on each channel.',
+        })
+        return
+      }
       const next: Record<string, string> = {}
-      for (const a of body.adapted ?? []) next[a.channelId] = a.text
+      let count = 0
+      for (const a of body.adapted) {
+        if (a.channelId && typeof a.text === 'string' && a.text.trim()) {
+          next[a.channelId] = a.text.trim()
+          count += 1
+        }
+      }
+      if (count === 0) {
+        setAdaptStatus({
+          tone: 'stop',
+          message: 'No adapted versions were returned. Try again.',
+        })
+        return
+      }
       setAdapted(next)
-      setAdaptNote(
+      setAdaptStatus(
         body.degraded
-          ? 'The model was unavailable, so these are trimmed to fit rather than rewritten.'
-          : 'Each channel now has its own version. Edit any of them below.',
+          ? { tone: 'wait', message: 'AI was unavailable, so these are trimmed to fit rather than rewritten.' }
+          : { tone: 'ok', message: 'Each channel now has its own version. Edit any of them below.' },
       )
     } catch {
-      setAdaptNote('That did not work. The same text will be used on every channel.')
+      setAdaptStatus({
+        tone: 'stop',
+        message: 'That did not work. The same text will be used on every channel.',
+      })
     } finally {
       setAdapting(false)
     }
   }
 
   function save() {
-    const dueAt = new Date(when).toISOString()
-    const drafts: Draft[] = selected.map((c) => {
+    const base = Date.now()
+    const hasOriginalChannel = initialDraft ? selected.some((c) => c.id === initialDraft.channelId) : false
+    const drafts: Draft[] = selected.map((c, idx) => {
       const text = (adapted[c.id] ?? root).trim()
+      const isOriginal = Boolean(
+        initialDraft && (c.id === initialDraft.channelId || (!hasOriginalChannel && idx === 0)),
+      )
       return {
-        id: `manual-${c.id}-${Date.now()}`,
+        ...(isOriginal && initialDraft ? initialDraft : {}),
+        id: isOriginal && initialDraft ? initialDraft.id : `manual-${c.id}-${base}-${idx}`,
         channelId: c.id,
         service: c.service,
         channelName: c.name,
-        dueAt,
+        dueAt: previewDueAt,
         text,
-        pillar: pillar as Draft['pillar'],
-        limit: fallbackLimit(c.service),
+        pillar,
+        limit: isOriginal && initialDraft ? initialDraft.limit || fallbackLimit(c.service) : fallbackLimit(c.service),
         chars: text.length,
-        source: 'manual',
+        source: isOriginal && initialDraft ? initialDraft.source : 'manual',
         imageUrl: imageUrl || undefined,
         thread: THREADABLE.has(c.service) && segments.length > 1 ? segments.map((s) => s.trim()) : undefined,
       }
@@ -177,78 +283,103 @@ export default function Composer({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Write a post"
-      onClick={onClose}
+    <dialog
+      ref={dialogRef}
+      closedby="any"
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      onClose={onClose}
+      className="gr-composer-dialog"
       style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,.6)',
-        display: 'grid',
-        placeItems: 'center',
-        padding: 24,
-        zIndex: 60,
+        width: 'min(1080px, calc(100vw - 32px))',
+        maxWidth: 'calc(100vw - 32px)',
+        maxHeight: 'min(88svh, 860px)',
+        margin: 'auto',
+        padding: 0,
+        border: 0,
+        borderRadius: 'var(--gr-r-panel)',
+        background: 'var(--surface)',
+        boxShadow: 'inset 0 0 0 1px var(--line), inset 0 1px 0 var(--gr-hi), var(--gr-float-shadow)',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
       }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
+      <header
         style={{
-          width: 'min(1120px, 100%)',
-          maxHeight: '92svh',
-          background: 'var(--surface)',
-          borderRadius: 18,
           display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          animation: 'pop 180ms ease both',
+          alignItems: 'center',
+          gap: 12,
+          padding: '16px 20px',
+          borderBottom: '1px solid var(--line)',
+          flex: '0 0 auto',
         }}
       >
-        <header
+        <h1 id={titleId} style={{ fontSize: 16, fontWeight: 500, letterSpacing: '-0.015em', color: 'var(--ink)' }}>
+          {editing ? 'Edit post' : 'Write a post'}
+        </h1>
+        <button
+          type="button"
+          className="gr-composer-close"
+          onClick={onClose}
+          aria-label="Close"
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            padding: '16px 20px',
-            borderBottom: '1px solid var(--line)',
+            marginLeft: 'auto',
+            width: 32,
+            height: 32,
+            borderRadius: 'var(--gr-r-ctl)',
+            border: 0,
+            background: 'var(--gr-lift-2)',
+            boxShadow: 'inset 0 0 0 1px var(--line)',
+            color: 'var(--ink-muted)',
+            fontSize: 18,
+            lineHeight: 1,
+            display: 'grid',
+            placeItems: 'center',
           }}
         >
-          <h2 style={{ fontSize: 15, fontWeight: 600 }}>Write a post</h2>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            style={{ marginLeft: 'auto', background: 'none', border: 0, color: 'var(--ink-subtle)', fontSize: 20, lineHeight: 1 }}
-          >
-            ×
-          </button>
-        </header>
+          ×
+        </button>
+      </header>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 380px', overflow: 'hidden', flex: 1 }}>
-          <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto' }}>
-          {/* channels */}
+      <div className="gr-composer-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 370px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+        {/* Left: editor controls */}
+        <div style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto', minHeight: 0, minWidth: 0 }}>
+          {/* Channels */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {channels.map((c) => {
               const on = picked.includes(c.id)
               return (
                 <button
                   key={c.id}
+                  type="button"
+                  className="gr-composer-chip"
                   onClick={() => toggle(c.id)}
                   aria-pressed={on}
-                  title={c.name}
+                  title={`${platform(c.service).label} · ${c.name}`}
                   style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 12,
-                    display: 'grid',
-                    placeItems: 'center',
-                    background: on ? 'var(--surface-2)' : 'transparent',
-                    border: on ? '1px solid var(--accent)' : '1px solid var(--line)',
-                    opacity: on ? 1 : 0.55,
-                    transition: 'opacity 120ms ease, border-color 120ms ease',
+                    height: 38,
+                    padding: '0 12px',
+                    borderRadius: 'var(--gr-r-ctl)',
+                    border: 0,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    background: on ? 'var(--gr-lift-3)' : 'var(--gr-lift-1)',
+                    boxShadow: on
+                      ? 'inset 0 0 0 1px var(--line-2), inset 0 1px 0 var(--gr-hi)'
+                      : 'inset 0 0 0 1px var(--line)',
+                    color: on ? 'var(--ink)' : 'var(--ink-muted)',
+                    opacity: on ? 1 : 0.72,
+                    fontSize: 13,
+                    fontWeight: 500,
                   }}
                 >
-                  <PlatformIcon service={c.service} size={17} />
+                  <PlatformIcon service={c.service} size={15} />
+                  <span>{platform(c.service).label}</span>
                 </button>
               )
             })}
@@ -261,23 +392,26 @@ export default function Composer({
             </span>
           </div>
 
-          {/* segments */}
+          {/* Segments / Thread */}
           {segments.map((seg, i) => (
             <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {i > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-subtle)' }}>
+                  <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--ink-muted)' }}>
                     Reply {i}
                   </span>
                   <button
+                    type="button"
                     onClick={() => setSegments((s) => s.filter((_, idx) => idx !== i))}
-                    style={{ background: 'none', border: 0, color: 'var(--ink-subtle)', fontSize: 11, fontWeight: 600, padding: 0 }}
+                    style={{ background: 'none', border: 0, color: 'var(--ink-subtle)', fontSize: 12, fontWeight: 500, padding: 0 }}
                   >
                     Remove
                   </button>
                 </div>
               )}
               <textarea
+                autoFocus={i === 0}
+                className="gr-input"
                 value={seg}
                 onChange={(e) => setSegments((s) => s.map((x, idx) => (idx === i ? e.target.value : x)))}
                 rows={i === 0 ? 6 : 3}
@@ -287,14 +421,8 @@ export default function Composer({
                   fontFamily: 'var(--font-prose)',
                   fontSize: 15,
                   lineHeight: 1.55,
-                  background: 'var(--surface-2)',
-                  color: 'var(--ink)',
-                  border: '1px solid var(--line)',
-                  borderRadius: 10,
-                  padding: '12px 14px',
                   resize: 'vertical',
-                  width: '100%',
-                  outline: 'none',
+                  padding: '12px 14px',
                 }}
               />
             </div>
@@ -303,9 +431,10 @@ export default function Composer({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {threadable && (
               <button
+                type="button"
                 className="btn-ghost"
                 onClick={() => setSegments((s) => [...s, ''])}
-                style={{ fontSize: 12.5, padding: '7px 13px' }}
+                style={{ height: 34, padding: '0 12px', fontSize: 12.5 }}
               >
                 + Add to thread
               </button>
@@ -313,252 +442,389 @@ export default function Composer({
             <span
               style={{
                 marginLeft: 'auto',
-                fontSize: 11.5,
+                fontSize: 12,
                 fontVariantNumeric: 'tabular-nums',
                 color: over ? 'var(--stop)' : 'var(--ink-subtle)',
               }}
             >
-              {root.length}
-              {tightest.limit ? ` / ${tightest.limit}` : ''}
+              {root.length.toLocaleString()}
+              {tightest.limit ? ` / ${tightest.limit.toLocaleString()}` : ''}
               {tightest.label ? ` · ${tightest.label}` : ''}
             </span>
           </div>
 
-          {/* image */}
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <label
-              style={{
-                fontSize: 12.5,
-                fontWeight: 600,
-                color: 'var(--ink)',
-                background: 'var(--surface-2)',
-                border: '1px solid var(--line)',
-                borderRadius: 100,
-                padding: '8px 14px',
-                cursor: 'pointer',
-              }}
-            >
-              {uploading ? 'Uploading…' : imageUrl ? 'Replace image' : 'Add an image'}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const f = e.target.files?.[0]
-                  if (f) upload(f)
+          {/* Media Upload / URL / Reachability Check */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <label
+                className="btn-ghost"
+                style={{
+                  height: 36,
+                  padding: '0 12px',
+                  fontSize: 12.5,
+                  cursor: 'pointer',
                 }}
-              />
-            </label>
-            <input
-              value={urlDraft}
-              onChange={(e) => setUrlDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && urlDraft.trim()) setImageUrl(urlDraft.trim())
-              }}
-              placeholder="or paste an image URL"
-              style={{
-                flex: 1,
-                minWidth: 160,
-                background: 'var(--surface-2)',
-                border: '1px solid var(--line)',
-                borderRadius: 100,
-                padding: '8px 14px',
-                fontSize: 12.5,
-                color: 'var(--ink)',
-                outline: 'none',
-              }}
-            />
-            {imageUrl && (
-              <button
-                onClick={() => setImageUrl('')}
-                style={{ background: 'none', border: 0, color: 'var(--ink-subtle)', fontSize: 11.5, fontWeight: 600 }}
               >
-                Remove
+                {uploading ? 'Uploading…' : imageUrl ? 'Replace media' : 'Upload image or video'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) upload(f)
+                  }}
+                />
+              </label>
+              <input
+                className="gr-input"
+                value={urlDraft}
+                onChange={(e) => setUrlDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && urlDraft.trim()) {
+                    e.preventDefault()
+                    applyUrl(urlDraft)
+                  }
+                }}
+                placeholder="or paste an image / video URL"
+                aria-label="Media URL"
+                style={{ flex: 1, minWidth: 160, height: 36, padding: '0 12px', fontSize: 12.5 }}
+              />
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={!urlDraft.trim()}
+                onClick={() => applyUrl(urlDraft)}
+                style={{
+                  height: 36,
+                  padding: '0 12px',
+                  fontSize: 12.5,
+                  opacity: urlDraft.trim() ? 1 : 0.45,
+                }}
+              >
+                Add
               </button>
+              {imageUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImageUrl('')
+                    setMedia(null)
+                  }}
+                  style={{ background: 'none', border: 0, color: 'var(--ink-subtle)', fontSize: 12, fontWeight: 500, padding: '0 4px' }}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+
+            {imageUrl && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {isVideoUrl(imageUrl) ? (
+                  <video
+                    src={imageUrl}
+                    controls
+                    muted
+                    playsInline
+                    style={{
+                      maxHeight: 160,
+                      width: '100%',
+                      objectFit: 'cover',
+                      borderRadius: 'var(--gr-r-in)',
+                      boxShadow: 'inset 0 0 0 1px var(--line)',
+                    }}
+                  />
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={imageUrl}
+                    alt=""
+                    style={{
+                      maxHeight: 160,
+                      width: '100%',
+                      objectFit: 'cover',
+                      borderRadius: 'var(--gr-r-in)',
+                      boxShadow: 'inset 0 0 0 1px var(--line)',
+                    }}
+                  />
+                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {checkingMedia ? (
+                    <span className="gr-chip" data-tone="wait">
+                      Checking media reachability…
+                    </span>
+                  ) : media ? (
+                    <span className="gr-chip" data-tone={media.ok ? 'ok' : 'stop'}>
+                      {media.message}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             )}
+
+            {note && <div style={{ fontSize: 12, color: 'var(--stop)', lineHeight: 1.5 }}>{note}</div>}
           </div>
 
-          {imageUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={imageUrl} alt="" style={{ maxHeight: 160, borderRadius: 10, objectFit: 'cover' }} />
-          )}
-
-          {note && <div style={{ fontSize: 11.5, color: 'var(--stop)', lineHeight: 1.5 }}>{note}</div>}
-
-          {/* adapting — only offered when there is more than one channel, because
-              one channel has nothing to adapt to */}
+          {/* Multi-channel Adaptation */}
           {selected.length > 1 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <button
+                type="button"
                 className="btn-ghost"
                 onClick={adapt}
                 disabled={adapting || !root.trim()}
-                style={{ alignSelf: 'flex-start', fontSize: 12.5, padding: '7px 13px', opacity: !root.trim() ? 0.5 : 1 }}
+                style={{
+                  alignSelf: 'flex-start',
+                  height: 34,
+                  padding: '0 12px',
+                  fontSize: 12.5,
+                  opacity: !root.trim() ? 0.5 : 1,
+                }}
               >
                 {adapting ? 'Adapting…' : 'Adapt for each channel'}
               </button>
-              {adaptNote && (
-                <div style={{ fontSize: 11.5, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>{adaptNote}</div>
+              {adaptStatus && (
+                <div className="gr-chip" data-tone={adaptStatus.tone} style={{ width: '100%', height: 'auto', padding: '7px 10px', whiteSpace: 'normal', lineHeight: 1.4 }}>
+                  {adaptStatus.message}
+                </div>
               )}
               {Object.keys(adapted).length > 0 &&
-                selected.map((c) => (
-                  <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <div
-                      style={{
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        letterSpacing: '.08em',
-                        textTransform: 'uppercase',
-                        color: 'var(--ink-subtle)',
-                      }}
-                    >
-                      {platform(c.service).label} · {(adapted[c.id] ?? '').length}/{fallbackLimit(c.service)}
+                selected.map((c) => {
+                  const val = adapted[c.id] ?? ''
+                  const lim = fallbackLimit(c.service)
+                  return (
+                    <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                        <span style={{ fontWeight: 600 }}>{platform(c.service).label}</span>
+                        <span style={{ fontVariantNumeric: 'tabular-nums', color: val.length > lim ? 'var(--stop)' : 'var(--ink-subtle)' }}>
+                          {val.length.toLocaleString()} / {lim.toLocaleString()}
+                        </span>
+                      </div>
+                      <textarea
+                        className="gr-input"
+                        rows={3}
+                        value={val}
+                        onChange={(e) => setAdapted((m) => ({ ...m, [c.id]: e.target.value }))}
+                        aria-label={`${platform(c.service).label} adapted copy`}
+                        style={{ fontSize: 13.5, lineHeight: 1.5, resize: 'vertical' }}
+                      />
                     </div>
-                    <div
-                      style={{
-                        fontSize: 13,
-                        lineHeight: 1.5,
-                        color: 'var(--ink-muted)',
-                        background: 'var(--surface-2)',
-                        borderRadius: 8,
-                        padding: '9px 11px',
-                        whiteSpace: 'pre-wrap',
-                      }}
-                    >
-                      {adapted[c.id]}
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
             </div>
           )}
 
-          {/* which job this post does */}
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: 'var(--ink-muted)' }}>
-            <span style={{ fontWeight: 600, color: 'var(--ink-subtle)' }}>Pillar</span>
-            <select
-              value={pillar}
-              onChange={(e) => setPillar(e.target.value)}
-              style={{
-                background: 'var(--surface-2)',
-                border: '1px solid var(--line)',
-                borderRadius: 8,
-                padding: '7px 10px',
-                fontSize: 12.5,
-                color: 'var(--ink)',
-                outline: 'none',
-              }}
-            >
-              {pillarChoices.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </label>
-          {/* when */}
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: 'var(--ink-muted)' }}>
-            <span style={{ fontWeight: 600, color: 'var(--ink-subtle)' }}>When</span>
-            <input
-              type="datetime-local"
-              value={when}
-              onChange={(e) => setWhen(e.target.value)}
-              style={{
-                background: 'var(--surface-2)',
-                border: '1px solid var(--line)',
-                borderRadius: 8,
-                padding: '7px 10px',
-                fontSize: 12.5,
-                color: 'var(--ink)',
-                outline: 'none',
-                colorScheme: 'dark',
-              }}
-            />
-            {channelClock && (
-              <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>
-                {channelClock} in {channelTz.replace(/_/g, ' ')}
-              </span>
-            )}
-          </label>
+          {/* Pillar & Schedule Time */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', paddingTop: 4 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--ink-muted)' }}>
+              <span style={{ fontWeight: 500, color: 'var(--ink-subtle)' }}>Pillar</span>
+              <select
+                className="gr-input"
+                value={pillar}
+                onChange={(e) => setPillar(e.target.value)}
+                style={{ width: 'auto', height: 36, padding: '0 10px', fontSize: 12.5 }}
+              >
+                {pillarChoices.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--ink-muted)', flexWrap: 'wrap' }}>
+              <span style={{ fontWeight: 500, color: 'var(--ink-subtle)' }}>When</span>
+              <input
+                className="gr-input"
+                type="datetime-local"
+                value={when}
+                onChange={(e) => setWhen(e.target.value)}
+                style={{ width: 'auto', height: 36, padding: '0 10px', fontSize: 12.5 }}
+              />
+              {channelClock && (
+                <span style={{ fontSize: 12, color: 'var(--ink-subtle)' }}>
+                  {channelClock} in {channelTz.replace(/_/g, ' ')}
+                </span>
+              )}
+            </label>
+          </div>
         </div>
 
-          <aside
-            style={{
-              borderLeft: '1px solid var(--line)',
-              padding: '18px 16px',
-              overflowY: 'auto',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
-              background: 'var(--ground)',
-            }}
-          >
-            <div
-              style={{
-                fontSize: 10.5,
-                fontWeight: 700,
-                letterSpacing: '.08em',
-                textTransform: 'uppercase',
-                color: 'var(--ink-subtle)',
-              }}
-            >
-              Live preview
-            </div>
-
-            {selected.length === 0 && (
-              <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.55 }}>
-                Pick a channel and the post appears here as that network will render it.
-              </p>
-            )}
-
-            {selected.map((c) => (
-              <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {selected.length > 1 && (
-                  <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ink-subtle)' }}>
-                    {platform(c.service).label}
-                  </div>
-                )}
-                <PostPreview
-                  service={c.service}
-                  channelName={c.name}
-                  text={(adapted[c.id] ?? root) || ' '}
-                  imageUrl={imageUrl || undefined}
-                  dueAt={new Date(when).toISOString()}
-                  timeZone={c.timezone}
-                />
-              </div>
-            ))}
-          </aside>
-        </div>
-        <footer
+        {/* Right: Live preview */}
+        <aside
           style={{
+            borderLeft: '1px solid var(--line)',
+            padding: '18px 16px',
+            overflowY: 'auto',
             display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            padding: '14px 20px',
-            borderTop: '1px solid var(--line)',
+            flexDirection: 'column',
+            gap: 14,
+            background: 'var(--ground)',
+            minHeight: 0,
           }}
         >
-          <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)' }}>
-            {picked.length === 0
-              ? 'Pick at least one channel'
-              : over
-                ? `Over by ${root.length - tightest.limit} characters on ${tightest.label}`
-                : `Adds ${picked.length} ${picked.length === 1 ? 'post' : 'posts'} to the week`}
-          </span>
-          <button
-            className="btn"
-            onClick={save}
-            disabled={!canSave}
-            style={{ marginLeft: 'auto', opacity: canSave ? 1 : 0.45, cursor: canSave ? 'pointer' : 'not-allowed' }}
-          >
-            Add to the week
-          </button>
-        </footer>
+          <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: '0.03em', color: 'var(--ink-subtle)' }}>
+            Live preview
+          </div>
+
+          {selected.length === 0 && (
+            <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.55 }}>
+              Pick a channel and the post appears here as that network will render it.
+            </p>
+          )}
+
+          {selected.map((c) => (
+            <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {selected.length > 1 && (
+                <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-muted)' }}>
+                  {platform(c.service).label}
+                </div>
+              )}
+              <PostPreview
+                expandable
+                service={c.service}
+                channelName={c.name}
+                text={(adapted[c.id] ?? root) || ' '}
+                imageUrl={imageUrl || undefined}
+                dueAt={previewDueAt}
+                timeZone={c.timezone}
+              />
+            </div>
+          ))}
+        </aside>
       </div>
 
-      <style>{`@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.995) } to { opacity: 1; transform: none } }`}</style>
-    </div>
+      <footer
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          padding: '12px 20px',
+          borderTop: '1px solid var(--line)',
+          flex: '0 0 auto',
+        }}
+      >
+        <span style={{ fontSize: 12, color: over ? 'var(--stop)' : 'var(--ink-subtle)' }}>
+          {picked.length === 0
+            ? 'Pick at least one channel'
+            : over
+              ? `Over by ${root.length - tightest.limit} characters on ${tightest.label}`
+              : editing && picked.length === 1
+                ? 'Updates this post in the week'
+                : `Adds ${picked.length} ${picked.length === 1 ? 'post' : 'posts'} to the week`}
+        </span>
+        <button
+          type="button"
+          className="btn"
+          onClick={save}
+          disabled={!canSave}
+          style={{
+            marginLeft: 'auto',
+            height: 40,
+            padding: '0 16px',
+            borderRadius: 'var(--gr-r-ctl)',
+            opacity: canSave ? 1 : 0.45,
+            cursor: canSave ? 'pointer' : 'not-allowed',
+          }}
+        >
+          {editing ? 'Save changes' : 'Add to the week'}
+        </button>
+      </footer>
+
+      <style>{`
+        .gr-composer-dialog {
+          opacity: 0;
+          transform: scale(0.97) translateY(8px);
+          transition:
+            opacity 160ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+            transform 160ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+            display 160ms allow-discrete,
+            overlay 160ms allow-discrete;
+        }
+        .gr-composer-dialog[open] {
+          opacity: 1;
+          transform: scale(1) translateY(0);
+          transition:
+            opacity 240ms var(--ease-emil-drawer, cubic-bezier(0.32, 0.72, 0, 1)),
+            transform 240ms var(--ease-emil-drawer, cubic-bezier(0.32, 0.72, 0, 1)),
+            display 240ms allow-discrete,
+            overlay 240ms allow-discrete;
+        }
+        @starting-style {
+          .gr-composer-dialog[open] {
+            opacity: 0;
+            transform: scale(0.97) translateY(8px);
+          }
+        }
+        .gr-composer-dialog::backdrop {
+          opacity: 0;
+          transition:
+            opacity 160ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+            display 160ms allow-discrete,
+            overlay 160ms allow-discrete;
+        }
+        .gr-composer-dialog[open]::backdrop {
+          opacity: 1;
+          transition:
+            opacity 240ms var(--ease-emil-drawer, cubic-bezier(0.32, 0.72, 0, 1)),
+            display 240ms allow-discrete,
+            overlay 240ms allow-discrete;
+        }
+        @starting-style {
+          .gr-composer-dialog[open]::backdrop {
+            opacity: 0;
+          }
+        }
+        .gr-composer-chip {
+          transition:
+            opacity 140ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+            background-color 140ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+            box-shadow 140ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+            color 140ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+            transform 140ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1));
+        }
+        .gr-composer-close,
+        .gr-composer-dialog .btn,
+        .gr-composer-dialog .btn-ghost {
+          transition:
+            background-color 150ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+            color 150ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+            opacity 140ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+            box-shadow 150ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1)),
+            transform 140ms var(--ease-emil-out, cubic-bezier(0.23, 1, 0.32, 1));
+        }
+        .gr-composer-chip:active,
+        .gr-composer-close:active,
+        .gr-composer-dialog .btn:not(:disabled):active,
+        .gr-composer-dialog .btn-ghost:not(:disabled):active {
+          transform: scale(0.97);
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .gr-composer-dialog,
+          .gr-composer-dialog[open] {
+            transform: none;
+          }
+          @starting-style {
+            .gr-composer-dialog[open] {
+              opacity: 0;
+              transform: none;
+            }
+          }
+        }
+        @media (max-width: 820px) {
+          .gr-composer-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+            overflow-y: auto !important;
+          }
+        }
+      `}</style>
+    </dialog>
   )
+}
+
+function validDateOrFallback(iso: string, fallback: Date): Date {
+  const parsed = new Date(iso)
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed
 }
 
 function toLocalInput(d: Date) {

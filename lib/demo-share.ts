@@ -1,5 +1,6 @@
 import { seedFor } from './seed'
 import type { SharePayload, SharedPost } from './review'
+import type { PostEvent, PostEventInput } from './audit'
 
 /**
  * The demo calendar, at a short address.
@@ -106,4 +107,108 @@ export function addDemoNote(postId: string, authorName: string, text: string): S
 
 export function approveDemoPost(postId: string) {
   approved.add(postId)
+}
+
+/* --------------------------------------------------------------------- audit */
+
+/**
+ * The demo's per-post history.
+ *
+ * It is seeded once from the posts the demo actually shows — drafts before each
+ * post's slot, a comment and an approval on the most recent one — so the History tab
+ * has something true to read on first load. Times are relative to now and clamped to
+ * the past: the demo must never claim a post was published in the future. Events
+ * added during a session live in memory with the notes and approvals above.
+ */
+const audit: Record<string, PostEvent[]> = {}
+let auditSeeded = false
+let auditSeq = 0
+
+function pastIso(ms: number): string {
+  return new Date(Math.min(ms, Date.now() - 60_000)).toISOString()
+}
+
+function seedAudit() {
+  if (auditSeeded) return
+  auditSeeded = true
+
+  const now = Date.now()
+  const posts = demoPosts()
+  const owner = seedFor('client').ownerName
+  // The contact at the organisation the work is being reviewed for. The demo's
+  // comments are left by whoever opens the link; this seeds the conversation.
+  const client = 'Sofia Marchetti'
+
+  const push = (
+    postId: string,
+    kind: PostEvent['kind'],
+    actor: string,
+    actorRole: PostEvent['actorRole'],
+    at: string,
+    detail: string,
+  ) => {
+    const list = (audit[postId] ??= [])
+    list.push({ id: `demo-audit-${++auditSeq}`, postId, kind, actor, actorRole, detail, at })
+    if (list.length > 25) list.length = 25
+  }
+
+  const past = posts.filter((p) => Date.parse(p.dueAt) < now)
+  for (const post of past) {
+    const due = Date.parse(post.dueAt)
+    push(post.id, 'drafted', 'Greenroom AI', 'ai', pastIso(due - 48 * 3_600_000), 'Drafted from your brief')
+    push(post.id, 'sent', owner, 'owner', pastIso(due - 24 * 3_600_000), 'Sent for review')
+    push(post.id, 'promoted', owner, 'owner', pastIso(due - 16 * 3_600_000), 'Approved and scheduled in Buffer')
+    push(post.id, 'published', 'Buffer', 'system', pastIso(due + 5 * 60_000), 'Published')
+  }
+
+  const latest = past[past.length - 1]
+  if (latest) {
+    const due = Date.parse(latest.dueAt)
+    push(latest.id, 'commented', client, 'client', pastIso(due - 20 * 3_600_000), 'Could we lead with the slower pace here?')
+    push(latest.id, 'approved', client, 'client', pastIso(due - 18 * 3_600_000), 'Approved')
+  }
+
+  // The one post still ahead was planned before the week started, so its draft and
+  // send already happened — without pretending they happened after the slot.
+  const next = posts.find((p) => Date.parse(p.dueAt) >= now)
+  if (next) {
+    push(next.id, 'drafted', 'Greenroom AI', 'ai', pastIso(now - 3 * 3_600_000), 'Drafted from your brief')
+    push(next.id, 'sent', owner, 'owner', pastIso(now - 2 * 3_600_000), 'Sent for review')
+  }
+}
+
+export function demoAudit(): Record<string, PostEvent[]> {
+  seedAudit()
+  const out: Record<string, PostEvent[]> = {}
+  for (const [postId, list] of Object.entries(audit)) {
+    out[postId] = [...list].sort((a, b) => {
+      const at = Date.parse(b.at) - Date.parse(a.at)
+      return Number.isFinite(at) && at !== 0 ? at : b.id.localeCompare(a.id)
+    })
+  }
+  return JSON.parse(JSON.stringify(out)) as Record<string, PostEvent[]>
+}
+
+export function addDemoAuditEvent(input: PostEventInput): PostEvent {
+  seedAudit()
+
+  const at = typeof input.at === 'string' && Number.isFinite(Date.parse(input.at))
+    ? new Date(input.at).toISOString()
+    : new Date().toISOString()
+  const detail = input.detail?.trim().slice(0, 500)
+
+  const event: PostEvent = {
+    id: input.id?.trim() || `demo-audit-${++auditSeq}`,
+    postId: input.postId,
+    kind: input.kind,
+    actor: input.actor,
+    actorRole: input.actorRole,
+    ...(detail ? { detail } : {}),
+    at,
+  }
+
+  const list = (audit[event.postId] ??= [])
+  list.unshift(event)
+  if (list.length > 25) list.length = 25
+  return event
 }

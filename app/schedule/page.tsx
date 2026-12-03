@@ -52,36 +52,78 @@ export default function Schedule() {
   return (
     <main style={shell}>
       <header style={head}>
-        <Logo withWordmark size={24} wordmarkSize={19} />
+        <a href="/" style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <Logo withWordmark size={24} wordmarkSize={18} />
+        </a>
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 14 }}>
           <ThemeSwitcher compact />
-          <span style={step}>Step 3 of 3</span>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+            <span style={step}>Step 3 of 3</span>
+            <div
+              aria-hidden="true"
+              style={{ display: 'flex', alignItems: 'center', gap: 5, width: 96 }}
+            >
+              {[0, 1, 2].map((i) => (
+                <span
+                  key={i}
+                  style={{
+                    flex: 1,
+                    height: 4,
+                    borderRadius: 'var(--gr-r-pill)',
+                    background: i === 2 ? 'var(--accent)' : 'var(--ink)',
+                    boxShadow: 'inset 0 0 0 1px var(--line)',
+                  }}
+                />
+              ))}
+            </div>
+          </div>
         </div>
       </header>
 
       <div style={center}>
-        <div style={{ width: 800, display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <h1 style={h1}>Here is when you actually post.</h1>
-          <p style={sub}>
-            Read from each channel’s Buffer schedule. Pause a day and it contributes nothing; add a
-            time and the planner can fill it. Greenroom never plans for a paused day.
-          </p>
+        <div
+          style={{
+            width: 'min(100%, 780px)',
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 20,
+          }}
+        >
+          <div>
+            <h1 style={h1}>Here is when you actually post.</h1>
+            <p style={{ ...sub, marginTop: 10 }}>
+              Read from each channel’s Buffer schedule. Pause a day and it contributes nothing; add
+              a time and the planner can fill it. Greenroom never plans for a paused day.
+            </p>
+          </div>
 
           {!brand && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-hidden>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-hidden="true">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="skeleton" style={{ height: 120, borderRadius: 14 }} />
+                <div
+                  key={i}
+                  className="skeleton"
+                  style={{ height: 120, borderRadius: 'var(--gr-r-card)' }}
+                />
               ))}
             </div>
           )}
 
           {brand && (
             <>
-              <ScheduleEditor channels={brand.channels} overrides={overrides} onChange={change} compact />
+              <div style={{ width: '100%', minWidth: 0, overflowX: 'auto' }}>
+                <ScheduleEditor
+                  channels={brand.channels}
+                  overrides={overrides}
+                  onChange={change}
+                  compact
+                />
+              </div>
 
-              <div style={{ display: 'flex', gap: 10, marginTop: 2 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 2 }}>
                 <a className="btn" href="/week">
-                  Plan my first week
+                  Continue to your week
                 </a>
                 <a className="btn-ghost" href="/pillars">
                   Back
@@ -95,9 +137,38 @@ export default function Schedule() {
   )
 }
 
-const shell: React.CSSProperties = { minHeight: '100svh', display: 'flex', flexDirection: 'column', padding: '28px 36px' }
-const head: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: 'space-between' }
-const step: React.CSSProperties = { fontSize: 12.5, color: 'var(--ink-subtle)' }
-const center: React.CSSProperties = { flex: 1, display: 'grid', placeItems: 'center', padding: '20px 0' }
-const h1: React.CSSProperties = { fontSize: 'clamp(28px, 3.2vw, 36px)', fontWeight: 600, letterSpacing: '-0.035em', lineHeight: 1.1 }
-const sub: React.CSSProperties = { fontSize: 15, lineHeight: 1.55, color: 'var(--ink-muted)', maxWidth: '58ch' }
+const shell: React.CSSProperties = {
+  minHeight: '100svh',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 'clamp(14px, 3vw, 26px)',
+  padding: 'clamp(14px, 3.4vw, 30px) clamp(14px, 4vw, 40px)',
+}
+const head: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  rowGap: 10,
+  flexWrap: 'wrap',
+  minWidth: 0,
+}
+const step: React.CSSProperties = { fontSize: 12, color: 'var(--ink-subtle)', whiteSpace: 'nowrap' }
+const center: React.CSSProperties = {
+  flex: 1,
+  display: 'grid',
+  placeItems: 'center',
+  padding: 'clamp(10px, 3vw, 28px) 0',
+  minWidth: 0,
+}
+const h1: React.CSSProperties = {
+  fontSize: 'clamp(28px, 3.2vw, 36px)',
+  fontWeight: 600,
+  letterSpacing: '-0.025em',
+  lineHeight: 1.12,
+}
+const sub: React.CSSProperties = {
+  fontSize: 15,
+  lineHeight: 1.55,
+  color: 'var(--ink-muted)',
+  maxWidth: '58ch',
+}

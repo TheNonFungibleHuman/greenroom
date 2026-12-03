@@ -6,6 +6,16 @@ import { r2Delete, r2Enabled, r2Get, r2List, r2Put } from './r2'
 const TOKEN = () => process.env.BLOB_READ_WRITE_TOKEN
 const BASE = 'https://blob.vercel-storage.com'
 
+/**
+ * The HMAC key for derived share ids. A missing secret must fail loudly rather than
+ * silently signing with a guessable default, matching `lib/session.ts` and `lib/review.ts`.
+ */
+function secret(): string {
+  const s = process.env.SESSION_SECRET
+  if (!s) throw new Error('SESSION_SECRET is not set')
+  return s
+}
+
 export type StoredNote = {
   id: string
   postId: string
@@ -27,7 +37,7 @@ export function newShareId(): string {
  * would mean the client's bookmarked link silently froze on an old calendar.
  */
 export function shareIdFor(orgName: string, weekOffset: number): string {
-  return createHmac('sha256', process.env.SESSION_SECRET ?? 'greenroom')
+  return createHmac('sha256', secret())
     .update(`${orgName}:${weekOffset}`)
     .digest('base64url')
     .slice(0, 16)
@@ -144,7 +154,7 @@ async function writeShare(id: string, payload: SharePayload): Promise<boolean> {
 
 /** The organisation's permanent link id. */
 export function shareIdForOrg(orgName: string): string {
-  return createHmac('sha256', process.env.SESSION_SECRET ?? 'greenroom')
+  return createHmac('sha256', secret())
     .update(`${orgName}:all`)
     .digest('base64url')
     .slice(0, 16)

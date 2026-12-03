@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -47,16 +47,31 @@ function when(iso: string) {
  * not nested beside the button. Nested, it inherited the rail's clipping and its left
  * edge was cut off — a popup that cannot show its own text is worse than no popup.
  */
-export default function NotificationBell({ vertical = false }: { vertical?: boolean }) {
+export default function NotificationBell({
+  vertical = false,
+  dock = false,
+}: {
+  vertical?: boolean
+  dock?: boolean
+}) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const [entered, setEntered] = useState(false)
   const [notices, setNotices] = useState<Notice[]>([])
   const [unread, setUnread] = useState(0)
   const [isClient, setIsClient] = useState<boolean | null>(null)
-  const [rect, setRect] = useState<{ top: number; right: number; maxHeight: number } | null>(null)
+  const [rect, setRect] = useState<{
+    top?: number
+    bottom?: number
+    right: number
+    maxHeight: number
+    origin: string
+  } | null>(null)
 
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const exitTimer = useRef<number | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -83,27 +98,67 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
     if (!el) return
     const r = el.getBoundingClientRect()
     const gap = 8
-    const top = r.bottom + gap
     const width = Math.min(320, window.innerWidth - 24)
+    // At the bottom of the rail there is no room below the bell, so the panel
+    // opens upward instead of hanging off the screen. Measure it once it exists.
+    const panelH = panel.current?.offsetHeight ?? 0
+    const below = window.innerHeight - r.bottom - 12
+    const above = r.top - 12
+    const openUp = panelH > 0 ? below < Math.min(panelH, 320) && above > below : below < 220 && above > below
+    const nextRight = Math.max(12, Math.min(window.innerWidth - r.right, window.innerWidth - width - 12))
+    const panelLeft = window.innerWidth - nextRight - width
+    const btnCenterX = r.left + r.width / 2
+    const originX = Math.round(Math.max(16, Math.min(width - 16, btnCenterX - panelLeft)))
     setRect({
-      top,
+      top: openUp ? undefined : r.bottom + gap,
+      bottom: openUp ? window.innerHeight - r.top + gap : undefined,
       // Anchored to the button's right edge, but never allowed past either viewport edge.
-      right: Math.max(12, Math.min(window.innerWidth - r.right, window.innerWidth - width - 12)),
-      maxHeight: Math.max(180, Math.min(380, window.innerHeight - top - 16)),
+      right: nextRight,
+      maxHeight: Math.max(180, Math.min(420, openUp ? above : below)),
+      origin: `${originX}px ${openUp ? '100%' : '0%'}`,
     })
   }, [])
 
+  useEffect(() => {
+    if (exitTimer.current !== null) {
+      window.clearTimeout(exitTimer.current)
+      exitTimer.current = null
+    }
+    if (open) {
+      setMounted(true)
+      const id = requestAnimationFrame(() => setEntered(true))
+      return () => cancelAnimationFrame(id)
+    }
+    setEntered(false)
+    if (mounted) {
+      exitTimer.current = window.setTimeout(() => {
+        exitTimer.current = null
+        setMounted(false)
+      }, 120)
+    }
+    return () => {
+      if (exitTimer.current !== null) {
+        window.clearTimeout(exitTimer.current)
+        exitTimer.current = null
+      }
+    }
+  }, [open, mounted])
+
   useLayoutEffect(() => {
-    if (!open) return
+    if (!mounted) return
     place()
+    // The first pass runs before the panel exists; one frame later it can be
+    // measured and flipped to the correct side.
+    const id = requestAnimationFrame(() => place())
     const onResize = () => place()
     window.addEventListener('resize', onResize)
     window.addEventListener('scroll', onResize, true)
     return () => {
+      cancelAnimationFrame(id)
       window.removeEventListener('resize', onResize)
       window.removeEventListener('scroll', onResize, true)
     }
-  }, [open, place])
+  }, [mounted, place])
 
   // Click anywhere outside the panel or the button, and it closes.
   useEffect(() => {
@@ -121,6 +176,21 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
     return () => {
       document.removeEventListener('mousedown', away)
       document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+
+  // The panel takes focus when it opens (so Tab reaches the notes and Esc has a
+  // target), and gives focus back to the bell if it was inside when it closed.
+  useEffect(() => {
+    if (!open) return
+    const id = window.setTimeout(() => panel.current?.focus(), 0)
+    const ring = button.current
+    return () => {
+      window.clearTimeout(id)
+      if (panel.current?.contains(document.activeElement)) {
+        panel.current?.blur()
+        ring?.focus()
+      }
     }
   }, [open])
 
@@ -188,62 +258,86 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
         aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
         aria-expanded={open}
         aria-haspopup="dialog"
-        style={{
-          position: 'relative',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 6,
-          padding: vertical ? '9px 12px' : '6px 10px',
-          borderRadius: vertical ? 6 : 100,
-          border: '1px solid var(--line)',
-          background: 'transparent',
-          color: unread ? 'var(--ink)' : 'var(--ink-muted)',
-          cursor: 'pointer',
-        }}
+        data-tip={dock ? 'Notifications' : undefined}
+        className={dock ? 'gr-rail-action gr-tip' : vertical ? 'gr-rail-link' : undefined}
+        style={
+          vertical || dock
+            ? undefined
+            : {
+                position: 'relative',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                padding: '6px 10px',
+                borderRadius: 8,
+                border: 0,
+                background: 'var(--gr-lift-2)',
+                boxShadow: 'inset 0 0 0 1px var(--line)',
+                color: unread ? 'var(--ink)' : 'var(--ink-muted)',
+                cursor: 'pointer',
+              }
+        }
+        data-active={vertical && open ? 'true' : undefined}
       >
         <BellIcon />
-        {unread > 0 && (
-          <span
-            aria-hidden="true"
-            style={{
-              minWidth: 16,
-              height: 16,
-              padding: '0 4px',
-              borderRadius: 100,
-              background: 'var(--accent)',
-              color: 'var(--accent-ink)',
-              fontSize: 10.5,
-              fontWeight: 700,
-              lineHeight: '16px',
-              textAlign: 'center',
-            }}
-          >
-            {unread > 9 ? '9+' : unread}
-          </span>
-        )}
+        {vertical && !dock && <span className="gr-rail-label">Notes</span>}
+        {unread > 0 &&
+          (dock ? (
+            <span className="gr-rail-pip" aria-hidden="true" />
+          ) : (
+            <span
+              aria-hidden="true"
+              style={{
+                marginLeft: vertical ? 'auto' : 0,
+                minWidth: 18,
+                height: 18,
+                padding: '0 5px',
+                borderRadius: 999,
+                background: 'var(--gr-lift-2)',
+                boxShadow: 'inset 0 0 0 1px var(--line)',
+                color: 'var(--ink)',
+                fontSize: 11,
+                fontWeight: 600,
+                lineHeight: '18px',
+                textAlign: 'center',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {unread > 9 ? '9+' : unread}
+            </span>
+          ))}
       </button>
 
-      {open &&
+      {mounted &&
         rect &&
         createPortal(
           <div
             ref={panel}
             role="dialog"
-            aria-label="Unread notes"
+            aria-label="Notifications"
+            aria-hidden={!open}
+            tabIndex={-1}
+            className="gr-bell-popover"
+            data-open={entered ? 'true' : 'false'}
             style={{
               position: 'fixed',
               top: rect.top,
+              bottom: rect.bottom,
               right: rect.right,
               zIndex: 200,
               width: 'min(320px, calc(100vw - 24px))',
               maxHeight: rect.maxHeight,
               overflowY: 'auto',
-              background: 'var(--ground)',
-              border: '1px solid var(--line)',
-              borderRadius: 10,
-              boxShadow: '0 12px 32px rgba(0,0,0,.18)',
+              overscrollBehavior: 'contain',
+              background: 'var(--solid)',
+              color: 'var(--ink)',
+              borderRadius: 12,
+              boxShadow:
+                'inset 0 0 0 1px var(--line-2), inset 0 1px 0 rgba(255,255,255,.06), var(--gr-float-shadow)',
               padding: 8,
+              outline: 'none',
+              transformOrigin: rect.origin,
             }}
           >
             <div
@@ -317,17 +411,8 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
                 key={n.id}
                 type="button"
                 onClick={() => openNotice(n)}
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  textAlign: 'left',
-                  border: 0,
-                  borderRadius: 8,
-                  background: n.read ? 'transparent' : 'var(--surface)',
-                  padding: '9px 8px',
-                  cursor: 'pointer',
-                  color: 'var(--ink)',
-                }}
+                className="gr-note"
+                data-unread={n.read ? 'false' : 'true'}
               >
                 <span
                   style={{
@@ -339,13 +424,20 @@ export default function NotificationBell({ vertical = false }: { vertical?: bool
                     flexWrap: 'wrap',
                   }}
                 >
-                  <strong style={{ color: 'var(--ink)', fontWeight: 700 }}>{n.author}</strong>
+                  <strong style={{ color: 'var(--ink)', fontWeight: 600 }}>{n.author}</strong>
                   <span>· {n.channelName}</span>
                   <span style={{ marginLeft: 'auto' }}>{when(n.at)}</span>
                   {!n.read && (
                     <span
                       aria-label="unread"
-                      style={{ width: 6, height: 6, borderRadius: 100, background: 'var(--accent)', alignSelf: 'center' }}
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: 999,
+                        background: 'var(--lamp-wait)',
+                        alignSelf: 'center',
+                        boxShadow: '0 0 0 2px var(--solid)',
+                      }}
                     />
                   )}
                 </span>
