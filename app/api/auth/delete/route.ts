@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { clearSession, getSession } from '@/lib/session'
 import { forgetAccount } from '@/lib/accounts'
-import { deleteStored, shareIdFor } from '@/lib/share-store'
+import { deleteStored, shareIdFor, shareIdForOrg } from '@/lib/share-store'
+import { deleteOrgTokens } from '@/lib/token-store'
 import { readOrg } from '@/lib/data'
 
 export const runtime = 'nodejs'
@@ -43,14 +44,26 @@ export async function POST(req: Request) {
 
     if (orgId) {
       await forgetAccount(orgId)
+      await deleteOrgTokens(orgId).catch(() => false)
       const enc = encodeURIComponent(orgId)
+      const orgShareId = shareIdForOrg(orgId)
+      const legacyShareId = orgName && orgName !== orgId ? shareIdForOrg(orgName) : null
       const keys = [
         `notifications/${enc}.json`,
         `settings/${enc}.json`,
         `brands/${enc}-personal.json`,
         `brands/${enc}-client.json`,
+        `audit/${enc}.json`,
+        `audit/share-${orgShareId}.json`,
+        `shares/org-${orgShareId}.json`,
+        ...(legacyShareId
+          ? [`audit/share-${legacyShareId}.json`, `shares/org-${legacyShareId}.json`]
+          : []),
         ...OFFSETS.map((n) => `weeks/${enc}/${n}.json`),
-        ...OFFSETS.map((n) => `shares/${shareIdFor(orgName, n)}.json`),
+        ...OFFSETS.map((n) => `shares/${shareIdFor(orgId, n)}.json`),
+        ...(orgName && orgName !== orgId
+          ? OFFSETS.map((n) => `shares/${shareIdFor(orgName, n)}.json`)
+          : []),
       ]
       // Best effort and in parallel: a store that refuses one key must not stop the rest,
       // and the session still has to end.

@@ -1,39 +1,50 @@
-import { getSession, patchSession } from './session'
+import { getSession, patchSession, type SessionTokens } from './session'
 import { noteRateLimit } from './rate-state'
+import { loadOrgTokens, saveOrgTokens } from './token-store'
 
 const ENDPOINT = 'https://api.buffer.com'
 
 /**
- * One refresh at a time, for the whole process.
+ * One in-flight refresh per user/organisation key (never a single process-wide global).
  *
- * Refresh tokens are single-use and rotating: if two requests spend the same one, the
- * second revokes the grant and the person has to sign in again. They share this promise
- * instead, so a page that fires four writes at once refreshes once.
+ * Refresh tokens are single-use and rotating: concurrent requests for the SAME user
+ * share one promise and receive the fresh `SessionTokens` directly (instead of re-reading
+ * their stale incoming request cookie), while different users never collide on each
+ * other's refresh lock.
  */
-let refreshing: Promise<boolean> | null = null
+const refreshingByKey = new Map<string, Promise<SessionTokens | null>>()
 
-/**
- * Exchange the refresh token for a new access token.
- *
- * Without this, any server-side write failed an hour after signing in — the access token
- * simply expires and nothing on the server could renew it, so notes and sends kept
- * reporting "the Buffer connection expired" until the person signed in again.
- */
-export function refreshAccessToken(): Promise<boolean> {
-  if (!refreshing) {
-    refreshing = doRefresh().finally(() => {
-      refreshing = null
-    })
-  }
-  return refreshing
+export async function refreshAccessToken(opts?: { orgId?: string }): Promise<boolean> {
+  const fresh = await refreshTokens(opts)
+  return Boolean(fresh?.access)
 }
 
-async function doRefresh(): Promise<boolean> {
-  const session = await getSession()
-  const refresh = session.tokens?.refresh
+async function refreshTokens(opts?: { orgId?: string }): Promise<SessionTokens | null> {
+  const session = opts?.orgId ? null : await getSession().catch(() => null)
+  const orgId = opts?.orgId ?? session?.orgId
+  const current = (orgId ? await loadOrgTokens(orgId) : null) ?? session?.tokens
+  const refresh = current?.refresh
+  if (!refresh) return null
+
+  const lockKey = orgId ? `org:${orgId}` : `rt:${refresh.slice(0, 16)}`
+  const inflight = refreshingByKey.get(lockKey)
+  if (inflight) return inflight
+
+  const run = doRefresh(refresh, orgId, !opts?.orgId).finally(() => {
+    refreshingByKey.delete(lockKey)
+  })
+  refreshingByKey.set(lockKey, run)
+  return run
+}
+
+async function doRefresh(
+  refresh: string,
+  orgId: string | undefined,
+  updateCookie: boolean,
+): Promise<SessionTokens | null> {
   const clientId = process.env.BUFFER_CLIENT_ID
   const clientSecret = process.env.BUFFER_CLIENT_SECRET
-  if (!refresh || !clientId || !clientSecret) return false
+  if (!refresh || !clientId || !clientSecret) return null
 
   try {
     const res = await fetch('https://auth.buffer.com/token', {
@@ -52,19 +63,31 @@ async function doRefresh(): Promise<boolean> {
       refresh_token?: string
       expires_in?: number
     }
-    if (!res.ok || !tokens.access_token) return false
+    if (!res.ok || !tokens.access_token) return null
 
-    // Saved before anyone uses it: a spent refresh token must never be the one on file.
-    await patchSession({
-      tokens: {
-        access: tokens.access_token,
-        refresh: tokens.refresh_token ?? refresh,
-        expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000 - 60_000,
-      },
-    })
-    return true
+    const nextTokens: SessionTokens = {
+      access: tokens.access_token,
+      refresh: tokens.refresh_token ?? refresh,
+      expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000 - 60_000,
+    }
+
+    // Persist server-side first so Server Components (which cannot mutate cookies)
+    // and headless client review calls never lose a rotated single-use refresh token.
+    const savedServer = orgId ? await saveOrgTokens(orgId, nextTokens) : false
+    if (updateCookie) {
+      try {
+        await patchSession({ tokens: nextTokens })
+      } catch {
+        // Inside a React Server Component, Next.js forbids mutating cookies.
+        // If we persisted the rotated token in the private server store, succeed;
+        // otherwise return the fresh access token for this render while letting the
+        // client's POST /api/auth/refresh update the cookie.
+        if (!savedServer) return nextTokens
+      }
+    }
+    return nextTokens
   } catch {
-    return false
+    return null
   }
 }
 
@@ -117,25 +140,25 @@ function readRate(headers: Headers): RateWindow[] {
 export async function gql<T>(
   query: string,
   variables: Record<string, unknown> = {},
+  opts?: { orgId?: string },
 ): Promise<GqlResult<T>> {
-  const session = await getSession()
-  let tokens = session.tokens
+  const session = opts?.orgId ? null : await getSession().catch(() => null)
+  const resolvedOrgId = opts?.orgId ?? session?.orgId
+  let tokens: SessionTokens | undefined =
+    (resolvedOrgId ? (await loadOrgTokens(resolvedOrgId)) ?? undefined : undefined) ?? session?.tokens
 
   if (!tokens?.access) {
     throw new BufferError('Greenroom is not connected to Buffer.', 'NOT_CONNECTED')
   }
   if (Date.now() >= tokens.expiresAt) {
-    // Renew it rather than making the person sign in again every hour.
-    if (!(await refreshAccessToken())) {
+    const fresh = await refreshTokens(opts?.orgId ? { orgId: opts.orgId } : undefined)
+    if (!fresh?.access) {
       throw new BufferError(
         'The Buffer connection expired. Sign in again to reconnect.',
         'TOKEN_EXPIRED',
       )
     }
-    tokens = (await getSession()).tokens
-    if (!tokens?.access) {
-      throw new BufferError('Greenroom is not connected to Buffer.', 'NOT_CONNECTED')
-    }
+    tokens = fresh
   }
 
   let res: Response
@@ -154,20 +177,14 @@ export async function gql<T>(
       throw new BufferError('Could not reach Buffer. Check the connection and try again.', 'NETWORK')
     }
 
-    // A token can be rejected before its stated expiry — rotated elsewhere, or revoked.
-    // Renew once and repeat the same request rather than surfacing "access token is not
-    // valid" to somebody who is perfectly well connected.
     if (res.status === 401 && attempt === 0) {
-      if (!(await refreshAccessToken())) {
+      const fresh = await refreshTokens(opts?.orgId ? { orgId: opts.orgId } : undefined)
+      if (!fresh?.access) {
         throw new BufferError(
           'The Buffer connection expired. Sign in again to reconnect.',
           'TOKEN_EXPIRED',
           401,
         )
-      }
-      const fresh = (await getSession()).tokens
-      if (!fresh?.access) {
-        throw new BufferError('Greenroom is not connected to Buffer.', 'NOT_CONNECTED')
       }
       tokens = fresh
       continue

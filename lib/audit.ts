@@ -304,10 +304,12 @@ export async function readAuditForOwner(
   orgId: string,
   orgName?: string | null,
 ): Promise<Record<string, PostEvent[]>> {
-  const org = await readAuditForOrg(orgId)
-  if (!orgName) return org
-  const share = await readFile(shareKey(shareIdForOrg(orgName)))
-  return mergeAudits(org, share)
+  const parts: Array<Record<string, PostEvent[]>> = [await readAuditForOrg(orgId)]
+  if (orgId) parts.push(await readFile(shareKey(shareIdForOrg(orgId))))
+  if (orgName && orgName !== orgId) {
+    parts.push(await readFile(shareKey(shareIdForOrg(orgName))))
+  }
+  return mergeAudits(...parts)
 }
 
 /** Demo events live in memory, alongside the demo's notes and approvals. */

@@ -44,6 +44,7 @@ export async function createDraftItem(input: {
   targetDate?: string
   correlationId?: string
   imageUrl?: string
+  headless?: boolean
 }): Promise<WriteResult<{ id: string }>> {
   const { data } = await gql<{
     createContentItemDraft:
@@ -68,6 +69,7 @@ export async function createDraftItem(input: {
         draft: { text: input.text, aiAssisted: true, assets: assets(input.imageUrl) },
       },
     },
+    input.headless ? { orgId: input.organizationId } : undefined,
   )
 
   const res = data.createContentItemDraft
@@ -86,6 +88,7 @@ export type PromotedPost = { id: string; status: string; dueAt: string | null; c
  */
 export async function promoteDraft(input: {
   contentItemId: string
+  orgId?: string
   posts: Array<{ channelId: string; text: string; dueAt: string; imageUrl?: string; thread?: string[]; service?: string }>
 }): Promise<WriteResult<PromotedPost[]>> {
   const { data } = await gql<{
@@ -126,6 +129,7 @@ export async function promoteDraft(input: {
         })),
       },
     },
+    input.orgId ? { orgId: input.orgId } : undefined,
   )
 
   const res = data.promoteContentItemDraftToPosts
@@ -221,7 +225,7 @@ export type ReviewNote = {  id: string
  * than from our own store is deliberate: the owner sees the same conversation in
  * Buffer that the client sees here, so there is one thread, not two.
  */
-export async function listNotes(contentItemId: string): Promise<ReviewNote[]> {
+export async function listNotes(contentItemId: string, orgId?: string): Promise<ReviewNote[]> {
   const { data } = await gql<{
     collaborationNotes: {
       edges: Array<{
@@ -235,6 +239,7 @@ export async function listNotes(contentItemId: string): Promise<ReviewNote[]> {
       }
     }`,
     { input: { subject: { contentItemId } } },
+    orgId ? { orgId } : undefined,
   )
 
   return data.collaborationNotes.edges
@@ -259,6 +264,7 @@ export async function listNotes(contentItemId: string): Promise<ReviewNote[]> {
 export async function addNote(input: {
   contentItemId: string
   text: string
+  orgId?: string
   mention?: { urn: string; name: string }
 }): Promise<WriteResult<{ id: string }>> {
   const mentionLabel = input.mention ? `@${input.mention.name}` : null
@@ -295,6 +301,7 @@ export async function addNote(input: {
         annotations,
       },
     },
+    input.orgId ? { orgId: input.orgId } : undefined,
   )
 
   const res = data.createCollaborationNote

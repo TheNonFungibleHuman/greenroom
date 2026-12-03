@@ -3,33 +3,40 @@ import { createHash, createHmac } from 'crypto'
 /**
  * Cloudflare R2 over its S3-compatible API.
  *
- * R2 replaces two things at once: the JSON the app stores (shared weeks, notes, the
- * account registry) and the images people attach, because every object gets a public
- * URL. That is why it is preferred here over a key-value service: one provider, one
- * bill, and images stop needing a second home.
- *
- * There is no SDK. S3 requests are signed with AWS Signature Version 4, which is a
- * chain of HMACs over a canonical description of the request. It is about eighty lines
- * and it keeps the dependency count at zero.
- *
- * Required environment:
- *   R2_ACCOUNT_ID       the Cloudflare account id, also part of the endpoint host
- *   R2_ACCESS_KEY_ID    from an R2 API token with Object Read & Write
- *   R2_SECRET_ACCESS_KEY
- *   R2_BUCKET           bucket name
- *   R2_PUBLIC_BASE      public base URL, e.g. https://pub-xxxx.r2.dev (no trailing slash)
+ * Security boundary:
+ * - Public uploaded media (images/videos fetched by Buffer) goes to `R2_MEDIA_BUCKET`
+ *   (falling back to `R2_BUCKET`) and is served via `R2_PUBLIC_BASE`.
+ * - Private app state JSON (accounts, shares, notes, approvals, audit logs, encrypted
+ *   tokens) goes to `R2_PRIVATE_BUCKET` (falling back to `R2_BUCKET` only when no
+ *   separate private bucket is configured yet).
  */
 const ACCOUNT = process.env.R2_ACCOUNT_ID
 const ACCESS = process.env.R2_ACCESS_KEY_ID
 const SECRET = process.env.R2_SECRET_ACCESS_KEY
-const BUCKET = process.env.R2_BUCKET
+const PRIVATE_BUCKET = process.env.R2_PRIVATE_BUCKET || process.env.R2_BUCKET
+const MEDIA_BUCKET = process.env.R2_MEDIA_BUCKET || process.env.R2_BUCKET
 const PUBLIC_BASE = (process.env.R2_PUBLIC_BASE ?? '').replace(/\/$/, '')
 
 const REGION = 'auto'
 const SERVICE = 's3'
 
 export function r2Enabled(): boolean {
-  return Boolean(ACCOUNT && ACCESS && SECRET && BUCKET)
+  return Boolean(ACCOUNT && ACCESS && SECRET && PRIVATE_BUCKET)
+}
+
+export function r2MediaEnabled(): boolean {
+  return Boolean(ACCOUNT && ACCESS && SECRET && MEDIA_BUCKET)
+}
+
+/** True only when private JSON state is isolated from the public media bucket. */
+export function r2PrivateBucketIsolated(): boolean {
+  return Boolean(
+    ACCOUNT &&
+      ACCESS &&
+      SECRET &&
+      process.env.R2_PRIVATE_BUCKET &&
+      process.env.R2_PRIVATE_BUCKET !== MEDIA_BUCKET,
+  )
 }
 
 export function r2PublicUrl(pathname: string): string | null {
@@ -47,6 +54,18 @@ function encodeKey(pathname: string): string {
     .join('/')
 }
 
+/** Decode XML character entities returned by S3 ListObjectsV2. */
+export function decodeXmlEntities(text: string): string {
+  return text
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+}
+
 function amzDates(): { amzDate: string; dateStamp: string } {
   const now = new Date()
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '')
@@ -54,6 +73,7 @@ function amzDates(): { amzDate: string; dateStamp: string } {
 }
 
 async function signedFetch(
+  bucket: string,
   method: 'GET' | 'PUT' | 'DELETE',
   pathname: string,
   options: { body?: string | Buffer; contentType?: string; query?: Record<string, string> } = {},
@@ -64,7 +84,7 @@ async function signedFetch(
   const bodyBuf = options.body === undefined ? Buffer.alloc(0) : Buffer.from(options.body as never)
   const payloadHash = sha256hex(bodyBuf)
 
-  const canonicalUri = `/${BUCKET}/${encodeKey(pathname)}`
+  const canonicalUri = `/${bucket}/${encodeKey(pathname)}`
   const query = options.query ?? {}
   const canonicalQuery = Object.keys(query)
     .sort()
@@ -126,9 +146,24 @@ export async function r2Put(
   body: string | Buffer,
   contentType = 'application/json',
 ): Promise<boolean> {
-  if (!r2Enabled()) return false
+  if (!r2Enabled() || !PRIVATE_BUCKET) return false
   try {
-    const res = await signedFetch('PUT', pathname, { body, contentType })
+    const res = await signedFetch(PRIVATE_BUCKET, 'PUT', pathname, { body, contentType })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+/** Put a public media asset (image/video) into the public media bucket. */
+export async function r2PutPublic(
+  pathname: string,
+  body: string | Buffer,
+  contentType = 'application/octet-stream',
+): Promise<boolean> {
+  if (!r2MediaEnabled() || !MEDIA_BUCKET) return false
+  try {
+    const res = await signedFetch(MEDIA_BUCKET, 'PUT', pathname, { body, contentType })
     return res.ok
   } catch {
     return false
@@ -136,9 +171,9 @@ export async function r2Put(
 }
 
 export async function r2Get(pathname: string): Promise<string | null> {
-  if (!r2Enabled()) return null
+  if (!r2Enabled() || !PRIVATE_BUCKET) return null
   try {
-    const res = await signedFetch('GET', pathname)
+    const res = await signedFetch(PRIVATE_BUCKET, 'GET', pathname)
     if (!res.ok) return null
     return await res.text()
   } catch {
@@ -148,32 +183,28 @@ export async function r2Get(pathname: string): Promise<string | null> {
 
 /**
  * Like `r2Get`, but tells "not there" apart from "could not ask".
- *
- * `r2Get` answering null for both is right when the only consequence is showing nothing.
- * It is wrong when the answer decides whether a record gets written, because a dropped
- * request then reads as "this account has never been here".
  */
 export async function r2GetStrict(pathname: string): Promise<string | null> {
-  if (!r2Enabled()) return null
-  const res = await signedFetch('GET', pathname)
+  if (!r2Enabled() || !PRIVATE_BUCKET) return null
+  const res = await signedFetch(PRIVATE_BUCKET, 'GET', pathname)
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`R2 read failed (${res.status})`)
   return await res.text()
 }
 
 export async function r2Delete(pathname: string): Promise<boolean> {
-  if (!r2Enabled()) return false
+  if (!r2Enabled() || !PRIVATE_BUCKET) return false
   try {
-    const res = await signedFetch('DELETE', pathname)
+    const res = await signedFetch(PRIVATE_BUCKET, 'DELETE', pathname)
     return res.ok || res.status === 404
   } catch {
     return false
   }
 }
 
-/** Every key under a prefix. Used to read a shared week's notes without an index. */
+/** Every key under a prefix in the private state bucket. */
 export async function r2List(prefix: string): Promise<string[]> {
-  if (!r2Enabled()) return []
+  if (!r2Enabled() || !PRIVATE_BUCKET) return []
   const keys: string[] = []
   let token: string | undefined
 
@@ -182,15 +213,15 @@ export async function r2List(prefix: string): Promise<string[]> {
       const query: Record<string, string> = { 'list-type': '2', prefix }
       if (token) query['continuation-token'] = token
 
-      const res = await signedFetch('GET', '', { query })
+      const res = await signedFetch(PRIVATE_BUCKET, 'GET', '', { query })
       if (!res.ok) break
       const xml = await res.text()
 
-      for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) keys.push(decodeURIComponent(m[1]))
+      for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) keys.push(decodeXmlEntities(m[1]))
       const truncated = /<IsTruncated>true<\/IsTruncated>/.test(xml)
       const next = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)
       if (!truncated || !next) break
-      token = next[1]
+      token = decodeXmlEntities(next[1])
     }
   } catch {
     /* an unreadable listing is an empty one */

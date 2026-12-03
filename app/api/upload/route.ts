@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from 'next/server'
-import { r2Enabled, r2PublicUrl, r2Put } from '@/lib/r2'
+import { r2MediaEnabled, r2PublicUrl, r2PutPublic } from '@/lib/r2'
+import { getSession } from '@/lib/session'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -27,9 +28,17 @@ const ALLOWED = [
  * URL, which always works.
  */
 export async function POST(req: Request) {
+  const session = await getSession()
+  if (session.mode !== 'real' && session.mode !== 'demo') {
+    return NextResponse.json(
+      { error: 'unauthorized', message: 'Sign in before uploading media.' },
+      { status: 401 },
+    )
+  }
+
   const blobToken = process.env.BLOB_READ_WRITE_TOKEN
 
-  if (!r2Enabled() && !blobToken) {
+  if (!r2MediaEnabled() && !blobToken) {
     return NextResponse.json(
       {
         error: 'no_storage',
@@ -65,8 +74,8 @@ export async function POST(req: Request) {
   const path = `greenroom/${Date.now()}-${safe}`
   const bytes = Buffer.from(await file.arrayBuffer())
 
-  if (r2Enabled()) {
-    const ok = await r2Put(path, bytes, file.type)
+  if (r2MediaEnabled()) {
+    const ok = await r2PutPublic(path, bytes, file.type)
     const url = r2PublicUrl(path)
     if (!ok || !url) {
       return NextResponse.json(
