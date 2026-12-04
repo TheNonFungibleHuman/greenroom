@@ -8,7 +8,7 @@ import BrandBriefEditor from '@/components/BrandBriefEditor'
 import ScheduleEditor from '@/components/ScheduleEditor'
 import NotifySettings from '@/components/NotifySettings'
 import OwnerNameField from '@/components/OwnerNameField'
-import AccountTypeSwitch from '@/components/AccountTypeSwitch'
+import ReviewLinkEditor from '@/components/ReviewLinkEditor'
 import TourButton from '@/components/TourButton'
 import { platform } from '@/lib/platforms'
 import { clearBrand, ensureBrand, readBrand } from '@/lib/client-store'
@@ -303,6 +303,25 @@ export default function Profile() {
                 hidden={tab !== 'account'}
               >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 24, minWidth: 0 }}>
+                  {isClient && brand?.mode === 'real' && brand.shareId && (
+                    <section className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                      <div>
+                        <h2 style={h2}>Client review link</h2>
+                        <p style={sub}>
+                          One permanent link for this account. Posts you send to review appear here automatically.
+                        </p>
+                      </div>
+                      <ReviewLinkEditor
+                        shareId={brand.shareId}
+                        initialSlug={brand.shareSlug}
+                        onSaved={(nextSlug) => {
+                          setBrand((prev) => (prev ? { ...prev, shareSlug: nextSlug } : prev))
+                          flash()
+                        }}
+                      />
+                    </section>
+                  )}
+
                   <section className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
                     <div>
                       <h2 style={h2}>Account brief</h2>
@@ -391,7 +410,6 @@ export default function Profile() {
                     {brand && (
                       <>
                         <div style={divider} />
-                        <AccountTypeSwitch accountType={brand.accountType} />
                       </>
                     )}
 

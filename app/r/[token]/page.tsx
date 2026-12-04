@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import ReviewClient from '@/components/ReviewClient'
-import { isShareId, readOrgShare, readShare, saveShare, shareIdForOrg } from '@/lib/share-store'
+import { isShareId, readOrgShare, readShare, resolveReviewSlug, saveShare, shareIdForOrg } from '@/lib/share-store'
 import { readShareToken } from '@/lib/review'
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +14,8 @@ export const dynamic = 'force-dynamic'
  * link is broken.
  */
 export default async function ReviewPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params
+  const { token: rawToken } = await params
+  const token = (await resolveReviewSlug(rawToken).catch(() => null)) ?? rawToken
 
   const permanent = await readOrgShare(token).catch(() => null)
   if (!permanent && isShareId(token)) {

@@ -36,20 +36,33 @@ export async function POST(req: Request) {
 
   const session = await getSession()
 
+  // Account types are locked once set for real accounts: never allow switching
+  // an existing client account to personal (or vice versa) via /api/begin.
+  if (as && session.mode === 'real') {
+    const known = session.orgId ? await readAccount(session.orgId) : null
+    const lockedType = known?.accountType ?? session.accountType
+    if (lockedType && lockedType !== as) {
+      return NextResponse.json(
+        { error: 'Account type cannot be changed once set.' },
+        { status: 403 },
+      )
+    }
+  }
+
   await patchSession({
     ...(as ? { accountType: as as 'personal' | 'client' } : {}),
     ...(intent === 'signup' || intent === 'signin' ? { intent } : {}),
   })
 
-  // A connected account's type belongs to the account, not to this browser — but only a
-  // submit changes it, never a visit.
   if (as && session.orgId) {
     const known = await readAccount(session.orgId)
-    await rememberAccount({
-      orgId: session.orgId,
-      orgName: session.orgName ?? known?.orgName ?? '',
-      accountType: as as 'personal' | 'client',
-    })
+    if (!known?.accountType) {
+      await rememberAccount({
+        orgId: session.orgId,
+        orgName: session.orgName ?? known?.orgName ?? '',
+        accountType: as as 'personal' | 'client',
+      })
+    }
   }
 
   // 303 so the browser follows with a GET: whatever happens next must not re-post.
