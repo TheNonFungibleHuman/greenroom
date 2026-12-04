@@ -96,6 +96,49 @@ export async function invalidateBrand(orgId: string, accountType: string) {
   }
 }
 
+/**
+ * Patch the cached Brand snapshot in place after a write (preserving freshness)
+ * so scheduling a post does not force a full Buffer re-fetch + AI classification
+ * on the very next page load.
+ */
+export async function patchBrandPosts(
+  orgId: string,
+  accountType: string,
+  added: Post[],
+): Promise<void> {
+  if (!orgId || added.length === 0) return
+  const decorated: BrandPost[] = added.map((post) => ({
+    ...post,
+    pillar: heuristicPillar(post.text),
+  }))
+  const mergePosts = (existing: BrandPost[]) => {
+    const seen = new Set(decorated.map((d) => d.id))
+    return [...decorated, ...existing.filter((p) => !seen.has(p.id))]
+  }
+
+  for (const [k, v] of cache) {
+    if (v.value.orgId === orgId) {
+      cache.set(k, {
+        at: v.at,
+        value: { ...v.value, posts: mergePosts(v.value.posts) },
+      })
+    }
+  }
+
+  try {
+    const key = brandStoreKey(orgId, accountType)
+    const previous = await loadJson<StoredBrand>(key).catch(() => null)
+    if (previous?.brand) {
+      await storeJson(key, {
+        savedAt: previous.savedAt || Date.now(),
+        brand: { ...previous.brand, posts: mergePosts(previous.brand.posts) },
+      })
+    }
+  } catch {
+    /* best effort — cache expires naturally */
+  }
+}
+
 function cacheKey(parts: Array<string | undefined>) {
   return parts.filter(Boolean).join(':')
 }

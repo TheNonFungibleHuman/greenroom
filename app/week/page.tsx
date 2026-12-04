@@ -564,37 +564,53 @@ export default function Week() {
 
     let cancelled = false
 
-    const pullApprovals = async () => {
-      try {
-        const res = await fetch(`/api/review/${id}?light=1`, { cache: 'no-store' })
-        if (!res.ok) return
-        const body = await res.json()
-        if (!cancelled && Array.isArray(body?.approved)) setApproved(new Set(body.approved))
-      } catch {
-        /* ignore */
-      }
-    }
+    let lastTs = 0
 
     const pullNotes = async () => {
+      if (document.hidden) return
       try {
         const res = await fetch(`/api/review/${id}`, { cache: 'no-store' })
         if (!res.ok) return
         const body = await res.json()
-        if (!cancelled && body?.threads) setClientNotes(body.threads)
-        if (!cancelled && Array.isArray(body?.approved)) setApproved(new Set(body.approved))
+        if (cancelled) return
+        if (typeof body?.ts === 'number') lastTs = body.ts
+        if (body?.threads) setClientNotes(body.threads)
+        if (Array.isArray(body?.approved)) setApproved(new Set(body.approved))
       } catch {
         /* ignore */
       }
     }
 
-    pullApprovals()
-    pullNotes()
-    const fast = window.setInterval(pullApprovals, 5_000)
-    const slow = window.setInterval(pullNotes, 30_000)
+    const pullApprovals = async () => {
+      if (document.hidden) return
+      try {
+        const res = await fetch(`/api/review/${id}?light=1`, { cache: 'no-store' })
+        if (!res.ok) return
+        const body = await res.json()
+        if (cancelled) return
+        if (Array.isArray(body?.approved)) setApproved(new Set(body.approved))
+        if (typeof body?.ts === 'number' && body.ts !== lastTs) {
+          lastTs = body.ts
+          await pullNotes()
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+
+    const onVisibility = () => {
+      if (!document.hidden) void pullApprovals()
+    }
+
+    void pullNotes()
+    const fast = window.setInterval(pullApprovals, 15_000)
+    const slow = window.setInterval(pullNotes, 45_000)
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       cancelled = true
       window.clearInterval(fast)
       window.clearInterval(slow)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [shareId])
 

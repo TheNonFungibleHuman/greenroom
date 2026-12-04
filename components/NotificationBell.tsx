@@ -87,9 +87,16 @@ export default function NotificationBell({
   }, [])
 
   useEffect(() => {
-    load()
-    const id = window.setInterval(load, 30_000)
-    return () => window.clearInterval(id)
+    const tick = () => {
+      if (!document.hidden) void load()
+    }
+    void load()
+    const id = window.setInterval(tick, 30_000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', tick)
+    }
   }, [load])
 
   /** Keep the panel glued to the button, and inside the viewport, while it is open. */

@@ -60,6 +60,22 @@ function stableUuid(seed: string): string {
  */
 const threadCache = new Map<string, { at: number; threads: Record<string, ReviewNote[]>; owner?: string }>()
 const THREAD_TTL = 15 * 60_000
+const COMMENT_WINDOW_MS = 10 * 60_000
+const COMMENT_MAX_PER_WINDOW = 30
+const COMMENT_MAX_CHARS = 2000
+const commentHits = new Map<string, number[]>()
+
+function allowComment(shareKey: string): boolean {
+  const now = Date.now()
+  const recent = (commentHits.get(shareKey) ?? []).filter((t) => now - t < COMMENT_WINDOW_MS)
+  if (recent.length >= COMMENT_MAX_PER_WINDOW) {
+    commentHits.set(shareKey, recent)
+    return false
+  }
+  recent.push(now)
+  commentHits.set(shareKey, recent)
+  return true
+}
 
 async function liveOrg(): Promise<string | null> {
   try {
@@ -183,13 +199,16 @@ export async function GET(_req: Request, { params }: Ctx) {
     : {}
   const withNotes = new Set(Object.keys(storedNotes))
 
+  const syncBuffer = url.searchParams.get('sync') === '1'
   const cached = threadCache.get(token)
-  const usingCache = !!cached && Date.now() - cached.at < THREAD_TTL
+  const usingCache = !syncBuffer && !!cached && Date.now() - cached.at < THREAD_TTL
 
   if (!share.demo && usingCache) {
     Object.assign(threads, cached!.threads)
     owner = cached!.owner
-  } else if (!share.demo) {
+  } else if (!share.demo && syncBuffer) {
+    // Only hit Buffer's collaborationNotes API when an explicit ?sync=1 is requested.
+    // Default loads serve directly from Greenroom's own store (0 Buffer quota spent).
     await Promise.all(
       share.posts
         .filter((p) => p.contentItemId && withNotes.has(p.id))
@@ -201,10 +220,8 @@ export async function GET(_req: Request, { params }: Ctx) {
           }
         }),
     )
-
-    // Who the client's comments will notify. This used to cost a Buffer request per load
-    // just to look at the member list; the name was already stored on the share when it
-    // was created, so read it from there and spend nothing.
+    owner = share.ownerName || undefined
+  } else if (!share.demo) {
     owner = share.ownerName || undefined
   }
 
@@ -426,7 +443,13 @@ async function handlePost(req: Request, { params }: Ctx) {
   const gone = (message?: string) => /not found|unknown content ?item|does not exist/i.test(message ?? '')
 
   if (body.action === 'comment') {
-    const text = (body.text ?? '').trim()
+    if (!allowComment(storeId)) {
+      return NextResponse.json(
+        { error: 'Too many notes in a short time. Wait a few minutes and try again.' },
+        { status: 429 },
+      )
+    }
+    const text = (body.text ?? '').trim().slice(0, COMMENT_MAX_CHARS)
     if (!text) return NextResponse.json({ error: 'Write something first.' }, { status: 400 })
 
     const label = body.clientName?.trim() || 'Client'
