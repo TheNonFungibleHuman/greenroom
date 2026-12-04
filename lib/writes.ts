@@ -214,9 +214,11 @@ export async function listMembers(scope: {
   return data.selectableTeamMembers.edges.map((e) => e.node)
 }
 
-export type ReviewNote = {  id: string
+export type ReviewNote = {
+  id: string
   text: string
   authorName: string
+  authorRole?: 'client' | 'owner'
   createdAt: string
 }
 

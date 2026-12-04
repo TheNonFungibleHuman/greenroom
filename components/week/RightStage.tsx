@@ -23,6 +23,7 @@ export default function RightStage({
   atLimit,
   dailyUsage,
   notes,
+  onReplyNote,
   focusNote,
   postState,
   auditEvents,
@@ -54,7 +55,8 @@ export default function RightStage({
   queued: Array<{ channelId: string; text: string }>
   atLimit: Record<string, boolean>
   dailyUsage: { used: number; limit: number }
-  notes: Array<{ id: string; authorName: string; text: string; createdAt: string }>
+  notes: Array<{ id: string; authorName: string; authorRole?: 'client' | 'owner'; text: string; createdAt: string }>
+  onReplyNote?: (postId: string, text: string) => Promise<boolean>
   focusNote: boolean
   postState?: 'in-review' | 'cleared'
   auditEvents: PostEvent[]
@@ -230,6 +232,7 @@ export default function RightStage({
                   queued={queued}
                   atLimit={atLimit}
                   notes={notes}
+                  onReplyNote={onReplyNote ? (text) => onReplyNote(selectedDraft.id, text) : undefined}
                   focusNote={focusNote}
                   onClose={onClosePost}
                   onSend={onSendDraft}
@@ -394,6 +397,18 @@ export default function RightStage({
                     {shareUrl.replace(/^https?:\/\//, '')}
                   </a>
                 </div>
+                <a
+                  href="/profile"
+                  className="btn-ghost"
+                  style={{
+                    fontSize: 'var(--gr-fs-s)',
+                    padding: '6px 10px',
+                    textDecoration: 'none',
+                    flexShrink: 0,
+                  }}
+                >
+                  Edit
+                </a>
                 <button
                   type="button"
                   className="btn-ghost"

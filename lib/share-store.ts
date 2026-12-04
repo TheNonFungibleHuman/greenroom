@@ -21,6 +21,7 @@ export type StoredNote = {
   id: string
   postId: string
   authorName: string
+  authorRole?: 'client' | 'owner'
   text: string
   createdAt: string
 }
@@ -367,7 +368,7 @@ export async function readNotes(id: string): Promise<NotesByPost> {
  */
 export async function appendNote(
   id: string,
-  note: { postId: string; authorName: string; text: string },
+  note: { postId: string; authorName: string; authorRole?: 'client' | 'owner'; text: string },
 ): Promise<StoredNote | null> {
   if (!isShareId(id)) return null
 
@@ -375,6 +376,7 @@ export async function appendNote(
     id: randomBytes(9).toString('base64url'),
     postId: note.postId,
     authorName: note.authorName,
+    ...(note.authorRole ? { authorRole: note.authorRole } : {}),
     text: note.text,
     createdAt: new Date().toISOString(),
   }
@@ -604,12 +606,18 @@ export async function readOrgSlug(orgId: string): Promise<string | null> {
   return typeof rec?.slug === 'string' && rec.slug ? rec.slug : null
 }
 
-/** Resolve a custom backhalf to its canonical org shareId, or null if not a custom slug. */
-export async function resolveReviewSlug(token: string): Promise<string | null> {
+/** Resolve a custom backhalf to its full SlugRecord, or null if not a custom slug. */
+export async function resolveReviewSlugRecord(token: string): Promise<SlugRecord | null> {
   const slug = normalizeReviewSlug(token)
   if (!slug || !SLUG_RE.test(slug) || RESERVED_SLUGS.has(slug)) return null
   const rec = await loadJson<SlugRecord>(slugKey(slug)).catch(() => null)
-  return rec?.shareId && isShareId(rec.shareId) ? rec.shareId : null
+  return rec?.shareId && isShareId(rec.shareId) ? rec : null
+}
+
+/** Resolve a custom backhalf to its canonical org shareId, or null if not a custom slug. */
+export async function resolveReviewSlug(token: string): Promise<string | null> {
+  const rec = await resolveReviewSlugRecord(token)
+  return rec?.shareId ?? null
 }
 
 export async function setOrgSlug(

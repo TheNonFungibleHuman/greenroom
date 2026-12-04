@@ -13,7 +13,7 @@ assert.match(storeSrc, /status: 409/, 'setOrgSlug must return 409 when slug is c
 assert.match(storeSrc, /export async function resolveReviewSlug/, 'share-store must resolve custom slugs to canonical shareId')
 
 const reviewRoute = readFileSync(resolve(root, 'app/api/review/[token]/route.ts'), 'utf8')
-assert.ok((reviewRoute.match(/resolveReviewSlug\(rawToken\)/g) ?? []).length >= 2, 'review route GET and POST must resolve custom slugs')
+assert.ok((reviewRoute.match(/resolveReviewSlug(?:Record)?\(rawToken\)/g) ?? []).length >= 2, 'review route GET and POST must resolve custom slugs')
 
 const reviewPage = readFileSync(resolve(root, 'app/r/[token]/page.tsx'), 'utf8')
 assert.match(reviewPage, /resolveReviewSlug\(rawToken\)/, 'review page must resolve custom slugs')
