@@ -5,7 +5,6 @@ import {
   approvePost,
   isShareId,
   readApprovals,
-  readNotes,
   readOrgShare,
   readShare,
   resolveReviewSlug,
@@ -13,14 +12,14 @@ import {
   saveShare,
   shareIdForOrg,
 } from '@/lib/share-store'
-import { addNote, createDraftItem, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
+import { addNote, createDraftItem, promoteDraft } from '@/lib/writes'
 import { getSession } from '@/lib/session'
 import { loadOrgTokens } from '@/lib/token-store'
 import { readOrg } from '@/lib/data'
-import { readAccount } from '@/lib/accounts'
 import { addNotice, fireWebhook, noticeLine, readNotifySettings } from '@/lib/notifs'
-import { DEMO_SHARE_ID, addDemoNote, approveDemoPost, demoApproved, demoAudit, demoSharePayload, demoThreads } from '@/lib/demo-share'
-import { appendShareAuditEvent, readAuditForShare } from '@/lib/audit'
+import { DEMO_SHARE_ID, addDemoNote, approveDemoPost, demoApproved, demoSharePayload } from '@/lib/demo-share'
+import { appendShareAuditEvent } from '@/lib/audit'
+import { invalidateReviewThreadCache, loadReviewPayload } from '@/lib/review-loader'
 import { randomBytes } from 'crypto'
 
 export const runtime = 'nodejs'
@@ -61,8 +60,6 @@ function stableUuid(seed: string): string {
  * The thread is cached for a minute and dropped the moment this link writes something,
  * so the client still sees their own note the instant they leave it.
  */
-const threadCache = new Map<string, { at: number; threads: Record<string, ReviewNote[]>; owner?: string }>()
-const THREAD_TTL = 15 * 60_000
 const COMMENT_WINDOW_MS = 10 * 60_000
 const COMMENT_MAX_PER_WINDOW = 30
 const COMMENT_MAX_CHARS = 2000
@@ -108,236 +105,39 @@ async function liveOrg(): Promise<string | null> {
  */
 export async function GET(_req: Request, { params }: Ctx) {
   const { token: rawToken } = await params
-  const slugRecord = await resolveReviewSlugRecord(rawToken).catch(() => null)
-  const token = slugRecord?.shareId ?? rawToken
   const url = new URL(_req.url)
 
-  /**
-   * The demo address is not a stored share.
-   *
-   * It used to be handled after the store lookup, and `'demo'` fails every check the
-   * lookup makes — so the demo branch was unreachable and `/r/demo` answered 404.
-   * It is handled first now, exactly as `POST` does.
-   */
-  if (token === DEMO_SHARE_ID) {
-    if (url.searchParams.get('light') === '1') {
+  if (url.searchParams.get('light') === '1') {
+    if (rawToken === DEMO_SHARE_ID) {
       return NextResponse.json({ ts: demoSharePayload().ts ?? 0, approved: demoApproved(), demo: true })
     }
-    const payload = demoSharePayload()
-    return NextResponse.json({
-      ...payload,
-      owner: payload.ownerName ?? payload.orgName,
-      threads: demoThreads(),
-      approved: demoApproved(),
-      // The client's own half of the History tab: drafts, sends, notes and approvals.
-      audit: demoAudit(),
-    })
-  }
-
-  /**
-   * The cheap half.
-   *
-   * `?light=1` answers from Greenroom's own store: the share's version stamp and the
-   * posts already approved. No Buffer request, so it can be polled every few seconds —
-   * which is what makes a new post appear on the client's link immediately, and what
-   * makes the owner's "Approved" badge instant.
-   */
-  // One link per organisation, for life. A week-scoped link folded into it and sends the
-  // reader on, so every address already in somebody's inbox keeps working.
-  let share: SharePayload | null = await readOrgShare(token)
-  if (!share) {
-    const week = isShareId(token) ? await readShare(token) : readShareToken(token)
-    if (!week) {
-      // Valid custom review link whose organisation hasn't shared any posts yet:
-      // return a calm empty calendar instead of a broken-link 404.
-      if (slugRecord) {
-        const acct = await readAccount(slugRecord.orgId).catch(() => null)
-        if (url.searchParams.get('light') === '1') {
-          return NextResponse.json({ ts: 0, approved: [], demo: false })
-        }
-        return NextResponse.json({
-          orgName: acct?.orgName || 'Greenroom',
-          weekOffset: 0,
-          demo: false,
-          owner: acct?.orgName || undefined,
-          ts: 0,
-          posts: [],
-          threads: {},
-          audit: {},
-          approved: [],
-        })
-      }
+    const [slugRecord, directShare, directApproved] = await Promise.all([
+      resolveReviewSlugRecord(rawToken).catch(() => null),
+      isShareId(rawToken) ? readOrgShare(rawToken).catch(() => null) : Promise.resolve(null),
+      isShareId(rawToken) ? readApprovals(rawToken).catch(() => [] as string[]) : Promise.resolve([] as string[]),
+    ])
+    const token = slugRecord?.shareId ?? rawToken
+    const share =
+      (token === rawToken ? directShare : await readOrgShare(token).catch(() => null)) ??
+      (isShareId(token) ? await readShare(token).catch(() => null) : readShareToken(token))
+    if (!share) {
+      if (slugRecord) return NextResponse.json({ ts: 0, approved: [], demo: false })
       return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
     }
-    if (isShareId(token) && (week.orgId || week.orgName) && !week.demo) {
-      // Fold this week into the permanent link, then answer from there. The redirect
-      // stays inside /api so a fetch that follows it still receives JSON, not a page.
-      // Demo shares stay on their own 7-character address and never fold into a shared
-      // organisation record.
-      //
-      // Only when there is nothing to fold into: this is a GET, and once the migration
-      // has happened for this account it must be read-only — the same request repeated
-      // has to leave the store exactly as it found it. If the fold is refused, answer
-      // from the week we already have rather than redirecting to an object that does
-      // not exist — that redirect was how a stored demo share landed on a 404.
-      const permanentId = shareIdForOrg(week.orgId || week.orgName)
-      const already = await readOrgShare(permanentId).catch(() => null)
-      const folded = already ? true : await saveShare(week).catch(() => null)
-      if (folded) return NextResponse.redirect(new URL(`/api/review/${permanentId}`, url.origin))
-    }
-    share = week
+    const approved =
+      token === rawToken ? directApproved : isShareId(token) ? await readApprovals(token).catch(() => [] as string[]) : []
+    return NextResponse.json({ ts: share.ts, approved, demo: !!share.demo })
   }
-
-  if (url.searchParams.get('light') === '1') {
-    return NextResponse.json({
-      ts: share.ts,
-      approved: isShareId(token) ? await readApprovals(token) : [],
-      demo: !!share.demo,
-    })
-  }
-
-  const approvedIds = isShareId(token) ? await readApprovals(token) : []
-
-  /**
-   * What the client is allowed to see.
-   *
-   * Everything still ahead, plus anything already approved. A post whose time has passed
-   * and was never approved cannot be scheduled any more, so showing it would only invite
-   * a click that does nothing.
-   */
-  const now = Date.now()
-  share = {
-    ...share,
-    posts: share.posts.filter(
-      (p) => Date.parse(p.dueAt) >= now || approvedIds.includes(p.id),
-    ),
-  }
-
-  const threads: Record<string, ReviewNote[]> = {}
-  let owner: string | undefined
-
-  // Notes live in our store as well as in Buffer, so the store says which posts even
-  // have a conversation. One link now carries months of posts; reading a Buffer thread
-  // for every one of them would be dozens of requests out of a 525-a-day budget, and
-  // most posts have none.
-  const storedNotes: Record<string, ReviewNote[]> = isShareId(token)
-    ? await readNotes(token).catch(() => ({}) as Record<string, ReviewNote[]>)
-    : {}
-  const withNotes = new Set(Object.keys(storedNotes))
 
   const syncBuffer = url.searchParams.get('sync') === '1'
-  const cached = threadCache.get(token)
-  const usingCache = !syncBuffer && !!cached && Date.now() - cached.at < THREAD_TTL
-
-  if (!share.demo && usingCache) {
-    Object.assign(threads, cached!.threads)
-    owner = cached!.owner
-  } else if (!share.demo && syncBuffer) {
-    // Only hit Buffer's collaborationNotes API when an explicit ?sync=1 is requested.
-    // Default loads serve directly from Greenroom's own store (0 Buffer quota spent).
-    await Promise.all(
-      share.posts
-        .filter((p) => p.contentItemId && withNotes.has(p.id))
-        .map(async (p) => {
-          try {
-            threads[p.id] = await listNotes(p.contentItemId!, share.orgId)
-          } catch {
-            threads[p.id] = []
-          }
-        }),
-    )
-    owner = share.ownerName || undefined
-  } else if (!share.demo) {
-    owner = share.ownerName || undefined
+  const loaded = await loadReviewPayload(rawToken, { syncBuffer })
+  if (loaded.kind === 'not_found') {
+    return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
   }
-
-  // Notes written before the framing was removed read `Client note · Client — “…”` with a
-  // `Re: “…”` line under it. The framing was ours; the words were theirs. Strip it so the
-  // client sees their own sentence on every surface, including notes written under the
-  // old scheme.
-  const verbatim = (text: string) => {
-    const framed = text
-      .trim()
-      .match(/^Client note · .{1,60}? — [“"]([\s\S]*?)[”"]\s*(?:\nRe:\s*[“"][\s\S]*?[”"])?\s*$/)
-    return framed ? framed[1].trim() : text.trim()
+  if (loaded.kind === 'redirect') {
+    return NextResponse.redirect(new URL(`/api/review/${loaded.permanentId}`, url.origin))
   }
-
-  for (const key of Object.keys(threads)) {
-    threads[key] = threads[key].map((n) => ({ ...n, text: verbatim(n.text) }))
-  }
-
-  // Notes left through this link are stored as well as pushed to Buffer, so they
-  // survive in the demo and give the owner's week a way to know a note exists
-  // without polling Buffer once per post.
-  //
-  // In live mode that means the same note comes back twice — once from Buffer, once
-  // from the store — so the stored copy is dropped when Buffer already has it. Buffer
-  // prefixes a note with its author, so a suffix match is what lines the two up.
-  if (isShareId(token)) {
-    const stored = storedNotes
-    const norm = (s: string) =>
-      s
-        .toLowerCase()
-        .replace(/^[^:]{1,40}:\s*/, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-
-    for (const [postId, list] of Object.entries(stored)) {
-      // The two copies now carry the same words, but an older mirrored note still has
-      // its framing. Compare by containment in both directions so neither duplicates.
-      const existing = (threads[postId] ?? []).map((n) => norm(n.text))
-      const fresh = list
-        .filter((n) => {
-          const mine = norm(n.text)
-          if (!mine) return true
-          return !existing.some((theirs) => theirs === mine || theirs.includes(mine) || mine.includes(theirs))
-        })
-        .map((n) => ({
-          id: n.id,
-          text: verbatim(n.text),
-          authorName: n.authorName,
-          ...(n.authorRole ? { authorRole: n.authorRole } : {}),
-          createdAt: n.createdAt,
-        }))
-      threads[postId] = [...(threads[postId] ?? []), ...fresh]
-    }
-  }
-
-  // Oldest first, so a conversation reads in the order it happened.
-  for (const key of Object.keys(threads)) {
-    threads[key].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
-  }
-
-  if (!share.demo && !usingCache) {
-    threadCache.set(token, { at: Date.now(), threads, owner })
-  }
-
-  // The client's half of the History tab. Events done through the link are filed
-  // against the share, and filtered to its posts so one client cannot read another
-  // calendar's history.
-  const auditId = share.demo ? token : (share.orgId || share.orgName) ? shareIdForOrg(share.orgId || share.orgName) : token
-  // An owner previewing their own link sees their half too; an anonymous client has
-  // no organisation to merge and reads only the share's log.
-  const viewer = await getSession().catch(() => ({}) as Awaited<ReturnType<typeof getSession>>)
-  const viewerOrgId = viewer.mode === 'real' ? viewer.orgId : undefined
-  const audit = await readAuditForShare(auditId, share.posts.map((p) => p.id), {
-    orgId: viewerOrgId,
-    demo: Boolean(share.demo),
-  })
-
-  return NextResponse.json({
-    orgName: share.orgName,
-    weekOffset: share.weekOffset,
-    demo: Boolean(share.demo),
-    owner: owner ?? share.ownerName ?? share.orgName,
-    /** The version the page is showing, so a light poll can tell when to re-read. */
-    ts: share.ts,
-    posts: share.posts,
-    threads,
-    audit,
-    // Without this the client's approval never reached the person waiting for it.
-    approved: isShareId(token) ? await readApprovals(token) : [],
-  })
+  return NextResponse.json(loaded.data)
 }
 
 /**
@@ -495,7 +295,7 @@ async function handlePost(req: Request, { params }: Ctx) {
     if (isShareId(token)) {
       await appendNote(storeId, { postId: post.id, authorName: label, authorRole: 'client', text })
       // The cached thread predates this note; drop it so the next read is the truth.
-      threadCache.delete(storeId)
+      invalidateReviewThreadCache(storeId)
     }
 
     // The client's history entry belongs to the share, not to Buffer. It is written
@@ -597,7 +397,7 @@ async function handlePost(req: Request, { params }: Ctx) {
     const stored = isShareId(storeId)
       ? await appendNote(storeId, { postId: post.id, authorName: label, authorRole: 'owner', text })
       : null
-    if (isShareId(storeId)) threadCache.delete(storeId)
+    if (isShareId(storeId)) invalidateReviewThreadCache(storeId)
 
     await appendShareAuditEvent(storeId, {
       postId: post.id,
@@ -630,7 +430,7 @@ async function handlePost(req: Request, { params }: Ctx) {
     // simulated, but the client still approved and the owner still has to be told.
     if (isShareId(token)) {
       await approvePost(storeId, post.id)
-      threadCache.delete(storeId)
+      invalidateReviewThreadCache(storeId)
     }
 
     // Approval is the event the whole product promises, so it is recorded here even

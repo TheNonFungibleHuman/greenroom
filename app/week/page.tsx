@@ -556,6 +556,7 @@ export default function Week() {
   }, [brand, shareId])
 
   useEffect(() => {
+    if (!brand) return
     let id = shareId
     if (!id) {
       try {
@@ -565,7 +566,10 @@ export default function Week() {
       }
     }
     if (!id) return
-    if (!shareId) setShareId(id)
+    if (!shareId) {
+      setShareId(id)
+      return
+    }
 
     let cancelled = false
 
@@ -617,7 +621,7 @@ export default function Week() {
       window.clearInterval(slow)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [shareId])
+  }, [brand, shareId])
 
   useEffect(() => {
     if (promotingRef.current || approved.size === 0) return

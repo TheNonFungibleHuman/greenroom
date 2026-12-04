@@ -164,10 +164,10 @@ function StatusGlyph({ status }: { status: PostStatus }) {
  * schedule or month grid on the left, and a persistent 432px broadcast inspector on
  * the right with Preview, Notes, and real per-post History tabs.
  */
-export default function ReviewClient({ token }: { token: string }) {
-  const [data, setData] = useState<Data | null>(null)
+export default function ReviewClient({ token, initialData }: { token: string; initialData?: Data }) {
+  const [data, setData] = useState<Data | null>(() => initialData ?? null)
   const [error, setError] = useState<string | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(() => initialData?.posts[0]?.id ?? null)
   const [view, setView] = useState<ViewMode>('list')
   const [activeTab, setActiveTab] = useState<InspectorTab>('preview')
   const [note, setNote] = useState('')
@@ -177,17 +177,25 @@ export default function ReviewClient({ token }: { token: string }) {
   const [busyAction, setBusyAction] = useState<'comment' | 'approve' | null>(null)
   const busy = busyAction !== null
   const [tourOpen, setTourOpen] = useState(false)
-  const [cursor, setCursor] = useState(() => new Date())
+  const [cursor, setCursor] = useState(() => {
+    if (initialData && initialData.posts.length > 0) {
+      const upcoming = initialData.posts.find((p) => Date.parse(p.dueAt) >= Date.now()) ?? initialData.posts[0]
+      return new Date(upcoming.dueAt)
+    }
+    return new Date()
+  })
   const [calDirection, setCalDirection] = useState<-1 | 0 | 1>(0)
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null)
 
   const approvedKey = `gr-approved-${token}`
   const [approved, setApproved] = useState<Set<string>>(() => {
+    const initial = initialData?.approved ?? []
     try {
       const raw = localStorage.getItem(approvedKey)
-      return new Set(raw ? (JSON.parse(raw) as string[]) : [])
+      const local = raw ? (JSON.parse(raw) as string[]) : []
+      return new Set<string>([...local, ...initial])
     } catch {
-      return new Set()
+      return new Set<string>(initial)
     }
   })
 
@@ -198,8 +206,9 @@ export default function ReviewClient({ token }: { token: string }) {
     notes: null,
     history: null,
   })
-  const dataRef = useRef<Data | null>(null)
-  const cursorPinnedRef = useRef(false)
+  const dataRef = useRef<Data | null>(initialData ?? null)
+  const cursorPinnedRef = useRef(Boolean(initialData && initialData.posts.length > 0))
+  const hydratedRef = useRef(Boolean(initialData))
   const tourCheckedRef = useRef(false)
 
   useEffect(() => {
@@ -275,6 +284,10 @@ export default function ReviewClient({ token }: { token: string }) {
   }, [token, approvedKey])
 
   useEffect(() => {
+    if (hydratedRef.current) {
+      hydratedRef.current = false
+      return
+    }
     load().catch(() => setError('This link did not open. Check the address and try again.'))
   }, [load])
 
