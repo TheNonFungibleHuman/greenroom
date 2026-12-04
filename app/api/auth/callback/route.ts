@@ -2,6 +2,7 @@
 import { cookies } from 'next/headers'
 import { getSession, patchSession } from '@/lib/session'
 import { lookupAccount, rememberAccount } from '@/lib/accounts'
+import { saveOrgTokens } from '@/lib/token-store'
 import { readOrg } from '@/lib/data'
 
 export const runtime = 'nodejs'
@@ -184,7 +185,14 @@ export async function GET(req: Request) {
     // `session.orgId` to decide whether this request may touch the real account, and it
     // was never being set — so a client's note or approval was quietly downgraded to
     // "simulated" on an account that was fully connected.
-    if (orgId) await patchSession({ orgId })
+    if (orgId) {
+      await patchSession({ orgId, ...(orgName ? { orgName } : {}) })
+      await saveOrgTokens(orgId, {
+        access: tokens.access_token,
+        refresh: tokens.refresh_token,
+        expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000 - 60_000,
+      }).catch(() => false)
+    }
     // A returning account lands on the calendar. It has already read its own
     // description, chosen its pillars and set its schedule, so sending it back through
     // /reading and /voice would be asking it to do all of that again. A new sign up

@@ -19,6 +19,8 @@ export type SharedPost = {
 export type SharePayload = {
   v: 1
   demo?: boolean
+  /** Canonical Buffer organisation id — prevents cross-tenant collisions when two orgs share a name. */
+  orgId?: string
   orgName: string
   /** The freelancer who shared it — a person, not the brand. */
   ownerName?: string

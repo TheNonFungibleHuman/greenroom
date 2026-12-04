@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic'
 export async function GET() {
   try {
     const brand = await loadBrand()
-    const shareId = brand.mode === 'real' && brand.orgName ? shareIdForOrg(brand.orgName) : null
+    const shareId = brand.mode === 'real' && (brand.orgId || brand.orgName) ? shareIdForOrg(brand.orgId || brand.orgName) : null
     return NextResponse.json({ ...brand, shareId })
   } catch (err) {
     if (err instanceof BufferError) {

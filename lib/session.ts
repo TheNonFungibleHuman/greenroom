@@ -4,18 +4,23 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'crypt
 const COOKIE = 'gr_session'
 const MAX_AGE = 60 * 60 * 24 * 30
 
+export type SessionTokens = { access: string; refresh?: string; expiresAt: number }
+
 export type Session = {
   mode?: 'demo' | 'real'
   accountType?: 'personal' | 'client'
   /** Whether the person arrived through sign up or sign in. */
   intent?: 'signup' | 'signin'
   oauth?: { verifier: string; state: string }
-  tokens?: { access: string; refresh?: string; expiresAt: number }
+  tokens?: SessionTokens
   orgId?: string
   orgName?: string
   channels?: Array<{ id: string; name: string; service: string; descriptor?: string }>
   readAt?: number
 }
+
+let cachedSecret: string | null = null
+let cachedKey: Buffer | null = null
 
 function key(): Buffer {
   const secret = process.env.SESSION_SECRET
@@ -24,19 +29,23 @@ function key(): Buffer {
     // anyone forge a session, and this product holds a Buffer token.
     throw new Error('SESSION_SECRET is not set')
   }
-  return scryptSync(secret, 'greenroom-session', 32)
+  if (cachedKey && cachedSecret === secret) return cachedKey
+  cachedKey = scryptSync(secret, 'greenroom-session', 32)
+  cachedSecret = secret
+  return cachedKey
 }
 
-function encrypt(data: unknown): string {
+export function encryptPayload(data: unknown): string {
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', key(), iv)
   const body = Buffer.concat([cipher.update(JSON.stringify(data), 'utf8'), cipher.final()])
   return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url')
 }
 
-function decrypt<T>(blob: string): T | null {
+export function decryptPayload<T>(blob: string): T | null {
   try {
     const buf = Buffer.from(blob, 'base64url')
+    if (buf.length < 29) return null
     const decipher = createDecipheriv('aes-256-gcm', key(), buf.subarray(0, 12))
     decipher.setAuthTag(buf.subarray(12, 28))
     const json = Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString('utf8')
@@ -50,12 +59,12 @@ export async function getSession(): Promise<Session> {
   const store = await cookies()
   const raw = store.get(COOKIE)?.value
   if (!raw) return {}
-  return decrypt<Session>(raw) ?? {}
+  return decryptPayload<Session>(raw) ?? {}
 }
 
 export async function setSession(next: Session): Promise<void> {
   const store = await cookies()
-  store.set(COOKIE, encrypt(next), {
+  store.set(COOKIE, encryptPayload(next), {
     httpOnly: true,
     secure: true,
     sameSite: 'lax',

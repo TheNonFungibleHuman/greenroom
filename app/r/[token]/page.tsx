@@ -19,12 +19,12 @@ export default async function ReviewPage({ params }: { params: Promise<{ token: 
   const permanent = await readOrgShare(token).catch(() => null)
   if (!permanent && isShareId(token)) {
     const week = (await readShare(token).catch(() => null)) ?? readShareToken(token)
-    if (week?.orgName && !week.demo) {
+    if ((week?.orgId || week?.orgName) && !week.demo) {
       // Fold the week into the permanent link before forwarding. Demo shares stay on
       // their own 7-character link so they never write or redirect onto a shared
       // organisation record. If the fold is refused, stay on this address instead: a
       // share that opens beats a redirect to nothing.
-      const permanentId = shareIdForOrg(week.orgName)
+      const permanentId = shareIdForOrg(week.orgId || week.orgName)
       const already = await readOrgShare(permanentId).catch(() => null)
       const folded = already ? true : await saveShare(week).catch(() => null)
       if (folded) redirect(`/r/${permanentId}`)

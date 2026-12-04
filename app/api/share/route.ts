@@ -45,6 +45,7 @@ export async function POST(req: Request) {
     const payload: SharePayload = {
       v: 1,
       demo: brand.mode === 'demo',
+      orgId: brand.mode === 'real' ? brand.orgId : undefined,
       orgName: brand.orgName,
       ownerName: body.ownerName?.trim() || brand.ownerName,
       weekOffset: body.weekOffset ?? 0,
@@ -97,7 +98,7 @@ export async function POST(req: Request) {
     if (id) {
       // One link per organisation, for life. The week's own record is written so the
       // merge knows what this week contains; the address handed back is the permanent one.
-      const orgId = shareIdForOrg(brand.orgName)
+      const orgId = shareIdForOrg(brand.orgId || brand.orgName)
       const actor = payload.ownerName ?? brand.ownerName ?? payload.orgName
       const existing = await readAuditForShare(
         orgId,

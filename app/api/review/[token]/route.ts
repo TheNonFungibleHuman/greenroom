@@ -13,6 +13,7 @@ import {
 } from '@/lib/share-store'
 import { addNote, createDraftItem, listNotes, promoteDraft, type ReviewNote } from '@/lib/writes'
 import { getSession } from '@/lib/session'
+import { loadOrgTokens } from '@/lib/token-store'
 import { readOrg } from '@/lib/data'
 import { addNotice, fireWebhook, noticeLine, readNotifySettings } from '@/lib/notifs'
 import { DEMO_SHARE_ID, addDemoNote, approveDemoPost, demoApproved, demoAudit, demoSharePayload, demoThreads } from '@/lib/demo-share'
@@ -126,7 +127,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   if (!share) {
     const week = isShareId(token) ? await readShare(token) : readShareToken(token)
     if (!week) return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
-    if (isShareId(token) && week.orgName && !week.demo) {
+    if (isShareId(token) && (week.orgId || week.orgName) && !week.demo) {
       // Fold this week into the permanent link, then answer from there. The redirect
       // stays inside /api so a fetch that follows it still receives JSON, not a page.
       // Demo shares stay on their own 7-character address and never fold into a shared
@@ -137,7 +138,7 @@ export async function GET(_req: Request, { params }: Ctx) {
       // has to leave the store exactly as it found it. If the fold is refused, answer
       // from the week we already have rather than redirecting to an object that does
       // not exist — that redirect was how a stored demo share landed on a 404.
-      const permanentId = shareIdForOrg(week.orgName)
+      const permanentId = shareIdForOrg(week.orgId || week.orgName)
       const already = await readOrgShare(permanentId).catch(() => null)
       const folded = already ? true : await saveShare(week).catch(() => null)
       if (folded) return NextResponse.redirect(new URL(`/api/review/${permanentId}`, url.origin))
@@ -194,7 +195,7 @@ export async function GET(_req: Request, { params }: Ctx) {
         .filter((p) => p.contentItemId && withNotes.has(p.id))
         .map(async (p) => {
           try {
-            threads[p.id] = await listNotes(p.contentItemId!)
+            threads[p.id] = await listNotes(p.contentItemId!, share.orgId)
           } catch {
             threads[p.id] = []
           }
@@ -270,7 +271,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   // The client's half of the History tab. Events done through the link are filed
   // against the share, and filtered to its posts so one client cannot read another
   // calendar's history.
-  const auditId = share.demo ? token : share.orgName ? shareIdForOrg(share.orgName) : token
+  const auditId = share.demo ? token : (share.orgId || share.orgName) ? shareIdForOrg(share.orgId || share.orgName) : token
   // An owner previewing their own link sees their half too; an anonymous client has
   // no organisation to merge and reads only the share's log.
   const viewer = await getSession().catch(() => ({}) as Awaited<ReturnType<typeof getSession>>)
@@ -375,8 +376,8 @@ async function handlePost(req: Request, { params }: Ctx) {
     ? token
     : orgShare
       ? token
-      : share.orgName
-        ? shareIdForOrg(share.orgName)
+      : (share.orgId || share.orgName)
+        ? shareIdForOrg(share.orgId || share.orgName)
         : token
   if (!share) {
     return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
@@ -386,7 +387,7 @@ async function handlePost(req: Request, { params }: Ctx) {
   if (!post) return NextResponse.json({ error: 'That post is not part of this link.' }, { status: 404 })
 
   /** Create the Buffer content item for a shared post that has never been sent. */
-  async function ensureItem(orgId: string, item: SharedPost): Promise<string | null> {
+  async function ensureItem(orgId: string, item: SharedPost, headless: boolean): Promise<string | null> {
     if (item.contentItemId) return item.contentItemId
     const made = await createDraftItem({
       organizationId: orgId,
@@ -395,6 +396,7 @@ async function handlePost(req: Request, { params }: Ctx) {
       targetDate: item.dueAt,
       imageUrl: item.imageUrl,
       correlationId: stableUuid(`${token}:${item.id}`),
+      headless,
     })
     return made.ok ? made.value.id : null
   }
@@ -407,7 +409,7 @@ async function handlePost(req: Request, { params }: Ctx) {
    * found" and the note or approval goes nowhere. Rebuilding once turns a dead end into
    * a post that schedules.
    */
-  async function recreateItem(orgId: string, item: SharedPost): Promise<string | null> {
+  async function recreateItem(orgId: string, item: SharedPost, headless: boolean): Promise<string | null> {
     const made = await createDraftItem({
       organizationId: orgId,
       text: item.text,
@@ -416,6 +418,7 @@ async function handlePost(req: Request, { params }: Ctx) {
       imageUrl: item.imageUrl,
       // A fresh id on purpose: the old one is what Buffer no longer recognises.
       correlationId: randomBytes(12).toString('hex'),
+      headless,
     })
     return made.ok ? made.value.id : null
   }
@@ -447,53 +450,15 @@ async function handlePost(req: Request, { params }: Ctx) {
       detail: text,
     }).catch(() => null)
 
-    const orgId = await liveOrg()
-    if (!orgId) {
-      return NextResponse.json({ ok: true, simulated: true, stored: true, mentioned: share.orgName })
+    const sessionOrgId = await liveOrg()
+    const orgId = share.orgId || sessionOrgId
+    if (!orgId || share.demo) {
+      return NextResponse.json({ ok: true, simulated: Boolean(share.demo), stored: true, mentioned: share.orgName })
     }
 
-    let itemId = await ensureItem(orgId, post)
-    if (!itemId) {
-      return NextResponse.json(
-        { ok: true, stored: true, simulated: false, message: 'Saved here, but Buffer would not take a draft for it.' },
-        { status: 200 },
-      )
-    }
-
-    // Their words, only.
-    //
-    // This used to be framed as `Client note · Client — "…"` with a `Re: "…"` line
-    // quoting the post, because Buffer shows the author as the owner and the framing made
-    // the provenance obvious. But the client then saw that machinery on their own screen,
-    // and Buffer had already told them they were looking at a note either way. What they
-    // wrote is the note.
-    let res: Awaited<ReturnType<typeof addNote>>
+    // Notify the owner immediately in Greenroom (and webhook) regardless of whether
+    // the anonymous client has a Buffer session cookie.
     try {
-      res = await addNote({ contentItemId: itemId, text })
-      // Same dead end as approval: a note on a content item Buffer has forgotten.
-      if (!res.ok && gone(res.message)) {
-        const rebuilt = await recreateItem(orgId, post)
-        if (rebuilt) {
-          itemId = rebuilt
-          res = await addNote({ contentItemId: rebuilt, text })
-        }
-      }
-    } catch (e) {
-      // Stored above already, so nothing is lost — say so rather than returning a bare 500.
-      return NextResponse.json(
-        {
-          ok: true,
-          stored: true,
-          simulated: false,
-          message: `Saved here, but Buffer did not take it: ${(e as Error).message}`,
-        },
-        { status: 200 },
-      )
-    }
-
-    if (res.ok) {
-      // The alert comes from Greenroom, not Buffer: the note is authored by the owner
-      // and mentions the owner, so Buffer has nobody to notify.
       const notice = await addNotice(orgId, {
         kind: 'note',
         text,
@@ -507,6 +472,43 @@ async function handlePost(req: Request, { params }: Ctx) {
       if (settings.enabled && settings.webhookUrl) {
         await fireWebhook(settings.webhookUrl, noticeLine(notice))
       }
+    } catch {
+      /* notification failures must not block saving the client's note */
+    }
+
+    const headless = !sessionOrgId && Boolean(await loadOrgTokens(orgId))
+    if (!sessionOrgId && !headless) {
+      return NextResponse.json({ ok: true, stored: true, simulated: false, mentioned: share.orgName })
+    }
+
+    let itemId = await ensureItem(orgId, post, headless)
+    if (!itemId) {
+      return NextResponse.json(
+        { ok: true, stored: true, simulated: false, message: 'Saved here, but Buffer would not take a draft for it.' },
+        { status: 200 },
+      )
+    }
+
+    let res: Awaited<ReturnType<typeof addNote>>
+    try {
+      res = await addNote({ contentItemId: itemId, text, ...(headless ? { orgId } : {}) })
+      if (!res.ok && gone(res.message)) {
+        const rebuilt = await recreateItem(orgId, post, headless)
+        if (rebuilt) {
+          itemId = rebuilt
+          res = await addNote({ contentItemId: rebuilt, text, ...(headless ? { orgId } : {}) })
+        }
+      }
+    } catch (e) {
+      return NextResponse.json(
+        {
+          ok: true,
+          stored: true,
+          simulated: false,
+          message: `Saved here, but Buffer did not take it: ${(e as Error).message}`,
+        },
+        { status: 200 },
+      )
     }
 
     return NextResponse.json(
@@ -537,13 +539,23 @@ async function handlePost(req: Request, { params }: Ctx) {
       actorRole: 'client',
     }).catch(() => null)
 
-    const orgId = await liveOrg()
+    const sessionOrgId = await liveOrg()
+    const orgId = share.orgId || sessionOrgId
+    if (share.demo) {
+      return NextResponse.json({ ok: true, approved: true, simulated: true, scheduled: true })
+    }
     if (!orgId) {
-      return NextResponse.json({ ok: true, simulated: true, scheduled: true })
+      return NextResponse.json({
+        ok: true,
+        approved: true,
+        simulated: false,
+        scheduled: false,
+        message: 'Approved. Waiting for the owner to schedule this in Buffer.',
+      })
     }
 
-    // Approval is the moment worth telling the owner about: the post is now cleared,
-    // not merely sent. Same channel as a note, so both kinds arrive in one place.
+    // Approval is the moment worth telling the owner about: always record the bell
+    // notice and fire the webhook even when the client has no Buffer session cookie.
     try {
       const notice = await addNotice(orgId, {
         kind: 'approved',
@@ -562,27 +574,53 @@ async function handlePost(req: Request, { params }: Ctx) {
       /* the approval itself must not fail because a notice could not be written */
     }
 
-    // Approved is approved. Scheduling is a second step, and if Buffer will not take it
-    // right now the client's click still happened — reporting that as a failed request
-    // told them their approval did nothing, which is not true and makes them click again.
+    const headless = !sessionOrgId && Boolean(await loadOrgTokens(orgId))
+    if (!sessionOrgId && !headless) {
+      return NextResponse.json({
+        ok: true,
+        approved: true,
+        simulated: false,
+        scheduled: false,
+        message: 'Approved and owner notified. Waiting for Buffer connection to schedule.',
+      })
+    }
+
     let itemId: string | null = null
     let res: Awaited<ReturnType<typeof promoteDraft>> | null = null
     try {
-      itemId = await ensureItem(orgId, post)
+      itemId = await ensureItem(orgId, post, headless)
       if (itemId) {
         res = await promoteDraft({
           contentItemId: itemId,
-          posts: [{ channelId: post.channelId, text: post.text, dueAt: post.dueAt }],
+          ...(headless ? { orgId } : {}),
+          posts: [
+            {
+              channelId: post.channelId,
+              text: post.text,
+              dueAt: post.dueAt,
+              imageUrl: post.imageUrl,
+              service: post.service,
+            },
+          ],
         })
       }
       // The remembered content item can be gone. Build a new one and try once more.
       if (res && !res.ok && gone(res.message)) {
-        const rebuilt = await recreateItem(orgId, post)
+        const rebuilt = await recreateItem(orgId, post, headless)
         if (rebuilt) {
           itemId = rebuilt
           res = await promoteDraft({
             contentItemId: rebuilt,
-            posts: [{ channelId: post.channelId, text: post.text, dueAt: post.dueAt }],
+            ...(headless ? { orgId } : {}),
+            posts: [
+              {
+                channelId: post.channelId,
+                text: post.text,
+                dueAt: post.dueAt,
+                imageUrl: post.imageUrl,
+                service: post.service,
+              },
+            ],
           })
         }
       }

@@ -129,7 +129,7 @@ export async function saveShareAs(id: string, payload: SharePayload): Promise<bo
   return putJson(`shares/${id}.json`, payload)
 }
 export async function saveShare(payload: SharePayload): Promise<string | null> {
-  const id = shareIdFor(payload.orgName, payload.weekOffset)
+  const id = shareIdFor(payload.orgId || payload.orgName, payload.weekOffset)
   // The week's own record is still written: it is how the week knows what it shares, and
   // it is the source for the organisation-wide merge below.
   const ok = await writeShare(id, payload)
@@ -181,7 +181,7 @@ function weekStart(offset: number): number {
  * week also takes it off the link. Everything older than twelve weeks is dropped.
  */
 async function mergeOrgShare(payload: SharePayload): Promise<boolean> {
-  const orgId = shareIdForOrg(payload.orgName)
+  const orgId = shareIdForOrg(payload.orgId || payload.orgName)
   const existing = await loadJson<SharePayload>(orgKey(orgId)).catch(() => null)
 
   const start = weekStart(payload.weekOffset)
@@ -243,9 +243,9 @@ export async function readNotes(id: string): Promise<NotesByPost> {
 
   if (r2Enabled()) {
     const keys = await r2List(`notes/${id}/`)
+    const raws = await Promise.all(keys.map((k) => r2Get(k)))
     const byPost: NotesByPost = {}
-    for (const key of keys) {
-      const raw = await r2Get(key)
+    for (const raw of raws) {
       if (!raw) continue
       try {
         const n = JSON.parse(raw) as StoredNote
