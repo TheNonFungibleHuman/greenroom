@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from 'crypto'
 import type { SharePayload } from './review'
 import { kvDel, kvEnabled, kvGetJson, kvHGetAll, kvHSet, kvSetJson } from './kv'
 import { r2Delete, r2Enabled, r2Get, r2List, r2Put } from './r2'
+import { partsIn, zonedInstant } from './tz'
 
 const TOKEN = () => process.env.BLOB_READ_WRITE_TOKEN
 const BASE = 'https://blob.vercel-storage.com'
@@ -165,27 +166,53 @@ const orgKey = (orgId: string) => `shares/org-${orgId}.json`
 /** Posts older than this fall off the link; the app still holds them. */
 const TWELVE_WEEKS = 12 * 7 * 86_400_000
 
-/** The Monday 00:00 UTC a week offset begins at. */
-function weekStart(offset: number): number {
-  const now = new Date()
+/** The Monday 00:00 instant (in the org's IANA timezone, or UTC fallback) a week offset begins at. */
+export function weekStart(offset: number, timezone?: string, now: Date = new Date()): number {
+  if (timezone) {
+    try {
+      const local = partsIn(timezone, now)
+      const mondayDay = local.day - local.weekday + offset * 7
+      return zonedInstant(timezone, local.year, local.monthIndex, mondayDay, 0, 0).getTime()
+    } catch {
+      /* invalid IANA zone falls back to UTC */
+    }
+  }
   const dow = (now.getUTCDay() + 6) % 7
   const monday =
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - dow * 86_400_000
   return monday + offset * 7 * 86_400_000
 }
 
+const mergeQueues = new Map<string, Promise<unknown>>()
+
+function serialMerge<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const previous = mergeQueues.get(key) ?? Promise.resolve()
+  const run = previous.then(work, work)
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  mergeQueues.set(key, tail)
+  void tail.then(() => {
+    if (mergeQueues.get(key) === tail) mergeQueues.delete(key)
+  })
+  return run
+}
+
 /**
- * Fold one week into the organisation's link.
+ * Fold one week into the organisation's link (serialized per org in-process).
  *
  * The week's own range is replaced rather than merged by id, so deleting a post from the
  * week also takes it off the link. Everything older than twelve weeks is dropped.
  */
 async function mergeOrgShare(payload: SharePayload): Promise<boolean> {
   const orgId = shareIdForOrg(payload.orgId || payload.orgName)
-  const existing = await loadJson<SharePayload>(orgKey(orgId)).catch(() => null)
+  return serialMerge(orgId, async () => {
+    const existing = await loadJson<SharePayload>(orgKey(orgId)).catch(() => null)
 
-  const start = weekStart(payload.weekOffset)
-  const end = start + 7 * 86_400_000
+    const tz = payload.timezone || existing?.timezone
+    const start = weekStart(payload.weekOffset, tz)
+    const end = weekStart(payload.weekOffset + 1, tz)
   const kept = (existing?.posts ?? []).filter((p) => {
     const at = Date.parse(p.dueAt)
     return !(at >= start && at < end)
@@ -196,11 +223,12 @@ async function mergeOrgShare(payload: SharePayload): Promise<boolean> {
     .filter((p) => Date.parse(p.dueAt) >= cutoff)
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
 
-  return storeJson(orgKey(orgId), {
-    ...payload,
-    weekOffset: 0,
-    posts,
-    ts: Date.now(),
+    return storeJson(orgKey(orgId), {
+      ...payload,
+      weekOffset: 0,
+      posts,
+      ts: Date.now(),
+    })
   })
 }
 

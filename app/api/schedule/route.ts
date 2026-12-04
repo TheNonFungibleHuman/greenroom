@@ -141,7 +141,7 @@ export async function POST(req: Request) {
           targetDate: d.dueAt,
           imageUrl: d.imageUrl,
           // Idempotent per draft id, so a retry cannot duplicate the item.
-          correlationId: stableUuid(d.id),
+          correlationId: stableUuid(`${brand.orgId}:${d.id}`),
         }).catch((e: unknown) => {
           // A thrown error here is the interesting kind — a rate limit or a connection
           // problem — and it used to escape the whole request, so the caller only saw
@@ -211,19 +211,37 @@ export async function POST(req: Request) {
         continue
       }
 
-      const promoted = await promoteDraft({
-        contentItemId: it.contentItemId,
-        posts: [
-          {
-            channelId: it.channelId,
-            text: it.text,
-            dueAt: it.dueAt,
-            imageUrl: it.imageUrl,
-            thread: it.thread,
-            service: it.service,
-          },
-        ],
-      })
+      let promoted: Awaited<ReturnType<typeof promoteDraft>>
+      try {
+        promoted = await promoteDraft({
+          contentItemId: it.contentItemId,
+          posts: [
+            {
+              channelId: it.channelId,
+              text: it.text,
+              dueAt: it.dueAt,
+              imageUrl: it.imageUrl,
+              thread: it.thread,
+              service: it.service,
+            },
+          ],
+        })
+      } catch (e: unknown) {
+        // Transport, auth, or rate-limit failure: never fall back to un-idempotent
+        // createPostDirect (which risks duplicate posts if Buffer already processed it),
+        // and preserve any items already scheduled earlier in this batch.
+        const err = e as BufferError
+        results.push({
+          draftId: it.draftId,
+          contentItemId: it.contentItemId,
+          scheduled: false,
+          via: 'content-item',
+          message: err?.message ?? 'Buffer could not schedule this post.',
+          ...(err?.retryAt ? { retryAt: err.retryAt } : {}),
+        })
+        if (err?.retryAt || err?.code === 'TOKEN_EXPIRED' || err?.code === 'UNAUTHORIZED') break
+        continue
+      }
 
       if (promoted.ok) {
         results.push({
@@ -237,16 +255,32 @@ export async function POST(req: Request) {
         continue
       }
 
-      // The content-item path is experimental. If it fails, fall back to the
-      // stable single-post mutation and say which path actually ran.
-      const direct = await createPostDirect({
-        channelId: it.channelId,
-        text: it.text,
-        dueAt: it.dueAt,
-        imageUrl: it.imageUrl,
-        thread: it.thread,
-        service: it.service,
-      })
+      // Only fall back to createPostDirect when Buffer explicitly rejected the
+      // experimental promote mutation with a GraphQL MutationError (no post created).
+      let direct: Awaited<ReturnType<typeof createPostDirect>>
+      try {
+        direct = await createPostDirect({
+          channelId: it.channelId,
+          text: it.text,
+          dueAt: it.dueAt,
+          imageUrl: it.imageUrl,
+          thread: it.thread,
+          service: it.service,
+        })
+      } catch (e: unknown) {
+        const err = e as BufferError
+        results.push({
+          draftId: it.draftId,
+          contentItemId: it.contentItemId,
+          scheduled: false,
+          via: 'content-item',
+          message: `${promoted.message} / ${err?.message ?? 'Buffer rejected the fallback post.'}`,
+          ...(err?.retryAt ? { retryAt: err.retryAt } : {}),
+        })
+        if (err?.retryAt || err?.code === 'TOKEN_EXPIRED' || err?.code === 'UNAUTHORIZED') break
+        continue
+      }
+
       results.push({
         draftId: it.draftId,
         contentItemId: it.contentItemId,
@@ -302,15 +336,16 @@ export async function POST(req: Request) {
 /** Deterministic UUID from a draft id, so the same draft always correlates to one item. */
 function stableUuid(seed: string): string {
   let h1 = 0x811c9dc5
-  let h2 = 0x01000193
+  let h2 = 0x9e3779b9
   const out: number[] = []
   for (let i = 0; i < seed.length; i++) {
-    h1 = (h1 ^ seed.charCodeAt(i)) * 0x01000193
-    h2 = (h2 + seed.charCodeAt(i) * (i + 7)) >>> 0
+    const ch = seed.charCodeAt(i)
+    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0
+    h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b) >>> 0
   }
   for (let i = 0; i < 4; i++) {
-    h1 = (h1 * 0x01000193) >>> 0
-    h2 = (h2 ^ h1) >>> 0
+    h1 = Math.imul(h1 ^ (i + 1), 0x01000193) >>> 0
+    h2 = (Math.imul(h2, 0x85ebca6b) ^ h1) >>> 0
     out.push(h1, h2)
   }
   const hex = out.map((n) => (n >>> 0).toString(16).padStart(8, '0')).join('')
