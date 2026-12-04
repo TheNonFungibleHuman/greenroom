@@ -60,7 +60,7 @@ const weekPersonal: TourStep[] = [
     target: '[data-tour="rail"]',
     fallbacks: ['aside.gr-rail', '[data-tour="nav-calendar"]'],
     title: 'Workspace rail',
-    body: 'Move between Week, Calendar, Pillars, and Account, switch palettes, or start a new post from the left dock.',
+    body: 'Move between Week, Calendar, and Settings, switch palettes, or start a new post from the left dock.',
   },
   {
     id: 'done',
@@ -123,7 +123,7 @@ const weekClient: TourStep[] = [
     target: '[data-tour="rail"]',
     fallbacks: ['aside.gr-rail', '[data-tour="nav-account"]'],
     title: 'Workspace rail',
-    body: 'Switch views, check unread client notes on the bell, or open Account for Slack and Telegram webhook alerts.',
+    body: 'Switch views, check unread client notes on the bell, or open Settings for pillars, your custom client link, and webhook alerts.',
   },
   {
     id: 'done',
