@@ -8,8 +8,9 @@ import { createHmac, createCipheriv, createDecipheriv, randomBytes, scryptSync }
 import { isIP } from 'node:net'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = resolve(import.meta.dirname ?? new URL('..', import.meta.url).pathname)
+const root = fileURLToPath(new URL('..', import.meta.url))
 
 // 1. Cross-tenant shareIdForOrg isolation when two orgs share orgName
 function shareIdForOrg(key, secret) {
