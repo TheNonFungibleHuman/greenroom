@@ -11,7 +11,7 @@ import OwnerNameField from '@/components/OwnerNameField'
 import ReviewLinkEditor from '@/components/ReviewLinkEditor'
 import TourButton from '@/components/TourButton'
 import { platform } from '@/lib/platforms'
-import { clearBrand, ensureBrand, readBrand } from '@/lib/client-store'
+import { clearBrand, ensureBrand, readBrand, saveBrand } from '@/lib/client-store'
 import { applySchedule, readSchedule, saveSchedule as persistSchedule, type ScheduleOverride } from '@/lib/schedule'
 import type { Brand } from '@/lib/data'
 import type { AccountBrief } from '@/lib/seed'
@@ -315,7 +315,17 @@ export default function Profile() {
                         shareId={brand.shareId}
                         initialSlug={brand.shareSlug}
                         onSaved={(nextSlug) => {
-                          setBrand((prev) => (prev ? { ...prev, shareSlug: nextSlug } : prev))
+                          setBrand((prev) => {
+                            if (!prev) return prev
+                            const updated = { ...prev, shareSlug: nextSlug }
+                            saveBrand(updated)
+                            return updated
+                          })
+                          try {
+                            localStorage.removeItem('gr-share-links')
+                          } catch {
+                            /* ignore */
+                          }
                           flash()
                         }}
                       />

@@ -50,6 +50,7 @@ export default function Preflight({
   queued,
   atLimit,
   notes,
+  onReplyNote,
   focusNote = false,
   onClose,
   onSend,
@@ -70,7 +71,8 @@ export default function Preflight({
   queued: Array<{ channelId: string; text: string }>
   atLimit: Record<string, boolean>
   /** Notes the client left on this post through the shared link. */
-  notes?: Array<{ id: string; authorName: string; text: string; createdAt: string }>
+  notes?: Array<{ id: string; authorName: string; authorRole?: 'client' | 'owner'; text: string; createdAt: string }>
+  onReplyNote?: (text: string) => Promise<boolean>
   /** Opened from a notification: focus Review and scroll the client note into view. */
   focusNote?: boolean
   onClose: () => void
@@ -91,6 +93,9 @@ export default function Preflight({
   const [text, setText] = useState(draft.text)
   const [imageUrl, setImageUrl] = useState(draft.imageUrl ?? '')
   const [urlDraft, setUrlDraft] = useState('')
+  const [replyText, setReplyText] = useState('')
+  const [replying, setReplying] = useState(false)
+  const [replyError, setReplyError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [uploadNote, setUploadNote] = useState<string | null>(null)
   const [media, setMedia] = useState<MediaCheck>(null)
@@ -1200,65 +1205,144 @@ export default function Preflight({
             </>
           )}
 
-          {/* Client Notes */}
-          <div ref={notesRef} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {/* Two-way Client Notes Chat */}
+          <div ref={notesRef} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-subtle)', letterSpacing: '0.02em' }}>
-              Client notes
+              Notes
             </div>
             {notes && notes.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {notes.map((n) => (
-                  <div
-                    key={n.id}
-                    style={{
-                      padding: 12,
-                      borderRadius: 'var(--gr-r-card)',
-                      background: 'var(--gr-lift-1)',
-                      boxShadow: focusNote
-                        ? 'inset 0 0 0 1.5px var(--accent)'
-                        : 'inset 0 0 0 1px var(--line)',
-                      display: 'grid',
-                      gridTemplateColumns: '28px minmax(0, 1fr)',
-                      gap: 10,
-                    }}
-                  >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {notes.map((n) => {
+                  const isOwner = n.authorRole === 'owner'
+                  return (
                     <div
-                      aria-hidden
+                      key={n.id}
                       style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 'var(--gr-r-pill)',
-                        background: 'var(--gr-lift-3)',
-                        boxShadow: 'inset 0 0 0 1px var(--line-2)',
-                        display: 'grid',
-                        placeItems: 'center',
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: 'var(--ink)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: isOwner ? 'flex-end' : 'flex-start',
+                        gap: 4,
                       }}
                     >
-                      {initialsOf(n.authorName)}
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-                        <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>
-                          {n.authorName}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontSize: 11.5,
+                          color: 'var(--ink-subtle)',
+                          paddingInline: 4,
+                        }}
+                      >
+                        {!isOwner && (
+                          <span
+                            aria-hidden
+                            style={{
+                              width: 18,
+                              height: 18,
+                              borderRadius: 'var(--gr-r-pill)',
+                              background: 'var(--gr-lift-3)',
+                              boxShadow: 'inset 0 0 0 1px var(--line-2)',
+                              display: 'inline-grid',
+                              placeItems: 'center',
+                              fontSize: 9.5,
+                              fontWeight: 600,
+                              color: 'var(--ink)',
+                            }}
+                          >
+                            {initialsOf(n.authorName)}
+                          </span>
+                        )}
+                        <span style={{ fontWeight: 600, color: 'var(--ink-muted)' }}>
+                          {isOwner ? 'You' : n.authorName}
                         </span>
-                        <span style={{ fontSize: 11.5, color: 'var(--ink-subtle)', fontVariantNumeric: 'tabular-nums' }}>
+                        <span style={{ fontVariantNumeric: 'tabular-nums' }}>
                           {fmtDateTime(n.createdAt, primaryChannel?.timezone)}
                         </span>
                       </div>
-                      <p style={{ marginTop: 4, fontSize: 13, lineHeight: 1.5, color: 'var(--ink-muted)', whiteSpace: 'pre-wrap' }}>
+                      <div
+                        style={{
+                          maxWidth: '86%',
+                          padding: '9px 12px',
+                          borderRadius: isOwner ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+                          background: isOwner ? 'var(--gr-selected)' : 'var(--gr-lift-1)',
+                          boxShadow:
+                            focusNote && !isOwner
+                              ? 'inset 0 0 0 1.5px var(--accent)'
+                              : isOwner
+                                ? 'inset 0 0 0 1px var(--line-2)'
+                                : 'inset 0 0 0 1px var(--line)',
+                          fontSize: 13,
+                          lineHeight: 1.48,
+                          color: 'var(--ink)',
+                          whiteSpace: 'pre-wrap',
+                          wordBreak: 'break-word',
+                        }}
+                      >
                         {n.text}
-                      </p>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             ) : (
               <p style={{ fontSize: 12.5, color: 'var(--ink-subtle)', lineHeight: 1.5 }}>
-                No client notes on this post yet.
+                No notes on this post yet.
               </p>
+            )}
+
+            {onReplyNote && accountType === 'client' && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  const trimmed = replyText.trim()
+                  if (!trimmed || replying) return
+                  setReplying(true)
+                  setReplyError(null)
+                  const ok = await onReplyNote(trimmed)
+                  setReplying(false)
+                  if (ok) {
+                    setReplyText('')
+                  } else {
+                    setReplyError('Could not send reply. Try again.')
+                  }
+                }}
+                style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
+                  <textarea
+                    className="gr-input"
+                    rows={1}
+                    value={replyText}
+                    onChange={(e) => {
+                      setReplyText(e.target.value)
+                      if (replyError) setReplyError(null)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        e.currentTarget.form?.requestSubmit()
+                      }
+                    }}
+                    placeholder="Reply to client…"
+                    disabled={replying}
+                    style={{ flex: 1, minHeight: 36, resize: 'vertical', padding: '8px 10px', fontSize: 13 }}
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={replying || !replyText.trim()}
+                    style={{ height: 36, padding: '0 14px', flexShrink: 0 }}
+                  >
+                    {replying ? 'Sending…' : 'Send'}
+                  </button>
+                </div>
+                {replyError && (
+                  <span style={{ fontSize: 11.5, color: 'var(--gr-stop, #e55)' }} role="alert">
+                    {replyError}
+                  </span>
+                )}
+              </form>
             )}
           </div>
         </div>

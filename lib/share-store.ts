@@ -21,6 +21,7 @@ export type StoredNote = {
   id: string
   postId: string
   authorName: string
+  authorRole?: 'client' | 'owner'
   text: string
   createdAt: string
 }
@@ -367,7 +368,7 @@ export async function readNotes(id: string): Promise<NotesByPost> {
  */
 export async function appendNote(
   id: string,
-  note: { postId: string; authorName: string; text: string },
+  note: { postId: string; authorName: string; authorRole?: 'client' | 'owner'; text: string },
 ): Promise<StoredNote | null> {
   if (!isShareId(id)) return null
 
@@ -375,6 +376,7 @@ export async function appendNote(
     id: randomBytes(9).toString('base64url'),
     postId: note.postId,
     authorName: note.authorName,
+    ...(note.authorRole ? { authorRole: note.authorRole } : {}),
     text: note.text,
     createdAt: new Date().toISOString(),
   }

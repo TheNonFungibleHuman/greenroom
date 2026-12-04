@@ -272,6 +272,7 @@ export async function GET(_req: Request, { params }: Ctx) {
           id: n.id,
           text: verbatim(n.text),
           authorName: n.authorName,
+          ...(n.authorRole ? { authorRole: n.authorRole } : {}),
           createdAt: n.createdAt,
         }))
       threads[postId] = [...(threads[postId] ?? []), ...fresh]
@@ -342,29 +343,37 @@ async function handlePost(req: Request, { params }: Ctx) {
   const token = (await resolveReviewSlug(rawToken).catch(() => null)) ?? rawToken
 
   const body = (await req.json().catch(() => ({}))) as {
-    action?: 'comment' | 'approve'
+    action?: 'comment' | 'reply' | 'approve'
     postId?: string
     text?: string
     clientName?: string
+    ownerName?: string
   }
 
   // The demo calendar has no stored payload to look up, so it is handled before the
   // lookup rather than after it.
   if (token === DEMO_SHARE_ID) {
     const postId = body.postId ?? ''
-    if (body.action === 'comment') {
+    if (body.action === 'comment' || body.action === 'reply') {
       const text = (body.text ?? '').trim()
       if (!text) return NextResponse.json({ error: 'Write something first.' }, { status: 400 })
-      const label = body.clientName?.trim() || 'Client'
+      const isReply = body.action === 'reply'
+      const label = isReply ? body.ownerName?.trim() || 'Owner' : body.clientName?.trim() || 'Client'
       const note = addDemoNote(postId, label, text)
       await appendShareAuditEvent(DEMO_SHARE_ID, {
         postId,
         kind: 'commented',
         actor: label,
-        actorRole: 'client',
+        actorRole: isReply ? 'owner' : 'client',
         detail: text,
       })
-      return NextResponse.json({ ok: true, stored: true, simulated: true, noteId: note.id })
+      return NextResponse.json({
+        ok: true,
+        stored: true,
+        simulated: true,
+        note: { ...note, authorRole: isReply ? 'owner' : 'client' },
+        noteId: note.id,
+      })
     }
     if (body.action === 'approve') {
       approveDemoPost(postId)
@@ -460,7 +469,7 @@ async function handlePost(req: Request, { params }: Ctx) {
     // Store it first: the owner's week reads this to show that a note is waiting, and
     // it is the record of the conversation if Buffer is unreachable.
     if (isShareId(token)) {
-      await appendNote(storeId, { postId: post.id, authorName: label, text })
+      await appendNote(storeId, { postId: post.id, authorName: label, authorRole: 'client', text })
       // The cached thread predates this note; drop it so the next read is the truth.
       threadCache.delete(storeId)
     }
@@ -546,6 +555,50 @@ async function handlePost(req: Request, { params }: Ctx) {
       },
       { status: res.ok ? 200 : 400 },
     )
+  }
+
+  if (body.action === 'reply') {
+    const text = (body.text ?? '').trim().slice(0, COMMENT_MAX_CHARS)
+    if (!text) return NextResponse.json({ error: 'Write a reply first.' }, { status: 400 })
+
+    const sessionOrgId = await liveOrg()
+    if (!share.demo && !sessionOrgId) {
+      return NextResponse.json({ error: 'Sign in to reply to client notes.' }, { status: 401 })
+    }
+    if (!share.demo && share.orgId && sessionOrgId && share.orgId !== sessionOrgId) {
+      return NextResponse.json({ error: 'You cannot reply to another organisation’s review link.' }, { status: 403 })
+    }
+
+    const label = body.ownerName?.trim() || share.ownerName || share.orgName || 'You'
+    const stored = isShareId(storeId)
+      ? await appendNote(storeId, { postId: post.id, authorName: label, authorRole: 'owner', text })
+      : null
+    if (isShareId(storeId)) threadCache.delete(storeId)
+
+    await appendShareAuditEvent(storeId, {
+      postId: post.id,
+      kind: 'commented',
+      actor: label,
+      actorRole: 'owner',
+      detail: text,
+    }).catch(() => null)
+
+    if (!share.demo && sessionOrgId && post.contentItemId) {
+      await addNote({ contentItemId: post.contentItemId, text }).catch(() => null)
+    }
+
+    return NextResponse.json({
+      ok: true,
+      stored: Boolean(stored),
+      note: stored ?? {
+        id: randomBytes(6).toString('base64url'),
+        postId: post.id,
+        authorName: label,
+        authorRole: 'owner',
+        text,
+        createdAt: new Date().toISOString(),
+      },
+    })
   }
 
   if (body.action === 'approve') {

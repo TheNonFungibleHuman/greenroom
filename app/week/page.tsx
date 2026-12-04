@@ -206,7 +206,7 @@ export default function Week() {
   const [shareLink, setShareLink] = useState<string | null>(null)
   const [shareId, setShareId] = useState<string | null>(null)
   const [clientNotes, setClientNotes] = useState<
-    Record<string, Array<{ id: string; authorName: string; text: string; createdAt: string }>>
+    Record<string, Array<{ id: string; authorName: string; authorRole?: 'client' | 'owner'; text: string; createdAt: string }>>
   >({})
   const [approved, setApproved] = useState<Set<string>>(new Set())
   const [auditMap, setAuditMap] = useState<Record<string, PostEvent[]>>({})
@@ -546,8 +546,13 @@ export default function Week() {
   }, [drafts, sent, items, bufferPosts, offset, brand, weekScope])
 
   useEffect(() => {
-    if (shareId || !brand?.shareId) return
-    setShareId(brand.shareId)
+    if (!brand) return
+    if (!shareId && brand.shareId) setShareId(brand.shareId)
+    if (brand.mode === 'real' && (brand.shareSlug || brand.shareId)) {
+      const canonical = `${window.location.origin}/r/${brand.shareSlug || brand.shareId}`
+      setShareLink(canonical)
+      setLinkUrl(canonical)
+    }
   }, [brand, shareId])
 
   useEffect(() => {
@@ -1109,11 +1114,15 @@ export default function Week() {
     }
 
     let remembered: string | null = null
-    try {
-      const map = JSON.parse(localStorage.getItem('gr-share-links') || '{}') as Record<string, string>
-      remembered = map[String(offset)] ?? null
-    } catch {
-      /* ignore */
+    if (brand?.mode === 'real' && (brand.shareSlug || brand.shareId)) {
+      remembered = `${window.location.origin}/r/${brand.shareSlug || brand.shareId}`
+    } else {
+      try {
+        const map = JSON.parse(localStorage.getItem('gr-share-links') || '{}') as Record<string, string>
+        remembered = map[String(offset)] ?? null
+      } catch {
+        /* ignore */
+      }
     }
     setLinkUrl(remembered)
     setShareLink(remembered)
@@ -2011,7 +2020,60 @@ export default function Week() {
         focusNote={noteFocus}
         postState={selectedPostState}
         auditEvents={selectedDraft ? (auditMap[selectedDraft.id] ?? []) : []}
-        shareUrl={brand?.accountType === 'client' ? (shareLink ?? linkUrl) : null}
+        shareUrl={
+          brand?.accountType === 'client'
+            ? brand.mode === 'real' && (brand.shareSlug || brand.shareId)
+              ? `${typeof window !== 'undefined' ? window.location.origin : ''}/r/${brand.shareSlug || brand.shareId}`
+              : (shareLink ?? linkUrl)
+            : null
+        }
+        onReplyNote={async (postId: string, text: string) => {
+          const targetId = brand?.shareSlug || brand?.shareId || shareId
+          if (!targetId) return false
+          const ownerName = readOwnerName() || brand?.ownerName || brand?.orgName || 'You'
+          const tempId = `tmp-${Date.now()}`
+          const optimistic = {
+            id: tempId,
+            authorName: ownerName,
+            authorRole: 'owner' as const,
+            text,
+            createdAt: new Date().toISOString(),
+          }
+          setClientNotes((prev) => ({
+            ...prev,
+            [postId]: [...(prev[postId] ?? []), optimistic],
+          }))
+          try {
+            const res = await fetch(`/api/review/${targetId}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'reply', postId, text, ownerName }),
+            })
+            const body = await res.json().catch(() => null)
+            if (!res.ok || !body?.ok) {
+              setClientNotes((prev) => ({
+                ...prev,
+                [postId]: (prev[postId] ?? []).filter((n) => n.id !== tempId),
+              }))
+              return false
+            }
+            if (body.note?.id) {
+              setClientNotes((prev) => ({
+                ...prev,
+                [postId]: (prev[postId] ?? []).map((n) =>
+                  n.id === tempId ? { ...body.note, authorRole: 'owner' as const } : n,
+                ),
+              }))
+            }
+            return true
+          } catch {
+            setClientNotes((prev) => ({
+              ...prev,
+              [postId]: (prev[postId] ?? []).filter((n) => n.id !== tempId),
+            }))
+            return false
+          }
+        }}
         draftCount={drafts.length}
         thread={thread}
         planning={planning}

@@ -27,7 +27,7 @@ type SharedPost = {
   imageUrl?: string
 }
 
-type Note = { id: string; text: string; authorName: string; createdAt: string }
+type Note = { id: string; text: string; authorName: string; authorRole?: 'client' | 'owner'; createdAt: string }
 
 type Data = {
   orgName: string
@@ -172,6 +172,8 @@ export default function ReviewClient({ token }: { token: string }) {
   const [activeTab, setActiveTab] = useState<InspectorTab>('preview')
   const [note, setNote] = useState('')
   const [reviewerName, setReviewerName] = useState('')
+  const [hasSentNote, setHasSentNote] = useState(false)
+  const [editingName, setEditingName] = useState(false)
   const [busy, setBusy] = useState(false)
   const [tourOpen, setTourOpen] = useState(false)
   const [cursor, setCursor] = useState(() => new Date())
@@ -973,24 +975,72 @@ export default function ReviewClient({ token }: { token: string }) {
                   >
                     {thread.length === 0 ? (
                       <p className="gr-rev-empty-copy">
-                        No notes on this post yet. Leave feedback for {data.owner || 'the team'} below.
+                        No notes on this post yet. Start a conversation with {data.owner || 'the team'} below.
                       </p>
                     ) : (
-                      <div className="gr-rev-notes-list">
-                        {thread.map((n) => (
-                          <article key={n.id} className="gr-rev-note-card msg-in">
-                            <span className="gr-rev-note-avatar" aria-hidden="true">
-                              {monogram(n.authorName)}
-                            </span>
-                            <div className="gr-rev-note-body">
-                              <div className="gr-rev-note-head">
-                                <strong>{n.authorName}</strong>
+                      <div
+                        className="gr-rev-notes-list"
+                        style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                      >
+                        {thread.map((n) => {
+                          const isOwner = n.authorRole === 'owner'
+                          const isMine = !isOwner
+                          return (
+                            <article
+                              key={n.id}
+                              className="msg-in"
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: isMine ? 'flex-end' : 'flex-start',
+                                gap: 4,
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  fontSize: 11.5,
+                                  color: 'var(--ink-subtle)',
+                                  paddingInline: 4,
+                                }}
+                              >
+                                {isOwner && (
+                                  <span
+                                    className="gr-rev-note-avatar"
+                                    aria-hidden="true"
+                                    style={{ width: 18, height: 18, fontSize: 9.5 }}
+                                  >
+                                    {monogram(n.authorName)}
+                                  </span>
+                                )}
+                                <strong style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>
+                                  {n.authorName}
+                                </strong>
                                 <time dateTime={n.createdAt}>{fmtStamp(n.createdAt)}</time>
                               </div>
-                              <p>{n.text}</p>
-                            </div>
-                          </article>
-                        ))}
+                              <div
+                                style={{
+                                  maxWidth: '85%',
+                                  padding: '9px 13px',
+                                  borderRadius: isMine ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
+                                  background: isMine ? 'var(--gr-selected)' : 'var(--gr-lift-1)',
+                                  boxShadow: isMine
+                                    ? 'inset 0 0 0 1px var(--line-2)'
+                                    : 'inset 0 0 0 1px var(--line)',
+                                  color: 'var(--ink)',
+                                  fontSize: 13.5,
+                                  lineHeight: 1.48,
+                                  whiteSpace: 'pre-wrap',
+                                  wordBreak: 'break-word',
+                                }}
+                              >
+                                {n.text}
+                              </div>
+                            </article>
+                          )
+                        })}
                       </div>
                     )}
 
@@ -1000,39 +1050,80 @@ export default function ReviewClient({ token }: { token: string }) {
                         e.preventDefault()
                         void send('comment')
                       }}
+                      style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}
                     >
-                      <label className="gr-rev-field">
-                        <span className="gr-rev-field-label">Your name</span>
-                        <input
-                          type="text"
-                          className="gr-input"
-                          value={reviewerName}
-                          onChange={(e) => handleNameChange(e.target.value)}
-                          placeholder="e.g. Marta Reis (optional)"
-                          maxLength={60}
-                        />
-                      </label>
+                      {(!hasSentNote && thread.filter((n) => n.authorRole !== 'owner').length === 0) ||
+                      editingName ? (
+                        <label className="gr-rev-field">
+                          <span className="gr-rev-field-label">Your name</span>
+                          <input
+                            type="text"
+                            className="gr-input"
+                            value={reviewerName}
+                            onChange={(e) => handleNameChange(e.target.value)}
+                            placeholder="e.g. Marta Reis (optional)"
+                            maxLength={60}
+                          />
+                        </label>
+                      ) : (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            fontSize: 12,
+                            color: 'var(--ink-subtle)',
+                          }}
+                        >
+                          <span>
+                            Replying as <strong style={{ color: 'var(--ink-muted)' }}>{reviewerName.trim() || 'Client'}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setEditingName(true)}
+                            style={{
+                              background: 'none',
+                              border: 0,
+                              padding: 0,
+                              color: 'var(--ink-subtle)',
+                              textDecoration: 'underline',
+                              cursor: 'pointer',
+                              fontSize: 12,
+                            }}
+                          >
+                            Change
+                          </button>
+                        </div>
+                      )}
 
-                      <label className="gr-rev-field">
-                        <span className="gr-rev-field-label">Note</span>
+                      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
                         <textarea
                           ref={noteRef}
                           className="gr-input gr-rev-textarea"
                           value={note}
                           onChange={(e) => setNote(e.target.value)}
-                          placeholder="Leave a note on this post"
-                          rows={3}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault()
+                              if (!busy && note.trim().length > 0) void send('comment')
+                            }
+                          }}
+                          placeholder="Write a message…"
+                          rows={2}
+                          style={{ flex: 1, minHeight: 40, resize: 'vertical' }}
                         />
-                      </label>
-
-                      <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
                         <button
                           type="submit"
-                          className="btn-ghost"
+                          className="btn-primary"
                           disabled={busy || note.trim().length === 0}
-                          style={{ opacity: busy || note.trim().length === 0 ? 0.5 : 1 }}
+                          style={{
+                            height: 40,
+                            padding: '0 16px',
+                            flexShrink: 0,
+                            opacity: busy || note.trim().length === 0 ? 0.5 : 1,
+                          }}
                         >
-                          {busy ? 'Sending…' : 'Send note'}
+                          {busy ? 'Sending…' : 'Send'}
                         </button>
                       </div>
                     </form>
