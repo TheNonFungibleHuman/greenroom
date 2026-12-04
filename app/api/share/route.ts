@@ -2,7 +2,7 @@
 import { randomBytes } from 'crypto'
 import { loadBrand } from '@/lib/data'
 import { createShareToken, type SharePayload, type SharedPost } from '@/lib/review'
-import { readShare, saveShare, saveShareAs, shareIdForOrg } from '@/lib/share-store'
+import { readOrgSlug, readShare, saveShare, saveShareAs, shareIdForOrg } from '@/lib/share-store'
 import { appendShareAuditEvent, readAuditForShare, recordAuditEvent, type PostEvent } from '@/lib/audit'
 import { DEMO_SHARE_ID } from '@/lib/demo-share'
 
@@ -121,7 +121,8 @@ export async function POST(req: Request) {
           ),
         )
       }
-      return NextResponse.json({ token: orgId, path: `/r/${orgId}`, stored: true })
+      const slug = brand.orgId ? await readOrgSlug(brand.orgId).catch(() => null) : null
+      return NextResponse.json({ token: orgId, slug, path: `/r/${slug ?? orgId}`, stored: true })
     }
 
     const token = createShareToken(payload)

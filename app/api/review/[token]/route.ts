@@ -8,6 +8,7 @@ import {
   readNotes,
   readOrgShare,
   readShare,
+  resolveReviewSlug,
   saveShare,
   shareIdForOrg,
 } from '@/lib/share-store'
@@ -104,7 +105,8 @@ async function liveOrg(): Promise<string | null> {
  * owner would call.
  */
 export async function GET(_req: Request, { params }: Ctx) {
-  const { token } = await params
+  const { token: rawToken } = await params
+  const token = (await resolveReviewSlug(rawToken).catch(() => null)) ?? rawToken
   const url = new URL(_req.url)
 
   /**
@@ -336,7 +338,8 @@ export async function POST(req: Request, ctx: Ctx) {
 }
 
 async function handlePost(req: Request, { params }: Ctx) {
-  const { token } = await params
+  const { token: rawToken } = await params
+  const token = (await resolveReviewSlug(rawToken).catch(() => null)) ?? rawToken
 
   const body = (await req.json().catch(() => ({}))) as {
     action?: 'comment' | 'approve'

@@ -25,6 +25,8 @@ export type Brand = {
   readAt: string
   /** This account's permanent review link id. Derived, so no store read is needed. */
   shareId?: string | null
+  /** Optional custom client-link backhalf (/r/<shareSlug>). */
+  shareSlug?: string | null
 }
 
 /**

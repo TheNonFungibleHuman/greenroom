@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { BufferError } from '@/lib/buffer'
 import { loadBrand } from '@/lib/data'
-import { shareIdForOrg } from '@/lib/share-store'
+import { readOrgSlug, shareIdForOrg } from '@/lib/share-store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -19,7 +19,8 @@ export async function GET() {
   try {
     const brand = await loadBrand()
     const shareId = brand.mode === 'real' && (brand.orgId || brand.orgName) ? shareIdForOrg(brand.orgId || brand.orgName) : null
-    return NextResponse.json({ ...brand, shareId })
+    const shareSlug = brand.mode === 'real' && brand.orgId ? await readOrgSlug(brand.orgId).catch(() => null) : null
+    return NextResponse.json({ ...brand, shareId, shareSlug })
   } catch (err) {
     if (err instanceof BufferError) {
       const status =

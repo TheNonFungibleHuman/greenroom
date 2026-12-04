@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { clearSession, getSession } from '@/lib/session'
 import { forgetAccount } from '@/lib/accounts'
-import { deleteStored, shareIdFor, shareIdForOrg } from '@/lib/share-store'
+import { clearOrgSlug, deleteStored, shareIdFor, shareIdForOrg } from '@/lib/share-store'
 import { deleteOrgTokens } from '@/lib/token-store'
 import { readOrg } from '@/lib/data'
 
@@ -45,6 +45,7 @@ export async function POST(req: Request) {
     if (orgId) {
       await forgetAccount(orgId)
       await deleteOrgTokens(orgId).catch(() => false)
+      await clearOrgSlug(orgId).catch(() => false)
       const enc = encodeURIComponent(orgId)
       const orgShareId = shareIdForOrg(orgId)
       const legacyShareId = orgName && orgName !== orgId ? shareIdForOrg(orgName) : null

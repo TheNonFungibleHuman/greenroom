@@ -521,3 +521,137 @@ export async function deleteStored(pathname: string): Promise<boolean> {
   }
   return deleteJson(pathname)
 }
+
+
+/* ------------------------------------------------------------------ *
+ * Editable client review link backhalves (/r/<custom-slug>).
+ *
+ * The canonical storage key remains `shareIdForOrg(orgId)` so changing a
+ * custom backhalf never moves notes, approvals, or audit history, and the
+ * original `/r/<shareId>` bookmark continues working forever.
+ * ------------------------------------------------------------------ */
+
+export type SlugRecord = {
+  slug: string
+  orgId: string
+  shareId: string
+  updatedAt: string
+}
+
+const RESERVED_SLUGS = new Set([
+  'demo',
+  'api',
+  'admin',
+  'week',
+  'calendar',
+  'profile',
+  'settings',
+  'signin',
+  'signup',
+  'signout',
+  'who',
+  'reading',
+  'voice',
+  'pillars',
+  'schedule',
+  'review',
+  'share',
+  'new',
+  'edit',
+  'login',
+  'logout',
+  'health',
+  'status',
+])
+
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/
+
+export function normalizeReviewSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\/[^/]+/i, '')
+    .replace(/^\/?r\//i, '')
+    .replace(/^\/+|\/+$/g, '')
+}
+
+export function validateReviewSlug(
+  raw: string,
+): { ok: true; slug: string } | { ok: false; error: string } {
+  const slug = normalizeReviewSlug(raw)
+  if (!slug) return { ok: false, error: 'Enter a link backhalf (3-40 letters, numbers, or hyphens).' }
+  if (slug.length < 3 || slug.length > 40) {
+    return { ok: false, error: 'Backhalf must be between 3 and 40 characters.' }
+  }
+  if (!SLUG_RE.test(slug) || slug.includes('--')) {
+    return {
+      ok: false,
+      error: 'Use lowercase letters, numbers, and single hyphens only (no leading or trailing hyphen).',
+    }
+  }
+  if (RESERVED_SLUGS.has(slug)) {
+    return { ok: false, error: `"${slug}" is reserved. Choose a different backhalf.` }
+  }
+  return { ok: true, slug }
+}
+
+const slugKey = (slug: string) => `slugs/${slug}.json`
+const orgSlugKey = (orgId: string) => `slug-by-org/${encodeURIComponent(orgId)}.json`
+
+export async function readOrgSlug(orgId: string): Promise<string | null> {
+  if (!orgId) return null
+  const rec = await loadJson<{ slug?: string }>(orgSlugKey(orgId)).catch(() => null)
+  return typeof rec?.slug === 'string' && rec.slug ? rec.slug : null
+}
+
+/** Resolve a custom backhalf to its canonical org shareId, or null if not a custom slug. */
+export async function resolveReviewSlug(token: string): Promise<string | null> {
+  const slug = normalizeReviewSlug(token)
+  if (!slug || !SLUG_RE.test(slug) || RESERVED_SLUGS.has(slug)) return null
+  const rec = await loadJson<SlugRecord>(slugKey(slug)).catch(() => null)
+  return rec?.shareId && isShareId(rec.shareId) ? rec.shareId : null
+}
+
+export async function setOrgSlug(
+  orgId: string,
+  rawSlug: string,
+): Promise<{ ok: true; slug: string; shareId: string } | { ok: false; status: number; error: string }> {
+  if (!orgId) return { ok: false, status: 401, error: 'Not signed in.' }
+  const checked = validateReviewSlug(rawSlug)
+  if (!checked.ok) return { ok: false, status: 400, error: checked.error }
+
+  const { slug } = checked
+  const shareId = shareIdForOrg(orgId)
+
+  const existing = await loadJson<SlugRecord>(slugKey(slug)).catch(() => null)
+  if (existing && existing.orgId !== orgId) {
+    return { ok: false, status: 409, error: `"/r/${slug}" is already taken.` }
+  }
+
+  const previousSlug = await readOrgSlug(orgId)
+  const record: SlugRecord = {
+    slug,
+    orgId,
+    shareId,
+    updatedAt: new Date().toISOString(),
+  }
+
+  const wroteSlug = await storeJson(slugKey(slug), record)
+  const wroteOrg = wroteSlug ? await storeJson(orgSlugKey(orgId), { slug }) : false
+  if (!wroteSlug || !wroteOrg) {
+    return { ok: false, status: 502, error: 'Could not save the custom link right now.' }
+  }
+
+  if (previousSlug && previousSlug !== slug) {
+    await deleteStored(slugKey(previousSlug)).catch(() => false)
+  }
+
+  return { ok: true, slug, shareId }
+}
+
+export async function clearOrgSlug(orgId: string): Promise<boolean> {
+  if (!orgId) return false
+  const previous = await readOrgSlug(orgId)
+  if (previous) await deleteStored(slugKey(previous)).catch(() => false)
+  return deleteStored(orgSlugKey(orgId)).catch(() => false)
+}

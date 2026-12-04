@@ -99,8 +99,9 @@ export async function rememberAccount(record: Omit<AccountRecord, 'firstConnecte
   const now = new Date().toISOString()
   const next: AccountRecord = {
     ...record,
-    // Signing in with a different account type should follow the person's latest
-    // choice; the first connection date is what proves the account is not new.
+    // Account type is immutable once recorded so an existing client or personal
+    // account can never be silently flipped on a later request.
+    accountType: existing?.accountType ?? record.accountType,
     firstConnectedAt: existing?.firstConnectedAt ?? now,
     lastSeenAt: now,
   }
