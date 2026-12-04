@@ -22,6 +22,8 @@ export type SharePayload = {
   /** Canonical Buffer organisation id — prevents cross-tenant collisions when two orgs share a name. */
   orgId?: string
   orgName: string
+  /** IANA timezone of the organisation so week boundaries match local calendars, not UTC. */
+  timezone?: string
   /** The freelancer who shared it — a person, not the brand. */
   ownerName?: string
   weekOffset: number
