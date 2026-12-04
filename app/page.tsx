@@ -1,15 +1,11 @@
 import './landing.css'
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
 import Logo from '@/components/Logo'
 import ThemeSwitcher from '@/components/ThemeSwitcher'
 import WaitingPostGate from '@/components/landing/WaitingPostGate'
 import LoopStepper from '@/components/landing/LoopStepper'
 import ScrollMotion from '@/components/landing/ScrollMotion'
 import ShotDemo from '@/components/landing/ShotDemo'
-import { getSession } from '@/lib/session'
-
-export const dynamic = 'force-dynamic'
 
 const BROKEN_CHANNELS = [
   {
@@ -78,9 +74,7 @@ const footerDemoSubmitStyle = {
   whiteSpace: 'nowrap',
 } as const
 
-export default async function HomePage() {
-  const session = await getSession()
-  if (session.mode === 'real' && session.tokens?.access) redirect('/week')
+export default function HomePage() {
 
   return (
     <div className="gr-shell">
