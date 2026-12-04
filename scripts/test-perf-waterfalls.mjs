@@ -32,4 +32,9 @@ assert.match(brandRouteSrc, /Promise\.all\(\[\s*loadBrand\(\)/, '/api/brand must
 const weekSrc = readFileSync(resolve(root, 'app/week/page.tsx'), 'utf8')
 assert.match(weekSrc, /if \(!brand\) return[\s\S]*if \(!shareId\) \{\s*setShareId\(id\)\s*return\s*\}/, '/week must gate review polling on brand and avoid mount double-fetch')
 
-console.log('ALL 4 PERF WATERFALL CONTRACT TESTS PASSED!')
+const vercelCfg = JSON.parse(readFileSync(resolve(root, 'vercel.json'), 'utf8'))
+assert.deepEqual(vercelCfg.regions, ['fra1'], 'vercel.json must co-locate functions in fra1 to match WEUR R2 buckets')
+assert.match(loaderSrc, /const payloadCache = new Map/, 'review-loader must cache public review payloads in-process')
+assert.match(loaderSrc, /export function invalidateReviewCache/, 'review-loader must invalidate payload cache on writes')
+
+console.log('ALL 6 PERF WATERFALL & CO-LOCATION CONTRACT TESTS PASSED!')
