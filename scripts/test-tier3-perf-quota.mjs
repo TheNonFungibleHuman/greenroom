@@ -13,7 +13,8 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 // 1. /api/review/[token] defaults to 0 Buffer listNotes calls unless ?sync=1 is passed, and rate-limits comments
 const reviewSrc = readFileSync(resolve(root, 'app/api/review/[token]/route.ts'), 'utf8')
 assert.match(reviewSrc, /const syncBuffer = url\.searchParams\.get\('sync'\) === '1'/, 'review GET must gate Buffer listNotes behind ?sync=1')
-assert.match(reviewSrc, /else if \(!share\.demo && syncBuffer\)/, 'review GET must not hit Buffer on default cold loads')
+const reviewLoaderSrc = readFileSync(resolve(root, 'lib/review-loader.ts'), 'utf8')
+assert.match(reviewLoaderSrc, /else if \(!share\.demo && syncBuffer\)/, 'review loader must not hit Buffer on default cold loads')
 assert.match(reviewSrc, /allowComment\(storeId\)/, 'review POST must rate-limit anonymous comments')
 assert.match(reviewSrc, /status:\s*429/, 'review POST must return 429 on comment spam')
 

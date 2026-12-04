@@ -16,7 +16,9 @@ const reviewRoute = readFileSync(resolve(root, 'app/api/review/[token]/route.ts'
 assert.ok((reviewRoute.match(/resolveReviewSlug(?:Record)?\(rawToken\)/g) ?? []).length >= 2, 'review route GET and POST must resolve custom slugs')
 
 const reviewPage = readFileSync(resolve(root, 'app/r/[token]/page.tsx'), 'utf8')
-assert.match(reviewPage, /resolveReviewSlug\(rawToken\)/, 'review page must resolve custom slugs')
+assert.match(reviewPage, /loadReviewPayload\(rawToken\)/, 'review page must resolve custom slugs via loadReviewPayload')
+const reviewLoader = readFileSync(resolve(root, 'lib/review-loader.ts'), 'utf8')
+assert.match(reviewLoader, /resolveReviewSlugRecord\(rawToken\)/, 'review loader must resolve custom slugs')
 
 const deleteRoute = readFileSync(resolve(root, 'app/api/auth/delete/route.ts'), 'utf8')
 assert.match(deleteRoute, /clearOrgSlug\(orgId\)/, 'account delete must release custom slug')
