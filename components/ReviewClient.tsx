@@ -174,7 +174,8 @@ export default function ReviewClient({ token }: { token: string }) {
   const [reviewerName, setReviewerName] = useState('')
   const [hasSentNote, setHasSentNote] = useState(false)
   const [editingName, setEditingName] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [busyAction, setBusyAction] = useState<'comment' | 'approve' | null>(null)
+  const busy = busyAction !== null
   const [tourOpen, setTourOpen] = useState(false)
   const [cursor, setCursor] = useState(() => new Date())
   const [calDirection, setCalDirection] = useState<-1 | 0 | 1>(0)
@@ -437,7 +438,7 @@ export default function ReviewClient({ token }: { token: string }) {
     const commentText = note.trim()
     if (kind === 'comment' && !commentText) return
 
-    setBusy(true)
+    setBusyAction(kind)
     try {
       const res = await fetch(`/api/review/${token}`, {
         method: 'POST',
@@ -561,7 +562,7 @@ export default function ReviewClient({ token }: { token: string }) {
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
-      setBusy(false)
+      setBusyAction(null)
     }
   }
 
@@ -1116,14 +1117,32 @@ export default function ReviewClient({ token }: { token: string }) {
                           type="submit"
                           className="btn-primary"
                           disabled={busy || note.trim().length === 0}
+                          aria-busy={busyAction === 'comment'}
                           style={{
                             height: 40,
                             padding: '0 16px',
                             flexShrink: 0,
-                            opacity: busy || note.trim().length === 0 ? 0.5 : 1,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            opacity: busy || note.trim().length === 0 ? 0.55 : 1,
                           }}
                         >
-                          {busy ? 'Sending…' : 'Send'}
+                          {busyAction === 'comment' && (
+                            <span
+                              aria-hidden="true"
+                              style={{
+                                width: 14,
+                                height: 14,
+                                borderRadius: '50%',
+                                border: '2px solid currentColor',
+                                borderTopColor: 'transparent',
+                                display: 'inline-block',
+                                animation: 'gr-rev-spin 650ms linear infinite',
+                              }}
+                            />
+                          )}
+                          <span>{busyAction === 'comment' ? 'Sending…' : 'Send'}</span>
                         </button>
                       </div>
                     </form>
@@ -1195,7 +1214,7 @@ export default function ReviewClient({ token }: { token: string }) {
                       ? 'Approved'
                       : isMissed
                         ? 'Window passed'
-                        : busy
+                        : busyAction === 'approve'
                           ? 'Approving…'
                           : 'Approve post'}
                   </button>

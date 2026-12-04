@@ -26,4 +26,7 @@ const reviewClientSrc = readFileSync(resolve(root, 'components/ReviewClient.tsx'
 assert.match(reviewClientSrc, /hasSentNote/, 'ReviewClient must hide the name field after the first note')
 assert.match(reviewClientSrc, /Replying as/, 'ReviewClient must show compact Replying as indicator with Change toggle')
 
+assert.match(reviewClientSrc, /busyAction === 'comment'/, 'ReviewClient must scope note loading spinner to comment action')
+assert.match(reviewClientSrc, /busyAction === 'approve'/, 'ReviewClient must scope Approving label to approve action')
+
 console.log('ALL TWO-WAY NOTES CHAT & SLUG SYNC CONTRACT TESTS PASSED!')
