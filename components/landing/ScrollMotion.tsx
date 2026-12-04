@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { readBrand } from '@/lib/client-store'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -28,6 +29,11 @@ function gestaltEase(t: number): number {
 
 export default function ScrollMotion() {
   useEffect(() => {
+    const cached = readBrand()
+    if (cached?.mode === 'real') {
+      window.location.replace('/week')
+      return
+    }
     const mm = gsap.matchMedia()
 
     mm.add('(prefers-reduced-motion: no-preference)', () => {

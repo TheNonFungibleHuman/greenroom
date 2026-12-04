@@ -37,4 +37,7 @@ assert.deepEqual(vercelCfg.regions, ['fra1'], 'vercel.json must co-locate functi
 assert.match(loaderSrc, /const payloadCache = new Map/, 'review-loader must cache public review payloads in-process')
 assert.match(loaderSrc, /export function invalidateReviewCache/, 'review-loader must invalidate payload cache on writes')
 
-console.log('ALL 6 PERF WATERFALL & CO-LOCATION CONTRACT TESTS PASSED!')
+const homeSrc = readFileSync(resolve(root, 'app/page.tsx'), 'utf8')
+assert.doesNotMatch(homeSrc, /force-dynamic/, 'landing page / must remain static for edge caching')
+
+console.log('ALL 7 PERF WATERFALL & EDGE CACHING CONTRACT TESTS PASSED!')
