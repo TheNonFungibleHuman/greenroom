@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { BufferError } from '@/lib/buffer'
-import { loadBrand, invalidateBrand } from '@/lib/data'
+import { loadBrand, invalidateBrand, patchBrandPosts } from '@/lib/data'
 import { addNote, createDraftItem, createPostDirect, deleteContentItem, listMembers, promoteDraft } from '@/lib/writes'
 import { recordAuditEvent, type PostEvent, type PostEventInput } from '@/lib/audit'
 
@@ -119,10 +119,7 @@ export async function POST(req: Request) {
     }
 
     if (action === 'draft') {
-      // Anything that changes what Buffer holds makes the stored account read wrong.
-      // Marking it stale here costs nothing and means the next load re-reads rather than
-      // showing a history that predates the post it just created.
-      if (brand.mode === 'real') await invalidateBrand(brand.orgId, brand.accountType)
+      // Channel-less drafts do not appear in Brand.posts, so keep the 30-minute Brand cache warm.
       const drafts = body.drafts ?? []
       const results: Result[] = []
       /** Drafts that reached the review state, for the per-post history. */
@@ -197,8 +194,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, deleted })
     }
 
-    // promote
-    if (brand.mode === 'real') await invalidateBrand(brand.orgId, brand.accountType)
+    // promote: patch Brand.posts in place after scheduling instead of invalidating up front
     const items = body.items ?? []
     const results: Result[] = []
     /** Items Buffer actually took, for the per-post history. */
@@ -318,6 +314,25 @@ export async function POST(req: Request) {
     for (const r of results) {
       const ev = auditByPost[r.draftId]
       if (ev) r.auditEvent = ev
+    }
+
+    if (brand.mode === 'real') {
+      const newlyScheduled = results
+        .filter((r) => r.scheduled && r.postId)
+        .map((r) => {
+          const src = items.find((i) => i.draftId === r.draftId)
+          return {
+            id: r.postId!,
+            text: src?.text ?? '',
+            status: 'scheduled',
+            dueAt: src?.dueAt ?? null,
+            channelId: src?.channelId ?? '',
+            createdAt: new Date().toISOString(),
+          }
+        })
+      if (newlyScheduled.length > 0) {
+        await patchBrandPosts(brand.orgId, brand.accountType, newlyScheduled)
+      }
     }
 
     return NextResponse.json({ ok: results.every((r) => r.scheduled), results })
