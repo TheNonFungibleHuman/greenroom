@@ -11,7 +11,8 @@ type Props = {
 export default function ReviewLinkEditor({ shareId, initialSlug, onSaved }: Props) {
   const [slug, setSlug] = useState(initialSlug ?? '')
   const [activeSlug, setActiveSlug] = useState<string | null>(initialSlug ?? null)
-  const [busy, setBusy] = useState(false)
+  const [busyAction, setBusyAction] = useState<'save' | 'reset' | null>(null)
+  const busy = busyAction !== null
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -31,8 +32,8 @@ export default function ReviewLinkEditor({ shareId, initialSlug, onSaved }: Prop
   const currentBackhalf = activeSlug || shareId
   const fullUrl = `${origin}/r/${currentBackhalf}`
 
-  async function save(nextValue: string) {
-    setBusy(true)
+  async function save(nextValue: string, kind: 'save' | 'reset' = 'save') {
+    setBusyAction(kind)
     setError(null)
     setSaved(false)
     try {
@@ -55,7 +56,7 @@ export default function ReviewLinkEditor({ shareId, initialSlug, onSaved }: Prop
     } catch {
       setError('Could not reach Greenroom to save the link.')
     } finally {
-      setBusy(false)
+      setBusyAction(null)
     }
   }
 
@@ -84,7 +85,7 @@ export default function ReviewLinkEditor({ shareId, initialSlug, onSaved }: Prop
         >
           {fullUrl}
         </code>
-        <button type="button" className="btn btn-ghost" onClick={copyLink} style={{ marginLeft: 'auto' }}>
+        <button type="button" className="btn-ghost" onClick={copyLink} style={{ marginLeft: 'auto' }}>
           {copied ? 'Copied' : 'Copy link'}
         </button>
       </div>
@@ -92,7 +93,7 @@ export default function ReviewLinkEditor({ shareId, initialSlug, onSaved }: Prop
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          void save(slug)
+          void save(slug, 'save')
         }}
         style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
       >
@@ -110,17 +111,17 @@ export default function ReviewLinkEditor({ shareId, initialSlug, onSaved }: Prop
           disabled={busy}
           style={{ flex: '1 1 200px', minWidth: 0 }}
         />
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Save'}
+        <button type="submit" className="btn" disabled={busy}>
+          {busyAction === 'save' ? 'Saving…' : 'Save'}
         </button>
         {activeSlug && (
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn-ghost"
             disabled={busy}
-            onClick={() => void save('')}
+            onClick={() => void save('', 'reset')}
           >
-            Reset
+            {busyAction === 'reset' ? 'Resetting…' : 'Reset'}
           </button>
         )}
       </form>

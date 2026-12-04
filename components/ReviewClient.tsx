@@ -1166,7 +1166,7 @@ export default function ReviewClient({ token }: { token: string }) {
                         />
                         <button
                           type="submit"
-                          className="btn-primary"
+                          className="btn"
                           disabled={busy || note.trim().length === 0}
                           aria-busy={busyAction === 'comment'}
                           style={{
@@ -1246,14 +1246,16 @@ export default function ReviewClient({ token }: { token: string }) {
                     This scheduled time has already passed, so it cannot be approved now.
                   </p>
                 )}
-                <div className="gr-rev-tray">
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={openNotesComposer}
-                  >
-                    Leave a note
-                  </button>
+                <div className="gr-rev-tray" data-single={activeTab === 'notes' ? 'true' : 'false'}>
+                  {activeTab !== 'notes' && (
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={openNotesComposer}
+                    >
+                      Leave a note
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn"
@@ -2000,6 +2002,10 @@ function StyleSheet() {
         display: grid;
         grid-template-columns: 1fr 1.25fr;
         gap: 8px;
+      }
+
+      .gr-rev-tray[data-single='true'] {
+        grid-template-columns: 1fr;
       }
 
       .gr-rev-tray > button {

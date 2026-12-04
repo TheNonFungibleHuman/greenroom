@@ -1330,7 +1330,7 @@ export default function Preflight({
                   />
                   <button
                     type="submit"
-                    className="btn btn-primary"
+                    className="btn"
                     disabled={replying || !replyText.trim()}
                     style={{ height: 36, padding: '0 14px', flexShrink: 0 }}
                   >

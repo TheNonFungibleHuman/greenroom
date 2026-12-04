@@ -17,7 +17,8 @@ export default function NotifySettings() {
   const [isClient, setIsClient] = useState<boolean | null>(null)
   const [open, setOpen] = useState(false)
   const [url, setUrl] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busyAction, setBusyAction] = useState<'save' | 'test' | 'disconnect' | null>(null)
+  const busy = busyAction !== null
   const [note, setNote] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
@@ -78,7 +79,7 @@ export default function NotifySettings() {
   }, [open])
 
   async function save(test: boolean) {
-    setBusy(true)
+    setBusyAction('disconnect')
     setErr(null)
     setNote(null)
     try {
@@ -102,12 +103,12 @@ export default function NotifySettings() {
     } catch {
       setErr('Could not reach the server.')
     } finally {
-      setBusy(false)
+      setBusyAction(null)
     }
   }
 
   async function disconnect() {
-    setBusy(true)
+    setBusyAction('disconnect')
     setErr(null)
     setNote(null)
     try {
@@ -127,7 +128,7 @@ export default function NotifySettings() {
     } catch {
       setErr('Could not reach the server.')
     } finally {
-      setBusy(false)
+      setBusyAction(null)
     }
   }
 
@@ -323,7 +324,7 @@ export default function NotifySettings() {
                 disabled={busy}
                 style={{ marginRight: 'auto' }}
               >
-                Turn off
+                {busyAction === 'disconnect' ? 'Turning off…' : 'Turn off'}
               </button>
             )}
             <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
@@ -335,7 +336,7 @@ export default function NotifySettings() {
               onClick={() => save(true)}
               disabled={busy || !url.trim()}
             >
-              Send a test
+              {busyAction === 'test' ? 'Sending…' : 'Send a test'}
             </button>
             <button
               type="button"
@@ -343,7 +344,7 @@ export default function NotifySettings() {
               onClick={() => save(false)}
               disabled={busy || !url.trim()}
             >
-              {busy ? 'Saving…' : 'Save'}
+              {busyAction === 'save' ? 'Saving…' : 'Save'}
             </button>
           </div>
         </div>

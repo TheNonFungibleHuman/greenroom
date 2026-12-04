@@ -96,7 +96,7 @@ export default function OwnerNameField({
         className="gr-input"
         value={value}
         onChange={(e) => save(e.target.value)}
-        placeholder="Hanif Olayiwola"
+        placeholder="e.g. Alex Rivera"
         style={{ width: 'min(100%, 240px)', flex: '0 1 240px' }}
       />
     </div>
