@@ -1925,7 +1925,7 @@ export default function Week() {
                 title={
                   shareableCount === 0
                     ? 'Send a post to review first — the link carries posts already sent.'
-                    : 'One link per week. It never expires, and updates as you send.'
+                    : 'One permanent link for this account. It never expires, and updates automatically as you send.'
                 }
                 style={{ height: 36, padding: '0 14px' }}
               >

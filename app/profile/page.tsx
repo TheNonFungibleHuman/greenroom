@@ -9,6 +9,7 @@ import ScheduleEditor from '@/components/ScheduleEditor'
 import NotifySettings from '@/components/NotifySettings'
 import OwnerNameField from '@/components/OwnerNameField'
 import ReviewLinkEditor from '@/components/ReviewLinkEditor'
+import PillarsEditor from '@/components/PillarsEditor'
 import TourButton from '@/components/TourButton'
 import { platform } from '@/lib/platforms'
 import { clearBrand, ensureBrand, readBrand, saveBrand } from '@/lib/client-store'
@@ -341,6 +342,19 @@ export default function Profile() {
                     </div>
                     <BrandBriefEditor brief={brief} onChange={saveBrief} editing />
                   </section>
+
+                  {brand && (
+                    <section className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                      <div>
+                        <h2 style={h2}>Content pillars</h2>
+                        <p style={sub}>
+                          Click a name to rename it, or drop one. These decide the shape of every week you plan.
+                          {isClient ? ' A client account has no Personal pillar — a brand is not a person.' : ''}
+                        </p>
+                      </div>
+                      <PillarsEditor brand={brand} onSaved={flash} />
+                    </section>
+                  )}
 
                   <section style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
                     <div>

@@ -18,8 +18,7 @@ import NotificationBell from './NotificationBell'
 const LINKS = [
   { label: 'Week', href: '/week', tour: 'nav-week' },
   { label: 'Calendar', href: '/calendar', tour: 'nav-calendar' },
-  { label: 'Pillars', href: '/pillars', tour: 'nav-pillars' },
-  { label: 'Account', href: '/profile', tour: 'nav-account' },
+  { label: 'Settings', href: '/profile', tour: 'nav-account' },
 ] as const
 
 function Icon({ name }: { name: (typeof LINKS)[number]['href'] }) {
@@ -57,20 +56,11 @@ function Icon({ name }: { name: (typeof LINKS)[number]['href'] }) {
     )
   }
 
-  if (name === '/pillars') {
-    // Three columns of different heights: the content pillars.
-    return (
-      <svg {...common}>
-        <path d="M4.5 20V9M12 20V4M19.5 20v-7" />
-        <path d="M2.5 20h19" />
-      </svg>
-    )
-  }
-
+  // Settings gear icon for /profile (Settings)
   return (
     <svg {...common}>
-      <circle cx="12" cy="8" r="3.4" />
-      <path d="M5 20a7 7 0 0 1 14 0" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
   )
 }
