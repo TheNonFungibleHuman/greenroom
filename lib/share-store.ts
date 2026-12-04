@@ -606,12 +606,18 @@ export async function readOrgSlug(orgId: string): Promise<string | null> {
   return typeof rec?.slug === 'string' && rec.slug ? rec.slug : null
 }
 
-/** Resolve a custom backhalf to its canonical org shareId, or null if not a custom slug. */
-export async function resolveReviewSlug(token: string): Promise<string | null> {
+/** Resolve a custom backhalf to its full SlugRecord, or null if not a custom slug. */
+export async function resolveReviewSlugRecord(token: string): Promise<SlugRecord | null> {
   const slug = normalizeReviewSlug(token)
   if (!slug || !SLUG_RE.test(slug) || RESERVED_SLUGS.has(slug)) return null
   const rec = await loadJson<SlugRecord>(slugKey(slug)).catch(() => null)
-  return rec?.shareId && isShareId(rec.shareId) ? rec.shareId : null
+  return rec?.shareId && isShareId(rec.shareId) ? rec : null
+}
+
+/** Resolve a custom backhalf to its canonical org shareId, or null if not a custom slug. */
+export async function resolveReviewSlug(token: string): Promise<string | null> {
+  const rec = await resolveReviewSlugRecord(token)
+  return rec?.shareId ?? null
 }
 
 export async function setOrgSlug(

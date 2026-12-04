@@ -9,6 +9,7 @@ import {
   readOrgShare,
   readShare,
   resolveReviewSlug,
+  resolveReviewSlugRecord,
   saveShare,
   shareIdForOrg,
 } from '@/lib/share-store'
@@ -16,6 +17,7 @@ import { addNote, createDraftItem, listNotes, promoteDraft, type ReviewNote } fr
 import { getSession } from '@/lib/session'
 import { loadOrgTokens } from '@/lib/token-store'
 import { readOrg } from '@/lib/data'
+import { readAccount } from '@/lib/accounts'
 import { addNotice, fireWebhook, noticeLine, readNotifySettings } from '@/lib/notifs'
 import { DEMO_SHARE_ID, addDemoNote, approveDemoPost, demoApproved, demoAudit, demoSharePayload, demoThreads } from '@/lib/demo-share'
 import { appendShareAuditEvent, readAuditForShare } from '@/lib/audit'
@@ -106,7 +108,8 @@ async function liveOrg(): Promise<string | null> {
  */
 export async function GET(_req: Request, { params }: Ctx) {
   const { token: rawToken } = await params
-  const token = (await resolveReviewSlug(rawToken).catch(() => null)) ?? rawToken
+  const slugRecord = await resolveReviewSlugRecord(rawToken).catch(() => null)
+  const token = slugRecord?.shareId ?? rawToken
   const url = new URL(_req.url)
 
   /**
@@ -144,7 +147,28 @@ export async function GET(_req: Request, { params }: Ctx) {
   let share: SharePayload | null = await readOrgShare(token)
   if (!share) {
     const week = isShareId(token) ? await readShare(token) : readShareToken(token)
-    if (!week) return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
+    if (!week) {
+      // Valid custom review link whose organisation hasn't shared any posts yet:
+      // return a calm empty calendar instead of a broken-link 404.
+      if (slugRecord) {
+        const acct = await readAccount(slugRecord.orgId).catch(() => null)
+        if (url.searchParams.get('light') === '1') {
+          return NextResponse.json({ ts: 0, approved: [], demo: false })
+        }
+        return NextResponse.json({
+          orgName: acct?.orgName || 'Greenroom',
+          weekOffset: 0,
+          demo: false,
+          owner: acct?.orgName || undefined,
+          ts: 0,
+          posts: [],
+          threads: {},
+          audit: {},
+          approved: [],
+        })
+      }
+      return NextResponse.json({ error: 'This review link is not valid.' }, { status: 404 })
+    }
     if (isShareId(token) && (week.orgId || week.orgName) && !week.demo) {
       // Fold this week into the permanent link, then answer from there. The redirect
       // stays inside /api so a fetch that follows it still receives JSON, not a page.

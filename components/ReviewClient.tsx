@@ -438,6 +438,50 @@ export default function ReviewClient({ token }: { token: string }) {
     const commentText = note.trim()
     if (kind === 'comment' && !commentText) return
 
+    const tempId = `local-note-${Date.now()}`
+    const tempAuditId = `local-audit-${Date.now()}`
+    const nowIso = new Date().toISOString()
+    const wasApproved = approved.has(post.id)
+
+    // Optimistic update: render the note or approval immediately and roll back only on error.
+    if (kind === 'comment') {
+      const optimisticNote: Note = {
+        id: tempId,
+        text: commentText,
+        authorName: actorLabel,
+        authorRole: 'client',
+        createdAt: nowIso,
+      }
+      const optimisticEvent: PostEvent = {
+        id: tempAuditId,
+        postId: post.id,
+        kind: 'commented',
+        actor: actorLabel,
+        actorRole: 'client',
+        detail: commentText,
+        at: nowIso,
+      }
+      setNote('')
+      setHasSentNote(true)
+      setEditingName(false)
+      setData((prev) => {
+        if (!prev) return prev
+        return {
+          ...prev,
+          threads: {
+            ...prev.threads,
+            [post.id]: [...(prev.threads[post.id] ?? []), optimisticNote],
+          },
+          audit: {
+            ...(prev.audit ?? {}),
+            [post.id]: [optimisticEvent, ...(prev.audit?.[post.id] ?? [])],
+          },
+        }
+      })
+    } else if (kind === 'approve' && !wasApproved) {
+      setApproved((prev) => new Set([...prev, post.id]))
+    }
+
     setBusyAction(kind)
     try {
       const res = await fetch(`/api/review/${token}`, {
@@ -473,36 +517,20 @@ export default function ReviewClient({ token }: { token: string }) {
         if (!saved) {
           throw new Error(body?.message ?? body?.error ?? `That did not go through (${res.status}). Try again.`)
         }
-        const nowIso = new Date().toISOString()
-        const optimisticNote: Note = {
-          id: body?.noteId ?? `local-note-${Date.now()}`,
-          text: commentText,
-          authorName: actorLabel,
-          createdAt: nowIso,
+        if (body?.noteId) {
+          setData((prev) => {
+            if (!prev) return prev
+            return {
+              ...prev,
+              threads: {
+                ...prev.threads,
+                [post.id]: (prev.threads[post.id] ?? []).map((n) =>
+                  n.id === tempId ? { ...n, id: body!.noteId! } : n,
+                ),
+              },
+            }
+          })
         }
-        const optimisticEvent: PostEvent = {
-          id: `local-audit-${Date.now()}`,
-          postId: post.id,
-          kind: 'commented',
-          actor: actorLabel,
-          actorRole: 'client',
-          detail: commentText,
-          at: nowIso,
-        }
-        setData((prev) => {
-          if (!prev) return prev
-          return {
-            ...prev,
-            threads: {
-              ...prev.threads,
-              [post.id]: [...(prev.threads[post.id] ?? []), optimisticNote],
-            },
-            audit: {
-              ...(prev.audit ?? {}),
-              [post.id]: [optimisticEvent, ...(prev.audit?.[post.id] ?? [])],
-            },
-          }
-        })
         setNote('')
         if (body?.ok === false && body?.stored) {
           toast.info('Note saved for the team.')
@@ -560,6 +588,29 @@ export default function ReviewClient({ token }: { token: string }) {
         }
       }
     } catch (e) {
+      if (kind === 'comment') {
+        setNote(commentText)
+        setData((prev) => {
+          if (!prev) return prev
+          return {
+            ...prev,
+            threads: {
+              ...prev.threads,
+              [post.id]: (prev.threads[post.id] ?? []).filter((n) => n.id !== tempId),
+            },
+            audit: {
+              ...(prev.audit ?? {}),
+              [post.id]: (prev.audit?.[post.id] ?? []).filter((ev) => ev.id !== tempAuditId),
+            },
+          }
+        })
+      } else if (kind === 'approve' && !wasApproved) {
+        setApproved((prev) => {
+          const next = new Set(prev)
+          next.delete(post.id)
+          return next
+        })
+      }
       toast.error((e as Error).message)
     } finally {
       setBusyAction(null)
@@ -750,7 +801,7 @@ export default function ReviewClient({ token }: { token: string }) {
             {sortedPosts.length === 0 ? (
               <div className="card" style={{ padding: '32px 24px', textAlign: 'center' }}>
                 <p style={{ fontSize: 14, color: 'var(--ink-muted)' }}>
-                  No posts have been shared on this link yet.
+                  Nothing is ready for review yet — check back soon.
                 </p>
               </div>
             ) : view === 'list' ? (

@@ -397,6 +397,18 @@ export default function RightStage({
                     {shareUrl.replace(/^https?:\/\//, '')}
                   </a>
                 </div>
+                <a
+                  href="/profile"
+                  className="btn-ghost"
+                  style={{
+                    fontSize: 'var(--gr-fs-s)',
+                    padding: '6px 10px',
+                    textDecoration: 'none',
+                    flexShrink: 0,
+                  }}
+                >
+                  Edit
+                </a>
                 <button
                   type="button"
                   className="btn-ghost"
