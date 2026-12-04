@@ -1109,7 +1109,7 @@ export default function Week() {
           ? 'This week is empty. I can fill it from your own schedule and your own voice — six slots, four channels.'
           : 'Nothing planned for this week yet. Say the word and I will fill it from your schedule.'
       return link
-        ? `${base}\n\nThis week’s review link is ${link} — one link per week. It never expires, and it updates as you send.`
+        ? `${base}\n\nYour client’s review link is ${link} — one permanent link for this account. It never expires, and it updates automatically as you send.`
         : base
     }
 
