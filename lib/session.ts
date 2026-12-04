@@ -62,9 +62,18 @@ export async function getSession(): Promise<Session> {
   return decryptPayload<Session>(raw) ?? {}
 }
 
+const MAX_COOKIE_BYTES = 3800
+
 export async function setSession(next: Session): Promise<void> {
   const store = await cookies()
-  store.set(COOKIE, encryptPayload(next), {
+  // Never let cached channel arrays silently blow past the 4,096-byte browser cookie cap.
+  let slim: Session = next.channels ? { ...next, channels: undefined } : next
+  let value = encryptPayload(slim)
+  if (Buffer.byteLength(value, 'utf8') > MAX_COOKIE_BYTES && slim.orgName) {
+    slim = { ...slim, orgName: slim.orgName.slice(0, 80) }
+    value = encryptPayload(slim)
+  }
+  store.set(COOKIE, value, {
     httpOnly: true,
     secure: true,
     sameSite: 'lax',

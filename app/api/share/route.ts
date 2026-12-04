@@ -47,6 +47,7 @@ export async function POST(req: Request) {
       demo: brand.mode === 'demo',
       orgId: brand.mode === 'real' ? brand.orgId : undefined,
       orgName: brand.orgName,
+      timezone: brand.channels.find((c) => c.timezone)?.timezone,
       ownerName: body.ownerName?.trim() || brand.ownerName,
       weekOffset: body.weekOffset ?? 0,
       posts,
