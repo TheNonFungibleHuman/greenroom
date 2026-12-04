@@ -35,8 +35,23 @@ export type ReviewLoadResult =
 const threadCache = new Map<string, { at: number; threads: Record<string, ReviewNote[]>; owner?: string }>()
 const THREAD_TTL = 15 * 60_000
 
+// Short in-process payload cache for public review pages (invalidated immediately on writes).
+// Only serves anonymous reads (never caches viewer-specific owner audit merges).
+const payloadCache = new Map<string, { at: number; result: ReviewLoadResult }>()
+const PAYLOAD_TTL = 20_000
+
 export function invalidateReviewThreadCache(token: string): void {
+  invalidateReviewCache(token)
+}
+
+export function invalidateReviewCache(token: string): void {
   threadCache.delete(token)
+  payloadCache.delete(token)
+  for (const [key, entry] of payloadCache) {
+    if (entry.result.kind === 'ok' && entry.result.token === token) {
+      payloadCache.delete(key)
+    }
+  }
 }
 
 function verbatim(text: string): string {
@@ -55,6 +70,15 @@ export async function loadReviewPayload(
   rawToken: string,
   options: { syncBuffer?: boolean } = {},
 ): Promise<ReviewLoadResult> {
+  if (!options.syncBuffer) {
+    const cachedPayload = payloadCache.get(rawToken)
+    if (cachedPayload && Date.now() - cachedPayload.at < PAYLOAD_TTL) {
+      // Only return the cached public payload for anonymous viewers so signed-in owners
+      // always see their merged owner-side history.
+      const viewer = await getSession().catch(() => ({}) as Awaited<ReturnType<typeof getSession>>)
+      if (viewer.mode !== 'real') return cachedPayload.result
+    }
+  }
   if (rawToken === DEMO_SHARE_ID) {
     const payload = demoSharePayload()
     return {
@@ -218,7 +242,7 @@ export async function loadReviewPayload(
     threadCache.set(token, { at: Date.now(), threads, owner })
   }
 
-  return {
+  const result: ReviewLoadResult = {
     kind: 'ok',
     token,
     data: {
@@ -233,4 +257,12 @@ export async function loadReviewPayload(
       approved: approvedIds,
     },
   }
+
+  if (!viewerOrgId && !options.syncBuffer) {
+    const nowAt = Date.now()
+    payloadCache.set(rawToken, { at: nowAt, result })
+    if (token !== rawToken) payloadCache.set(token, { at: nowAt, result })
+  }
+
+  return result
 }
