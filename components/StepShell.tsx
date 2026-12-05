@@ -1,9 +1,9 @@
 'use client'
 
+import '@/app/preweek.css'
 import { useEffect, useState } from 'react'
 import Logo from '@/components/Logo'
 import Rail, { RAIL_COLLAPSED_KEY, readRailCollapsed } from '@/components/Rail'
-import ThemeSwitcher from '@/components/ThemeSwitcher'
 import { readBrand } from '@/lib/client-store'
 import type { Brand } from '@/lib/data'
 
@@ -104,52 +104,23 @@ export default function StepShell({
   const current = Number(step.match(/step\s+(\d+)/i)?.[1] ?? 0)
 
   return (
-    <main
-      style={{
-        minHeight: '100svh',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'clamp(14px, 3vw, 26px)',
-        padding: 'clamp(14px, 3.4vw, 30px) clamp(14px, 4vw, 40px)',
-      }}
-    >
-      <header style={{ display: 'flex', alignItems: 'center', gap: 12, rowGap: 10, flexWrap: 'wrap', minWidth: 0 }}>
-        <Logo withWordmark size={24} wordmarkSize={18} />
-        <div
-          style={{
-            marginLeft: 'auto',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 14,
-          }}
-        >
-          <ThemeSwitcher compact />
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-            <span style={{ fontSize: 12, color: 'var(--ink-subtle)', whiteSpace: 'nowrap' }}>
-              {step}
-            </span>
+    <main className="gr-preweek gr-pw-shell">
+      <header className="gr-pw-head">
+        <a href="/" style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <Logo withWordmark size={26} wordmarkSize={19} />
+        </a>
+        <div className="gr-pw-head-right">
+          <div className="gr-pw-step-meta">
+            <span className="gr-pw-step-text">{step}</span>
             {total > 0 && (
-              <div
-                aria-hidden="true"
-                style={{ display: 'flex', alignItems: 'center', gap: 5, width: 96 }}
-              >
+              <div aria-hidden="true" className="gr-pw-step-bars">
                 {Array.from({ length: total }, (_, i) => {
                   const done = i < current - 1
                   const here = i === current - 1
                   return (
                     <span
                       key={i}
-                      style={{
-                        flex: 1,
-                        height: 4,
-                        borderRadius: 999,
-                        background: here
-                          ? 'var(--accent)'
-                          : done
-                            ? 'var(--ink)'
-                            : 'var(--gr-lift-2)',
-                        boxShadow: 'inset 0 0 0 1px var(--line)',
-                      }}
+                      className={`gr-pw-step-bar${here ? ' is-here' : done ? ' is-done' : ''}`}
                     />
                   )
                 })}
@@ -159,15 +130,7 @@ export default function StepShell({
         </div>
       </header>
 
-      <div
-        style={{
-          flex: 1,
-          display: 'grid',
-          placeItems: 'center',
-          padding: 'clamp(10px, 3vw, 28px) 0',
-          minWidth: 0,
-        }}
-      >
+      <div className="gr-pw-center">
         <div style={column}>{children}</div>
       </div>
     </main>

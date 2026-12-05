@@ -1,0 +1,431 @@
+/* Greenroom Pre-/week Design System (Calm Operate Mode — Juice Palette).
+   Strictly scoped to `.gr-preweek` and `body:has(.gr-preweek)` so zero styles
+   ever leak into `/week`, `/calendar`, `/settings`, `/profile`, `/r/[token]`,
+   or the `inWorkspace === true` branch of `StepShell`. */
+
+body:has(.gr-preweek) {
+  background: #ffffff;
+  color: #080808;
+  color-scheme: light;
+  font-family: var(--font-display);
+}
+
+body:has(.gr-preweek)::before,
+body:has(.gr-preweek)::after {
+  content: none !important;
+  display: none !important;
+}
+
+.gr-preweek {
+  /* Core Juice light tokens mapped onto Greenroom's semantic variables */
+  --ground: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #eae4dd;
+  --solid: #ffffff;
+
+  --line: rgba(8, 8, 8, 0.1);
+  --line-2: rgba(8, 8, 8, 0.18);
+
+  --ink: #080808;
+  --ink-muted: #595959;
+  --ink-subtle: #595959;
+
+  --accent: #65c982;
+  --accent-ink: #080808;
+  --btn-ink: #080808;
+  --gr-accent-text: #080808;
+
+  --ok: #65c982;
+  --ok-ink: #080808;
+  --stop: #d9384d;
+  --stop-ink: #ffffff;
+
+  --lamp-wait: #ebc961;
+  --gr-now-ink: #6e4e00;
+  --lamp-ok: #65c982;
+  --lamp-stop: #f6788a;
+
+  --gr-primary-bg: #d5ff00;
+  --gr-primary-bg-hover: #c8f200;
+  --gr-primary-ink: #080808;
+
+  --gr-lift-1: #f4f4f4;
+  --gr-lift-2: #f4f4f4;
+  --gr-lift-3: #eeeae4;
+  --gr-well: #eae4dd;
+  --gr-selected: rgba(213, 255, 0, 0.18);
+  --gr-float-shadow: 0 18px 44px rgba(8, 8, 8, 0.08);
+  --gr-hi: rgba(255, 255, 255, 0.7);
+
+  --gr-r-panel: 22px;
+  --gr-r-card: 18px;
+  --gr-r-ctl: 999px;
+  --gr-r-in: 12px;
+  --gr-r-pill: 999px;
+
+  background: #ffffff;
+  color: #080808;
+  min-height: 100svh;
+  font-family: var(--font-display);
+}
+
+.gr-preweek ::selection {
+  background: #d5ff00;
+  color: #080808;
+}
+
+.gr-preweek :focus-visible {
+  outline: 2px solid #080808;
+  outline-offset: 2px;
+}
+
+/* ---------- Shell & Header ---------- */
+
+.gr-pw-shell {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(18px, 3vw, 28px);
+  padding: clamp(16px, 3.2vw, 30px) clamp(16px, 4vw, 44px);
+}
+
+.gr-pw-head {
+  width: min(100%, 1160px);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  row-gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.gr-pw-head-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: #595959;
+}
+
+.gr-pw-link {
+  color: #080808;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.gr-pw-link:hover {
+  opacity: 0.78;
+}
+
+.gr-pw-center {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: clamp(10px, 3vw, 28px) 0;
+  min-width: 0;
+}
+
+.gr-pw-step-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.gr-pw-step-text {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #595959;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.gr-pw-step-bars {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 96px;
+}
+
+.gr-pw-step-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: #eae4dd;
+}
+
+.gr-pw-step-bar.is-done {
+  background: #080808;
+}
+
+.gr-pw-step-bar.is-here {
+  background: #d5ff00;
+  box-shadow: inset 0 0 0 1px rgba(8, 8, 8, 0.25);
+}
+
+/* ---------- Panels & Cards ---------- */
+
+.gr-preweek .gr-panel {
+  background: #eae4dd;
+  border-radius: 22px;
+  box-shadow: none;
+  border: 1px solid rgba(8, 8, 8, 0.06);
+  color: #080808;
+}
+
+.gr-preweek .card {
+  background: #f4f4f4;
+  border-radius: 18px;
+  box-shadow: none;
+  border: 1px solid rgba(8, 8, 8, 0.07);
+  color: #080808;
+}
+
+.gr-preweek .gr-panel .card {
+  background: #ffffff;
+}
+
+/* ---------- Buttons (40px Pill Controls) ---------- */
+
+.gr-preweek .btn {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 0;
+  background: #d5ff00;
+  color: #080808;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  box-shadow: none;
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+.gr-preweek .btn:hover {
+  background: #c8f200;
+  transform: translateY(-1px);
+}
+
+.gr-preweek .btn:active {
+  transform: translateY(0);
+}
+
+.gr-preweek .btn-ghost {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #080808;
+  border: 1px solid rgba(8, 8, 8, 0.14);
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.gr-preweek .btn-ghost:hover {
+  background: #f4f4f4;
+  border-color: rgba(8, 8, 8, 0.24);
+}
+
+.gr-preweek .btn-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 0;
+  background: #111111;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+.gr-preweek .btn-dark:hover {
+  background: #242424;
+  transform: translateY(-1px);
+}
+
+/* ---------- Inputs, Chips, Skeletons ---------- */
+
+.gr-preweek .gr-input {
+  background: #ffffff;
+  color: #080808;
+  border-radius: 12px;
+  border: 1px solid rgba(8, 8, 8, 0.14);
+  box-shadow: none;
+}
+
+.gr-preweek .gr-input:focus {
+  border-color: #080808;
+  box-shadow: 0 0 0 3px rgba(213, 255, 0, 0.35);
+}
+
+.gr-preweek .gr-chip {
+  border-radius: 999px;
+  background: #ffffff;
+  color: #080808;
+  border: 1px solid rgba(8, 8, 8, 0.1);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.gr-preweek .gr-chip[data-tone='wait'] {
+  background: #fef5da;
+  color: #5c4200;
+  border-color: rgba(235, 201, 97, 0.5);
+}
+
+.gr-preweek .gr-chip[data-tone='ok'] {
+  background: #d9ffd6;
+  color: #0e4722;
+  border-color: rgba(101, 201, 130, 0.45);
+}
+
+.gr-preweek .skeleton {
+  background: #eae4dd;
+}
+
+/* ---------- Auth / Who Choice Cards ---------- */
+
+.gr-pw-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.gr-pw-choice {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border: 1px solid rgba(8, 8, 8, 0.08);
+  border-radius: 18px;
+  background: #ffffff;
+  color: #080808;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.gr-pw-choice:hover,
+.gr-pw-choice:focus-visible {
+  border-color: rgba(8, 8, 8, 0.24);
+  box-shadow: 0 12px 28px rgba(8, 8, 8, 0.08);
+  transform: translateY(-2px);
+}
+
+.gr-pw-choice:active {
+  transform: translateY(0);
+}
+
+.gr-pw-choice-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #595959;
+  flex: 0 0 auto;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.gr-pw-choice[data-warm='true'] .gr-pw-choice-dot,
+.gr-pw-choice:hover .gr-pw-choice-dot,
+.gr-pw-choice:focus-visible .gr-pw-choice-dot {
+  background: #65c982;
+  box-shadow: 0 0 0 4px rgba(101, 201, 130, 0.24);
+}
+
+.gr-pw-choice-cta {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #d5ff00;
+  color: #080808;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ---------- Notice Banners ---------- */
+
+.gr-pw-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(8, 8, 8, 0.1);
+  border-radius: 17px;
+  padding: 13px 16px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #080808;
+}
+
+.gr-pw-notice-stop {
+  background: #fff3f5;
+  border-color: rgba(246, 120, 138, 0.55);
+}
+
+/* ---------- Pillars & Schedule Tweaks inside Pre-Week ---------- */
+
+.gr-preweek .gr-pillar-suggest {
+  border-radius: 999px;
+  background: #d5ff00;
+  box-shadow: none;
+  color: #080808;
+}
+
+.gr-preweek .gr-pillar-suggest:hover {
+  background: #c8f200;
+}
+
+.gr-preweek .gr-pillar-add {
+  border-radius: 18px;
+  background: #eae4dd;
+  box-shadow: none;
+  border: 1px dashed rgba(8, 8, 8, 0.22);
+  color: #080808;
+}
+
+.gr-preweek .gr-pillar-add:hover {
+  background: #e2dad1;
+}
+
+.gr-preweek .gr-sched-reset {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 14px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 600px) {
+  .gr-pw-choices {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gr-preweek .btn:hover,
+  .gr-preweek .btn-dark:hover,
+  .gr-pw-choice:hover,
+  .gr-pw-choice:focus-visible {
+    transform: none;
+  }
+}

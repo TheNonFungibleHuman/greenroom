@@ -1,12 +1,12 @@
-﻿'use client'
+'use client'
 
+import '@/app/preweek.css'
 import { refreshThen } from '@/lib/refresh-session'
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Logo from '@/components/Logo'
 import PlatformIcon from '@/components/PlatformIcon'
-import ThemeSwitcher from '@/components/ThemeSwitcher'
 import BrandBriefEditor from '@/components/BrandBriefEditor'
 import { platform } from '@/lib/platforms'
 import { saveBrand } from '@/lib/client-store'
@@ -138,52 +138,17 @@ export default function Reading() {
     state.kind === 'ready' ? 'Read' : state.kind === 'error' ? 'Something stopped' : 'Reading your history'
 
   return (
-    <main
-      style={{
-        minHeight: '100svh',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'clamp(14px, 3vw, 26px)',
-        padding: 'clamp(14px, 3.4vw, 30px) clamp(14px, 4vw, 40px)',
-      }}
-    >
-      <header
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          rowGap: 10,
-          flexWrap: 'wrap',
-          minWidth: 0,
-        }}
-      >
+    <main className="gr-preweek gr-pw-shell">
+      <header className="gr-pw-head">
         <a href="/" style={{ display: 'inline-flex', alignItems: 'center' }}>
-          <Logo withWordmark size={24} wordmarkSize={18} />
+          <Logo withWordmark size={26} wordmarkSize={19} />
         </a>
-        <div
-          style={{
-            marginLeft: 'auto',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 14,
-          }}
-        >
-          <ThemeSwitcher compact />
-          <span style={{ fontSize: 12, color: 'var(--ink-subtle)', whiteSpace: 'nowrap' }}>
-            {statusLabel}
-          </span>
+        <div className="gr-pw-head-right">
+          <span className="gr-pw-step-text">{statusLabel}</span>
         </div>
       </header>
 
-      <div
-        style={{
-          flex: 1,
-          display: 'grid',
-          placeItems: 'center',
-          padding: 'clamp(10px, 3vw, 28px) 0',
-          minWidth: 0,
-        }}
-      >
+      <div className="gr-pw-center">
         <div
           style={{
             width: 'min(100%, 680px)',
@@ -206,10 +171,9 @@ export default function Reading() {
               </p>
               <div
                 style={{
-                  height: 6,
+                  height: 8,
                   borderRadius: 'var(--gr-r-pill)',
-                  background: 'var(--gr-well)',
-                  boxShadow: 'inset 0 0 0 1px var(--line)',
+                  background: '#eae4dd',
                   overflow: 'hidden',
                 }}
                 role="progressbar"
@@ -223,7 +187,7 @@ export default function Reading() {
                     height: '100%',
                     width: `${progress}%`,
                     borderRadius: 'var(--gr-r-pill)',
-                    background: progress >= 100 ? 'var(--ok)' : 'var(--lamp-wait)',
+                    background: progress >= 100 ? '#65c982' : '#080808',
                     transition: 'width 260ms var(--gr-ease), background-color 200ms var(--gr-ease)',
                   }}
                 />
@@ -234,8 +198,8 @@ export default function Reading() {
                     key={i}
                     className="skeleton"
                     style={{
-                      height: 48,
-                      borderRadius: 'var(--gr-r-card)',
+                      height: 52,
+                      borderRadius: 18,
                       opacity: 1 - i * 0.22,
                     }}
                   />
@@ -248,14 +212,14 @@ export default function Reading() {
             <section
               className="gr-panel"
               style={{
-                padding: 'clamp(20px, 4vw, 28px)',
+                padding: 'clamp(22px, 4vw, 32px)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 16,
               }}
             >
               <h1 style={h1}>That did not finish.</h1>
-              <p style={{ ...sub, color: 'var(--ink-muted)' }}>{state.message}</p>
+              <p style={{ ...sub, color: '#555555' }}>{state.message}</p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                 {state.retry && (
                   <button type="button" className="btn" onClick={() => location.reload()}>
@@ -283,7 +247,7 @@ export default function Reading() {
               </div>
 
               {editing ? (
-                <div className="card" style={{ padding: 'clamp(16px, 3vw, 22px)' }}>
+                <div className="card" style={{ padding: 'clamp(18px, 3vw, 24px)' }}>
                   <BrandBriefEditor brief={brief} onChange={(next) => patch(next)} editing />
                 </div>
               ) : (
@@ -292,7 +256,7 @@ export default function Reading() {
                   <div
                     className="card"
                     style={{
-                      padding: 'clamp(16px, 3vw, 22px)',
+                      padding: 'clamp(18px, 3vw, 24px)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 16,
@@ -302,8 +266,8 @@ export default function Reading() {
                       <div style={label}>Who it is for</div>
                       <p
                         style={{
-                          fontSize: 14,
-                          color: 'var(--ink-muted)',
+                          fontSize: 14.5,
+                          color: '#595959',
                           lineHeight: 1.55,
                           marginTop: 5,
                         }}
@@ -338,9 +302,9 @@ export default function Reading() {
                           display: 'flex',
                           alignItems: 'center',
                           gap: 12,
-                          padding: '13px 16px',
+                          padding: '14px 18px',
                           fontSize: 14,
-                          color: 'var(--ink-muted)',
+                          color: '#595959',
                           minWidth: 0,
                         } as React.CSSProperties
                       }
@@ -348,8 +312,8 @@ export default function Reading() {
                       <PlatformIcon service={c.service} size={15} />
                       <span
                         style={{
-                          fontWeight: 500,
-                          color: 'var(--ink)',
+                          fontWeight: 600,
+                          color: '#080808',
                           minWidth: 0,
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -361,8 +325,8 @@ export default function Reading() {
                       <span
                         style={{
                           marginLeft: 'auto',
-                          color: 'var(--ink)',
-                          fontWeight: 500,
+                          color: '#080808',
+                          fontWeight: 600,
                           fontVariantNumeric: 'tabular-nums',
                           whiteSpace: 'nowrap',
                         }}
@@ -389,23 +353,22 @@ export default function Reading() {
 }
 
 const h1: React.CSSProperties = {
-  fontSize: 'clamp(28px, 3.4vw, 36px)',
+  fontSize: 'clamp(28px, 3.6vw, 38px)',
   fontWeight: 600,
-  letterSpacing: '-0.025em',
-  lineHeight: 1.12,
+  letterSpacing: '-0.03em',
+  lineHeight: 1.1,
+  color: '#080808',
 }
 
 const sub: React.CSSProperties = {
   fontSize: 15,
   lineHeight: 1.55,
-  color: 'var(--ink-muted)',
+  color: '#595959',
   maxWidth: '56ch',
 }
 
 const label: React.CSSProperties = {
-  fontSize: 11,
+  fontSize: 12,
   fontWeight: 600,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase',
-  color: 'var(--ink-subtle)',
+  color: '#595959',
 }
