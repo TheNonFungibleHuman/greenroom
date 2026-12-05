@@ -12,10 +12,11 @@ gsap.registerPlugin(ScrollTrigger)
  *
  * - Lenis is the sole smooth-scroll engine, synced to gsap.ticker + ScrollTrigger.update.
  * - Uses gsap.matchMedia() for desktop, mobile, and prefers-reduced-motion.
- * - Under reduced motion, skips Lenis and scrubbed timelines so every section renders
- *   in its crisp final state immediately.
- * - Cleans up all ScrollTriggers, matchMedia contexts, pointer listeners, and Lenis on
- *   unmount so client-side navigation to /signup or /week never leaks scroll locks.
+ * - Features signature scroll-driven scale-morph choreography (small <-> expansive cinema
+ *   canvas on scroll) across all four painterly stages, paired with inverse artwork zoom
+ *   and multi-plane depth parallax on floating UI cards.
+ * - Cleans up Lenis, ScrollTriggers, and root `lenis*` classes on unmount so navigating
+ *   to /signup, /who, /reading, or /week never leaks scroll locks.
  */
 export default function JuiceLandingMotion() {
   useEffect(() => {
@@ -34,6 +35,15 @@ export default function JuiceLandingMotion() {
     let tickerFn: ((time: number) => void) | null = null
     let removePointer: (() => void) | null = null
 
+    const cleanLenisClasses = () => {
+      document.documentElement.classList.remove(
+        'lenis',
+        'lenis-smooth',
+        'lenis-scrolling',
+        'lenis-stopped',
+      )
+    }
+
     const mm = gsap.matchMedia()
 
     mm.add(
@@ -46,9 +56,8 @@ export default function JuiceLandingMotion() {
         const { isDesktop, reduceMotion } = context.conditions ?? {}
 
         if (reduceMotion) {
-          // Ensure static final state with zero transforms or hidden masks.
           gsap.set(
-            '.gr-j-word-inner, [data-j-feature], [data-j-check], [data-j-toast], [data-j-cta-panel]',
+            '.gr-j-word-inner, [data-j-hero-stage], [data-j-buffer-stage], [data-j-why-media], [data-j-feature], [data-j-check], [data-j-toast], [data-j-cta-panel]',
             { clearProps: 'all' },
           )
           return
@@ -56,7 +65,7 @@ export default function JuiceLandingMotion() {
 
         // 1. Lenis smooth scroll synced to gsap.ticker
         lenis = new Lenis({
-          duration: 1.1,
+          duration: 1.05,
           easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
           smoothWheel: true,
         })
@@ -72,7 +81,7 @@ export default function JuiceLandingMotion() {
         gsap.ticker.add(tickerFn)
         gsap.ticker.lagSmoothing(0)
 
-        // 2. Hero word-by-word masked reveal + aperture un-curtain
+        // 2. Hero word-by-word masked reveal
         const wordInners = root.querySelectorAll<HTMLElement>('.gr-j-word-inner')
         if (wordInners.length) {
           gsap.from(wordInners, {
@@ -90,68 +99,84 @@ export default function JuiceLandingMotion() {
         const heroNotif = root.querySelector<HTMLElement>('[data-j-hero-notif]')
 
         if (heroStage && heroImg) {
-          gsap.fromTo(
-            heroStage,
-            { clipPath: 'inset(6% 3% 6% 3% round 32px)' },
-            {
-              clipPath: 'inset(0% 0% 0% 0% round 28px)',
-              duration: 1.05,
-              ease: 'power3.out',
-              clearProps: 'clipPath',
-            },
-          )
+          // Signature Hero Scroll-Morph: starts compact/framed (0.86, 36px radius),
+          // expands dramatically to an immersive wide canvas (1.05, 14px radius) as you
+          // scroll into it, then gracefully morphs back down (0.91, 32px radius) as you leave.
+          gsap.set(heroStage, {
+            scale: isDesktop ? 0.86 : 0.94,
+            borderRadius: isDesktop ? 36 : 26,
+          })
+          gsap.set(heroImg, { scale: 1.18 })
 
-          gsap.fromTo(
-            heroImg,
-            { scale: 1.12 },
-            {
-              scale: 1.03,
-              duration: 1.15,
-              ease: 'power3.out',
-            },
-          )
-
-          // Multi-plane scrubbed ScrollTrigger depth on Hero
-          const heroTl = gsap.timeline({
+          const heroMorphTl = gsap.timeline({
             scrollTrigger: {
               trigger: heroStage,
-              start: 'top 78%',
-              end: 'bottom top',
-              scrub: true,
+              start: 'top 90%',
+              end: 'bottom 15%',
+              scrub: 0.6,
             },
           })
 
-          // Painting drifts at 0.18x with subtle zoom
-          heroTl.to(
-            heroImg,
-            {
-              yPercent: isDesktop ? 9 : 5,
-              scale: 1.08,
-              ease: 'none',
-            },
-            0,
-          )
+          // Phase A (0 -> 0.48): Small framed card morphs into expansive wide cinema stage
+          heroMorphTl
+            .to(
+              heroStage,
+              {
+                scale: isDesktop ? 1.05 : 1.0,
+                borderRadius: isDesktop ? 14 : 18,
+                ease: 'power2.out',
+                duration: 0.48,
+              },
+              0,
+            )
+            .to(
+              heroImg,
+              {
+                scale: 1.03,
+                yPercent: isDesktop ? 4 : 2,
+                ease: 'power2.out',
+                duration: 0.48,
+              },
+              0,
+            )
+
+          // Phase B (0.58 -> 1.0): Expansive canvas morphs gently back to framed scale on exit
+          heroMorphTl
+            .to(
+              heroStage,
+              {
+                scale: isDesktop ? 0.91 : 0.96,
+                borderRadius: isDesktop ? 32 : 24,
+                ease: 'power2.inOut',
+                duration: 0.42,
+              },
+              0.58,
+            )
+            .to(
+              heroImg,
+              {
+                scale: 1.1,
+                yPercent: isDesktop ? 9 : 5,
+                ease: 'none',
+                duration: 0.42,
+              },
+              0.58,
+            )
 
           if (isDesktop && heroQueue) {
-            // Buffer Queue card drifts at -0.10x
-            heroTl.to(
+            heroMorphTl.fromTo(
               heroQueue,
-              {
-                y: -28,
-                ease: 'none',
-              },
+              { y: 18 },
+              { y: -26, ease: 'none', duration: 1 },
               0,
             )
           }
 
           if (isDesktop && heroNotif) {
-            // Dark approval notification drifts at -0.24x
-            heroTl.to(
+            heroMorphTl.fromTo(
               heroNotif,
-              {
-                y: -64,
-                ease: 'none',
-              },
+              { y: 34 },
+              { y: -44, ease: 'none', duration: 1 },
               0,
             )
           }
@@ -198,74 +223,94 @@ export default function JuiceLandingMotion() {
           gsap.from(featureCards, {
             y: 34,
             autoAlpha: 0,
-            scale: 0.97,
+            scale: 0.96,
             duration: 0.72,
             ease: 'power3.out',
             stagger: 0.09,
             clearProps: 'transform,opacity,visibility',
             scrollTrigger: {
               trigger: '[data-j-features-grid]',
-              start: 'top 82%',
+              start: 'top 84%',
               once: true,
             },
           })
         }
 
-        // 4. Section 3 (#buffer): Immersive Buffer Handoff Stage
+        // 4. Section 3 (#buffer): Small -> Big -> Settled Scroll-Morph Stage
         const bufferStage = root.querySelector<HTMLElement>('[data-j-buffer-stage]')
         const bufferImg = root.querySelector<HTMLElement>('[data-j-buffer-img]')
+        const handoffWin = root.querySelector<HTMLElement>('[data-j-handoff-window]')
         const checks = root.querySelectorAll<HTMLElement>('[data-j-check]')
         const toast = root.querySelector<HTMLElement>('[data-j-toast]')
 
         if (bufferStage && bufferImg) {
-          gsap.fromTo(
-            bufferStage,
-            { clipPath: 'inset(5% 3% 5% 3% round 28px)' },
-            {
-              clipPath: 'inset(0% 0% 0% 0% round 22px)',
-              ease: 'none',
-              scrollTrigger: {
-                trigger: bufferStage,
-                start: 'top 85%',
-                end: 'top 30%',
-                scrub: true,
-              },
-            },
-          )
+          gsap.set(bufferStage, {
+            scale: isDesktop ? 0.82 : 0.92,
+            borderRadius: isDesktop ? 38 : 26,
+          })
+          gsap.set(bufferImg, { scale: 1.2, yPercent: -5 })
 
-          gsap.fromTo(
-            bufferImg,
-            { scale: 1.12, yPercent: -5 },
-            {
-              scale: 1.02,
-              yPercent: 6,
-              ease: 'none',
-              scrollTrigger: {
-                trigger: bufferStage,
-                start: 'top bottom',
-                end: 'bottom top',
-                scrub: true,
-              },
+          const bufferTl = gsap.timeline({
+            scrollTrigger: {
+              trigger: bufferStage,
+              start: 'top 95%',
+              end: 'bottom 10%',
+              scrub: 0.6,
             },
-          )
-        }
+          })
 
-        const handoffWin = root.querySelector<HTMLElement>('[data-j-handoff-window]')
-        if (bufferStage && handoffWin && isDesktop) {
-          gsap.fromTo(
-            handoffWin,
-            { y: 24 },
-            {
-              y: -18,
-              ease: 'none',
-              scrollTrigger: {
-                trigger: bufferStage,
-                start: 'top bottom',
-                end: 'bottom top',
-                scrub: true,
+          // Morph small -> expansive big
+          bufferTl
+            .to(
+              bufferStage,
+              {
+                scale: isDesktop ? 1.04 : 1.0,
+                borderRadius: isDesktop ? 16 : 20,
+                ease: 'power2.out',
+                duration: 0.48,
               },
-            },
-          )
+              0,
+            )
+            .to(
+              bufferImg,
+              {
+                scale: 1.02,
+                yPercent: 2,
+                ease: 'power2.out',
+                duration: 0.48,
+              },
+              0,
+            )
+            // Gently settle back down as you leave
+            .to(
+              bufferStage,
+              {
+                scale: isDesktop ? 0.92 : 0.96,
+                borderRadius: isDesktop ? 30 : 24,
+                ease: 'power2.inOut',
+                duration: 0.4,
+              },
+              0.6,
+            )
+            .to(
+              bufferImg,
+              {
+                scale: 1.09,
+                yPercent: 7,
+                ease: 'none',
+                duration: 0.4,
+              },
+              0.6,
+            )
+
+          if (handoffWin && isDesktop) {
+            bufferTl.fromTo(
+              handoffWin,
+              { y: 26, scale: 0.95 },
+              { y: -18, scale: 1, ease: 'none', duration: 1 },
+              0,
+            )
+          }
         }
 
         if (checks.length) {
@@ -278,7 +323,7 @@ export default function JuiceLandingMotion() {
             clearProps: 'transform,opacity,visibility',
             scrollTrigger: {
               trigger: '[data-j-handoff-window]',
-              start: 'top 76%',
+              start: 'top 78%',
               once: true,
             },
           })
@@ -294,65 +339,69 @@ export default function JuiceLandingMotion() {
             clearProps: 'transform,opacity,visibility',
             scrollTrigger: {
               trigger: '[data-j-handoff-window]',
-              start: 'top 76%',
+              start: 'top 78%',
               once: true,
             },
           })
         }
 
-        // 5. Section 4 (#why): Scroll-scrubbed curtain reveals + counter-parallax floating cards
+        // 5. Section 4 (#why): Small -> Full-Scale Morph + Inverse Artwork Zoom
         const whyPanels = root.querySelectorAll<HTMLElement>('[data-j-why-media]')
         whyPanels.forEach((panel) => {
           const img = panel.querySelector<HTMLElement>('[data-j-why-img]')
           const card = panel.querySelector<HTMLElement>('[data-j-why-float]')
 
-          gsap.fromTo(
-            panel,
-            { clipPath: 'inset(10% 0% 0% 0% round 26px)' },
-            {
-              clipPath: 'inset(0% 0% 0% 0% round 26px)',
-              ease: 'none',
-              scrollTrigger: {
-                trigger: panel,
-                start: 'top 88%',
-                end: 'top 38%',
-                scrub: true,
-              },
+          gsap.set(panel, {
+            scale: isDesktop ? 0.84 : 0.93,
+            borderRadius: isDesktop ? 36 : 26,
+          })
+
+          const whyTl = gsap.timeline({
+            scrollTrigger: {
+              trigger: panel,
+              start: 'top 95%',
+              end: 'bottom 15%',
+              scrub: 0.6,
             },
-          )
+          })
+
+          whyTl
+            .to(
+              panel,
+              {
+                scale: 1.0,
+                borderRadius: 22,
+                ease: 'power2.out',
+                duration: 0.5,
+              },
+              0,
+            )
+            .to(
+              panel,
+              {
+                scale: isDesktop ? 0.93 : 0.97,
+                borderRadius: 28,
+                ease: 'power2.inOut',
+                duration: 0.38,
+              },
+              0.62,
+            )
 
           if (img) {
-            gsap.fromTo(
+            whyTl.fromTo(
               img,
-              { scale: 1.11, yPercent: -4 },
-              {
-                scale: 1.01,
-                yPercent: 5,
-                ease: 'none',
-                scrollTrigger: {
-                  trigger: panel,
-                  start: 'top bottom',
-                  end: 'bottom top',
-                  scrub: true,
-                },
-              },
+              { scale: 1.2, yPercent: -5 },
+              { scale: 1.02, yPercent: 5, ease: 'none', duration: 1 },
+              0,
             )
           }
 
           if (card && isDesktop) {
-            gsap.fromTo(
+            whyTl.fromTo(
               card,
-              { y: 18 },
-              {
-                y: -18,
-                ease: 'none',
-                scrollTrigger: {
-                  trigger: panel,
-                  start: 'top bottom',
-                  end: 'bottom top',
-                  scrub: true,
-                },
-              },
+              { y: 20 },
+              { y: -14, ease: 'none', duration: 1 },
+              0,
             )
           }
         })
@@ -368,13 +417,12 @@ export default function JuiceLandingMotion() {
             clearProps: 'transform,opacity,visibility',
             scrollTrigger: {
               trigger: ctaPanel,
-              start: 'top 85%',
+              start: 'top 86%',
               once: true,
             },
           })
         }
 
-        // Refresh ScrollTrigger after fonts and images settle
         const doRefresh = () => ScrollTrigger.refresh()
         if (document.fonts?.ready) {
           document.fonts.ready.then(doRefresh)
@@ -393,6 +441,7 @@ export default function JuiceLandingMotion() {
             lenis.destroy()
             lenis = null
           }
+          cleanLenisClasses()
         }
       },
     )
@@ -402,6 +451,7 @@ export default function JuiceLandingMotion() {
       removePointer?.()
       if (tickerFn) gsap.ticker.remove(tickerFn)
       lenis?.destroy()
+      cleanLenisClasses()
       mm.revert()
       ScrollTrigger.getAll().forEach((st) => st.kill())
     }

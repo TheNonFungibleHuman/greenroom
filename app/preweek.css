@@ -1,3 +1,11 @@
+html:has(.gr-preweek),
+body:has(.gr-preweek) {
+  height: auto !important;
+  min-height: 100%;
+  overflow-x: clip;
+  overflow-y: auto !important;
+}
+
 /* Greenroom Pre-/week Design System (Calm Operate Mode — Juice Palette).
    Strictly scoped to `.gr-preweek` and `body:has(.gr-preweek)` so zero styles
    ever leak into `/week`, `/calendar`, `/settings`, `/profile`, `/r/[token]`,
@@ -86,7 +94,7 @@ body:has(.gr-preweek)::after {
   display: flex;
   flex-direction: column;
   gap: clamp(18px, 3vw, 28px);
-  padding: clamp(16px, 3.2vw, 30px) clamp(16px, 4vw, 44px);
+  padding: clamp(16px, 3.2vw, 30px) clamp(16px, 4vw, 44px) clamp(56px, 7vw, 88px);
 }
 
 .gr-pw-head {
@@ -122,11 +130,14 @@ body:has(.gr-preweek)::after {
 }
 
 .gr-pw-center {
-  flex: 1;
-  display: grid;
-  place-items: center;
-  padding: clamp(10px, 3vw, 28px) 0;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  padding: clamp(12px, 3vw, 32px) 0 clamp(32px, 5vw, 56px);
   min-width: 0;
+  width: 100%;
 }
 
 .gr-pw-step-meta {
