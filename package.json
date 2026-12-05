@@ -11,6 +11,7 @@
   "dependencies": {
     "@yusufceng1z/ding-react": "^0.0.7",
     "gsap": "^3.15.1",
+    "lenis": "^1.3.30",
     "next": "16.4.5",
     "react": "19.3.1",
     "react-dom": "19.3.1"
